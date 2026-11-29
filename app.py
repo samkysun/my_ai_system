@@ -1672,7 +1672,7 @@ _AUTO_XIANG = {"near": 12, "self": 12, "normal": 12}   # 所有相生/相克
 
 
 # 数字五行：按排列相同匹配，6 行起算（最多取 8 行）
-_AUTO_WUXING = {'near': 6, 'self': 6, 'normal': 6}
+_AUTO_WUXING = {'near': 6, 'self': 7, 'normal': 7}
 
 def _auto_rule(attr, ball_no):
     if attr == "数字五行":
