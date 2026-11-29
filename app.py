@@ -2617,6 +2617,7 @@ def render_multi_analysis(df_data):
                 st.warning("⚠️ 未找到符合条件的匹配记录")
             else:
                 out_txt = f"========== {selected_file_type} - {selected_period} - {selected_attr} - {ball_str} ==========\n"
+                out_txt += (f"【基准行】第{target_row_idx + 1}行（{selected_period}）\n")
                 out_txt += f"【基准行排列】({len(base_rows)}行): {', '.join(base_rows)}\n\n"
 
                 for line in res_lines:
