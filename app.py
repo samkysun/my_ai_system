@@ -6667,7 +6667,7 @@ def main_app():
     try:
         import time as _t0
         _now0 = _t0.time()
-        if _now0 - float(st.session_state.get("_last_cache_clear", 0)) > 120:
+        if _now0 - float(st.session_state.get("_last_cache_clear", 0)) > 900:
             st.cache_data.clear()
             st.session_state["_last_cache_clear"] = _now0
     except Exception:
