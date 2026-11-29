@@ -1732,6 +1732,8 @@ def _raw_report_for_ball(file_key, rows, ball_str, attrs, runner, fake):
     fake.ctrl["file"] = file_key
     fake.session_state["current_file"] = file_key
     fake.ctrl["ball"] = ball_str
+    if period:
+        fake.ctrl["period"] = str(period)
     fake.min_len = 4
     fake.max_len = 17
 
@@ -1857,7 +1859,8 @@ class _ScanST:
                 return d
 
         self.secrets = _Sec()
-        self.ctrl = {"attr": None, "ball": "第1球", "file": "升序全套"}
+        self.ctrl = {"attr": None, "ball": "第1球", "file": "升序全套",
+                     "period": None}
         self.errors = []
 
     # 装饰器
@@ -1887,6 +1890,9 @@ class _ScanST:
             return self.ctrl["attr"] if self.ctrl["attr"] in o else (o[0] if o else None)
         if "球号" in lbl or "基准球" in lbl:
             return self.ctrl["ball"] if self.ctrl["ball"] in o else (o[0] if o else None)
+        if "期数" in lbl or "预测期" in lbl:
+            _p = self.ctrl.get("period")
+            return _p if _p in o else (o[0] if o else None)
         if "文件" in lbl:
             return self.ctrl["file"]
         return o[0] if o else None
