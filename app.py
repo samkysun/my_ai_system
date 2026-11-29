@@ -2365,6 +2365,8 @@ def render_multi_analysis(df_data):
                     st.session_state["auto_stats"] = _astat
                     st.session_state["auto_text"] = _atext
                     if _atext:
+                        _atext = (f"【本次期数】{selected_period}　"
+                                  f"文件：{_tf}\n" + _atext)
                         _slot_auto = ("text_all" if "全属性" in analysis_mode
                                       else "text_single")
                         st.session_state[_slot_auto] = _atext
@@ -2375,7 +2377,13 @@ def render_multi_analysis(df_data):
                         _nl = sum(1 for l in _atext.splitlines() if l.startswith("触发行："))
                         st.success(f"{ball_str}：{_nb} 个属性、{_nl} 条触发行已写入文档")
                     else:
-                        st.warning(f"{ball_str} 按死规则筛选后没有任何触发行达标。")
+                        for _kk in ("text_all", "text_single", "auto_doc"):
+                            st.session_state[_kk] = ""
+                        st.session_state.multi_result_text = ""
+                        st.session_state["auto_stats"] = _astat
+                        st.warning(f"{ball_str}｜{selected_period} 期："
+                                   f"按死规则筛选后没有任何触发行达标"
+                                   f"（共 {sum(x[1] for x in _astat)} 条触发行）。")
                 except Exception as _e:
                     st.error(f"全自动核算失败：{type(_e).__name__}: {_e}")
 
