@@ -6474,6 +6474,38 @@ def _save_page_state(page):
         st.session_state[f"_saved_{page}"] = snap
 
 
+
+def _auto_ensure_index(df_data):
+    """发现索引/生肖表落后于主数据时自动补齐"""
+    try:
+        import time as _tt
+        now = _tt.time()
+        if now - float(st.session_state.get("_auto_idx_ts", 0)) < 60:
+            return
+        st.session_state["_auto_idx_ts"] = now
+
+        tok = st.secrets.get("GITHUB_TOKEN")
+        rep = st.secrets.get("GITHUB_REPO")
+        if not tok or not rep:
+            return
+        if df_data is None or not hasattr(df_data, "iloc") or len(df_data) == 0:
+            return
+        latest_main = str(df_data.iloc[0, 18])
+        rows = load_excel_data("_index.csv", None) or []
+        latest_idx = ""
+        for r0 in rows[1:]:
+            if r0 and str(r0[0]).strip():
+                latest_idx = str(r0[0]).strip()
+                break
+        if latest_main and latest_main > latest_idx:
+            ok1, m1 = _rebuild_index_csv(tok, rep)
+            ok2, m2 = _sync_zodiac_table(tok, rep)
+            st.cache_data.clear()
+            st.session_state["_auto_idx_msg"] = f"{m1}｜生肖{m2}"
+    except Exception:
+        pass
+
+
 def main_app():
     current_user = st.session_state.username
     admin_name = st.secrets.get("ADMIN_USERNAME", "admin")
@@ -6503,6 +6535,13 @@ def main_app():
         pass
 
     df_data = load_real_data()
+    try:
+        _auto_ensure_index(df_data)
+        if st.session_state.get("_auto_idx_msg"):
+            st.sidebar.caption("🔧 已自动同步：" +
+                               st.session_state["_auto_idx_msg"])
+    except Exception:
+        pass
     try:
         if hasattr(df_data, "iloc") and len(df_data) > 0:
             _lp = str(df_data.iloc[0, 18])
