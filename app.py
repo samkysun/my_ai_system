@@ -1740,11 +1740,13 @@ def _raw_report_for_ball(file_key, rows, ball_str, attrs, runner, fake):
     if period:
         fake.ctrl["period"] = str(period)
     fake.min_len = 4
-    fake.max_len = 8      # 数字五行最多取 8 行排列
+    fake.max_len = 17
 
     parts = []
     for attr in attrs:
         fake.ctrl["attr"] = attr
+        # 只有数字五行取 8 行排列，其它属性保持 17 行，避免影响原结果
+        fake.max_len = 8 if attr == "数字五行" else 17
         fake.session_state["multi_result_text"] = ""
         fake.session_state["multi_results_dict"] = {}
         fake.session_state["last_multi_signature"] = None
@@ -1821,7 +1823,10 @@ def _auto_run(file_key, rows, ball_str, attrs, runner, fake, period="", order="�
             if "触发行：" not in ln:
                 continue
             total += 1
-            if _auto_keep(ln, rule):
+            if _auto_keep(ln, rule) and not (
+                    attr == "数字五行"
+                    and re.search(r"行(\d+)-(\d+)", ln)
+                    and int(re.search(r"行(\d+)-(\d+)", ln).group(2)) > 23):
                 kept.append(ln)
         total_in += len(kept)
         stats.append((attr, total, len(kept)))
