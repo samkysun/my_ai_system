@@ -1823,10 +1823,7 @@ def _auto_run(file_key, rows, ball_str, attrs, runner, fake, period="", order="�
             if "触发行：" not in ln:
                 continue
             total += 1
-            if _auto_keep(ln, rule) and not (
-                    attr == "数字五行"
-                    and re.search(r"行(\d+)-(\d+)", ln)
-                    and int(re.search(r"行(\d+)-(\d+)", ln).group(2)) > 23):
+            if _auto_keep(ln, rule):
                 kept.append(ln)
         total_in += len(kept)
         stats.append((attr, total, len(kept)))
