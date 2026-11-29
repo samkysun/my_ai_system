@@ -6503,6 +6503,12 @@ def main_app():
         pass
 
     df_data = load_real_data()
+    try:
+        if hasattr(df_data, "iloc") and len(df_data) > 0:
+            _lp = str(df_data.iloc[0, 18])
+            st.sidebar.caption(f"📅 数据最新期：{_lp}")
+    except Exception:
+        pass
 
     with st.sidebar:
         st.markdown("欢迎来到AI精算中心")
