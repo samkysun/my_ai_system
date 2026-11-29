@@ -4975,6 +4975,107 @@ def _sync_zodiac_table(token, repo):
     except Exception as e:
         return False, f"{type(e).__name__}: {e}"
 
+
+def _bulk_sync_from_excel(token, repo, wb_bytes, kind="升序"):
+    """把上传的 Excel「数据源」表里缺失的期，批量补进云端源文件"""
+    try:
+        import io as _io
+        import urllib.parse as _up
+        import openpyxl as _ox
+        import requests as _rq
+        headers = {"Authorization": f"Bearer {token}",
+                   "Accept": "application/vnd.github.v3+json"}
+
+        def info(fp):
+            r = _rq.get(f"https://api.github.com/repos/{repo}/contents/"
+                        f"{_up.quote(fp)}", headers=headers, timeout=90)
+            return r.json() if r.status_code == 200 else None
+
+        # 读本地文件
+        wb_s = _ox.load_workbook(_io.BytesIO(wb_bytes), data_only=True)
+        ws_s = wb_s["数据源"] if "数据源" in wb_s.sheetnames \
+            else wb_s[wb_s.sheetnames[0]]
+
+        def cv(v):
+            if v is None:
+                return ""
+            s = str(v).strip()
+            return s[:-2] if s.endswith(".0") else s
+
+        local = {}
+        for r in range(3, ws_s.max_row + 1):
+            a, b, c = (cv(ws_s.cell(row=r, column=1).value),
+                       cv(ws_s.cell(row=r, column=2).value),
+                       cv(ws_s.cell(row=r, column=3).value))
+            y = cv(ws_s.cell(row=r, column=27).value) or "2026"
+            if not (a or b or c):
+                continue
+            nums = []
+            ok = True
+            for k in range(7):
+                tv = cv(ws_s.cell(row=r, column=4 + k * 2).value)
+                uv = cv(ws_s.cell(row=r, column=5 + k * 2).value)
+                if not tv.isdigit() or not uv.isdigit():
+                    ok = False
+                    break
+                nums.append((tv, uv))
+            if not ok or len(nums) != 7:
+                continue
+            local[f"{y}{a}{b}{c}"] = (a, b, c, y, nums)
+
+        if not local:
+            return False, "上传文件里没读到有效数据"
+
+        target = "升序源文件.xlsx" if kind == "升序" else "按序源文件.xlsx"
+        ti = info(target)
+        if not ti:
+            return False, f"云端找不到 {target}"
+        wb = _ox.load_workbook(_io.BytesIO(
+            _rq.get(_up.quote(ti["download_url"], safe=":/?&=%"),
+                    timeout=120).content))
+        ws = wb["数据源"] if "数据源" in wb.sheetnames else wb[wb.sheetnames[0]]
+
+        exist = set()
+        for r in range(3, ws.max_row + 1):
+            a, b, c = (cv(ws.cell(row=r, column=1).value),
+                       cv(ws.cell(row=r, column=2).value),
+                       cv(ws.cell(row=r, column=3).value))
+            y = cv(ws.cell(row=r, column=27).value)
+            if a or b or c:
+                exist.add(f"{y}{a}{b}{c}")
+
+        new_periods = [k for k in sorted(local) if k not in exist]
+        if not new_periods:
+            return True, "云端已是最新，无新增"
+
+        # 新的插在第 3 行（保持最新在上）
+        for k in new_periods:
+            a, b, c, y, nums = local[k]
+            ws.insert_rows(3)
+            ws.cell(row=3, column=1, value=a)
+            ws.cell(row=3, column=2, value=b)
+            ws.cell(row=3, column=3, value=c)
+            ws.cell(row=3, column=27, value=y)
+            for i, (tv, uv) in enumerate(nums):
+                ws.cell(row=3, column=4 + i * 2, value=tv)
+                ws.cell(row=3, column=5 + i * 2, value=uv)
+
+        out = _io.BytesIO()
+        wb.save(out)
+        import base64 as _b64
+        payload = {"message": f"批量同步{kind}源文件（{len(new_periods)} 期）",
+                   "branch": "main", "sha": ti["sha"],
+                   "content": _b64.b64encode(out.getvalue()).decode()}
+        r = _rq.put(f"https://api.github.com/repos/{repo}/contents/"
+                    f"{_up.quote(target)}", headers=headers,
+                    json=payload, timeout=180)
+        if r.status_code in (200, 201):
+            return True, f"新增 {len(new_periods)} 期：" + "、".join(new_periods[:5])
+        return False, f"推送失败 {r.status_code}"
+    except Exception as e:
+        return False, f"{type(e).__name__}: {e}"
+
+
 def _rebuild_index_csv(token, repo):
     """用 升序源文件 / 按序源文件 重建 _index.csv"""
     try:
@@ -5321,6 +5422,29 @@ def render_admin_panel():
                             else:
                                 if not s1: st.error(f"❌ 升序文件同步失败: {m1}")
                                 if not s2: st.error(f"❌ 按序文件同步失败: {m2}")
+
+        st.divider()
+        st.markdown("### 📥 从本地 Excel 批量同步（数据源表）")
+        st.caption("上传 D:\\666\\共享\\升序源文件.xlsx 或同格式文件，系统自动把云端缺少的期补进升序源文件，并同步总数据 / 索引 / 生肖表。")
+        _up_file = st.file_uploader("选择 Excel 文件", type=["xlsx"],
+                                    key="bulk_up_xlsx")
+        _up_kind = st.radio("同步到", ["升序源文件", "按序源文件"],
+                            horizontal=True, key="bulk_up_kind")
+        if _up_file and st.button("🚀 开始批量同步", type="primary",
+                                  key="bulk_up_go"):
+            with st.spinner("正在同步…"):
+                _okb, _msgb = _bulk_sync_from_excel(
+                    token, repo, _up_file.getvalue(),
+                    kind=("升序" if "升序" in _up_kind else "按序"))
+                st.success(f"✅ {_msgb}") if _okb else st.error(f"❌ {_msgb}")
+                if _okb:
+                    try:
+                        _r1 = _rebuild_index_csv(token, repo)
+                        _r2 = _sync_zodiac_table(token, repo)
+                        st.info(f"索引：{_r1[1]}｜生肖：{_r2[1]}")
+                    except Exception as _e_bb:
+                        st.warning(f"后续同步异常：{_e_bb}")
+                    st.cache_data.clear()
 
     with tab3:
         st.markdown("### ☁️ 云端数据流转控制台")
