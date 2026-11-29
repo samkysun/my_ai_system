@@ -2513,6 +2513,12 @@ def render_multi_analysis(df_data):
 
                     col_data = get_col_data(current_col_idx)
                     valid_data = [(r, col_data[r][1]) for r in range(2, len(col_data)) if col_data[r][1]]
+                    if is_cross_mode or is_sheng_mode or is_ke_mode:
+                        _wx_col = get_column_letter(6 + (n - 1) * 30)
+                        _wx_idx = column_index_from_string(_wx_col) - 1
+                        valid_data = [(r, v) for (r, v) in valid_data
+                                      if _wx_idx < len(all_rows[r])
+                                      and clean_str(all_rows[r][_wx_idx])]
                     vc = len(valid_data)
 
                     if vc >= min_l:
