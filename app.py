@@ -5426,8 +5426,9 @@ def render_admin_panel():
         st.divider()
         st.markdown("### 📥 从本地 Excel 批量同步（数据源表）")
         st.caption("上传 D:\\666\\共享\\升序源文件.xlsx 或同格式文件，系统自动把云端缺少的期补进升序源文件，并同步总数据 / 索引 / 生肖表。")
-        _up_file = st.file_uploader("选择 Excel 文件", type=["xlsx"],
-                                    key="bulk_up_xlsx")
+        _up_file = (st.file_uploader("选择 Excel 文件", type=["xlsx"],
+                                     key="bulk_up_xlsx")
+                    if hasattr(st, "file_uploader") else None)
         _up_kind = st.radio("同步到", ["升序源文件", "按序源文件"],
                             horizontal=True, key="bulk_up_kind")
         if _up_file and st.button("🚀 开始批量同步", type="primary",
