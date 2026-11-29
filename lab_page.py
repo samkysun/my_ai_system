@@ -2627,6 +2627,22 @@ def _exp_fusion(loader):
     else:
         idx0 = periods.index(pick)
 
+    # 显示「这次要预测哪一期」
+    def _next_period(p0):
+        try:
+            m0 = __import__("re").match(r"^(\d{4})(\d+)$", str(p0))
+            if not m0:
+                return str(p0) + "+1"
+            return m0.group(1) + str(int(m0.group(2)) + 1).zfill(len(m0.group(2)))
+        except Exception:
+            return str(p0) + "+1"
+
+    if _qmode.startswith("验证"):
+        st.info(f"本次验证：预测 **{_target}**（基准期 {periods[idx0]}）")
+    else:
+        st.info(f"本次预测：**{_next_period(periods[idx0])}**"
+                f"（基准期 {periods[idx0]} 已开奖）")
+
     tables = {a: _dd(_C) for a in used}
     for i in range(1, idx0 + 1):
         for a in used:
