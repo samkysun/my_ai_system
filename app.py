@@ -1671,7 +1671,12 @@ _AUTO_MENDUAN = {
 _AUTO_XIANG = {"near": 12, "self": 12, "normal": 12}   # 所有相生/相克
 
 
+# 数字五行：按排列相同匹配，6 行起算（最多取 8 行）
+_AUTO_WUXING = {'near': 6, 'self': 6, 'normal': 6}
+
 def _auto_rule(attr, ball_no):
+    if attr == "数字五行":
+        return dict(_AUTO_WUXING)
     if "相生" in attr or "相克" in attr:
         return dict(_AUTO_XIANG)
     if attr in ("门数", "段数"):
@@ -1735,7 +1740,7 @@ def _raw_report_for_ball(file_key, rows, ball_str, attrs, runner, fake):
     if period:
         fake.ctrl["period"] = str(period)
     fake.min_len = 4
-    fake.max_len = 17
+    fake.max_len = 8      # 数字五行最多取 8 行排列
 
     parts = []
     for attr in attrs:
