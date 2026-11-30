@@ -6595,91 +6595,93 @@ _APP_BUILD = "v2026-11-20-16d"
 
 
 def _pipeline_fuse_kill():
-    """流水线：主导（属性融合候选）＋ 辅助（多维分析杀号）→ 删减 → 剩余号码"""
+    """流水线：主导（候选号码）＋ 辅助（杀号）都从汇总看板自由选择"""
     import re as _re
 
     st.markdown("---")
     st.markdown("## 🧩 流水线整合：属性融合 × 多维分析")
-    st.caption("主导 = 属性融合的候选号码（决定球位与区间）；"
-               "辅助 = 多维分析的杀号报告（可多选，并入一起杀）。"
+    st.caption("主导 = 提供候选号码的条目（从汇总看板任选）；"
+               "辅助 = 提供杀号的条目（从汇总看板任选，可多选）。"
                "最后从主导候选里删掉被杀的号，输出剩余高概率号码。")
 
     items = _board_sync_load() or []
-    # 主导候选 = 看板里所有「带推荐号码」的条目（属性融合 / 实验Q 等都能选）
-    fus = [e for e in items
-           if ("推荐：" in str(e.get("text") or "")
-               or "推荐:" in str(e.get("text") or ""))]
-    if not fus:
-        st.info("看板里还没有「带推荐号码」的条目：请到属性融合页点「📨 推送看板」")
+    if not items:
+        st.info("汇总看板为空：先到属性融合 / 多维分析里算一次并推送到看板")
         return
 
-    def _pid(e):
-        m = _re.search(r"(\d{5,8})", str(e.get("title") or ""))
-        return m.group(1) if m else ""
+    def _txt(e):
+        return str(e.get("text") or "")
+
+    def _lab(i):
+        e = items[i]
+        src = str(e.get("source") or "?")
+        t = str(e.get("title") or "未命名")
+        return f"{src}｜{t}"
 
     def _ball_of(e):
-        blob = str(e.get("title") or "") + " " + str(e.get("text") or "")[:200]
+        blob = str(e.get("title") or "") + " " + _txt(e)[:300]
         m = _re.search(r"第\s*(\d)\s*球", blob)
         return int(m.group(1)) if m else 0
 
-    pers = sorted({_pid(e) for e in fus if _pid(e)}, reverse=True)
-    _per = st.selectbox("期号", pers or ["—"], key="pipe_per")
-
-    f1_all = [e for e in fus if _pid(e) == _per]
-    if not f1_all:
-        st.warning(f"看板里没有 {_per} 的属性融合结果，请先在属性融合页算好并推送")
-        return
-
-    reps_all = [e for e in items if "基准行排列" in str(e.get("text") or "")]
-
-    def _lab(e):
-        t = str(e.get("title") or "未命名")
-        b = _ball_of(e)
-        return f"{t}　[第{b}球]" if b else t
+    _def_dom = None
+    for i, e in enumerate(items):
+        if "推荐" in _txt(e):
+            _def_dom = i
+    _def_dom = _def_dom if _def_dom is not None else len(items) - 1
 
     c1, c2 = st.columns([1, 2])
     with c1:
-        _i1 = st.selectbox(
-            "★ 主导：属性融合候选（决定球位/区间）",
-            list(range(len(f1_all))),
-            format_func=lambda i: _lab(f1_all[i]),
-            key="pipe_dom")
+        _di = st.selectbox("★ 主导：候选号码来源（看板任选）",
+                           list(range(len(items))),
+                           index=_def_dom,
+                           format_func=_lab, key="pipe_dom")
+    dom = items[_di]
+    _bdom = _ball_of(dom)
+
     with c2:
-        _def2 = [i for i, e in enumerate(reps_all)
-                 if _ball_of(e) == _ball_of(f1_all[_i1])
-                 and _per in (str(e.get("title") or "") + str(e.get("text") or ""))]
-        _pick2 = st.multiselect(
-            "辅助：多维分析杀号报告（可多选，并入主导一起杀）",
-            list(range(len(reps_all))),
-            default=_def2,
-            format_func=lambda i: _lab(reps_all[i]),
-            key="pipe_aux")
+        _def_aux = [i for i, e in enumerate(items)
+                    if "基准行排列" in _txt(e)
+                    and (_bdom == 0 or _ball_of(e) == _bdom)]
+        if not _def_aux:
+            _def_aux = [i for i, e in enumerate(items)
+                        if "基准行排列" in _txt(e)]
+        _aux = st.multiselect("辅助：杀号来源（看板任选，可多选）",
+                              list(range(len(items))),
+                              default=_def_aux,
+                              format_func=_lab, key="pipe_aux")
 
-    dom = f1_all[_i1]
-    ball = _ball_of(dom)
-    lo, hi = _range_of(f"第{ball}球") if ball else (1, 49)
+    ball = _bdom or 1
+    lo, hi = _range_of(f"第{ball}球")
 
-    # 主导候选
+    # ---------- 主导：候选号码 ----------
+    t1 = _txt(dom)
     cand, votes = set(), {}
-    txt1 = str(dom.get("text") or "")
-    m = _re.search(r"推荐[：:]([0-9、，,\s]+)", txt1)
+    m = _re.search(r"推荐[：:]([0-9、，,\s]+)", t1)
     if m:
         for x in _re.findall(r"\d{1,2}", m.group(1)):
             cand.add(int(x))
-    for line in txt1.splitlines():
+    for line in t1.splitlines():
         p = line.split()
         if len(p) == 3 and p[0] == "推荐" and p[1].isdigit():
             votes[int(p[1])] = int(p[2]) if p[2].isdigit() else 0
     if not cand:
-        st.warning("主导条目里没解析到推荐号码")
+        m2 = _re.search(r"最终号码[：:]([0-9、，,\s]+)", t1)
+        if m2:
+            for x in _re.findall(r"\d{1,2}", m2.group(1)):
+                cand.add(int(x))
+    cand = {x for x in cand if 1 <= x <= 49}
+    if not cand:
+        st.warning("主导条目里没解析到号码（需要含「推荐：…」或「最终号码：…」）")
         return
 
-    # 辅助杀号
+    # ---------- 辅助：杀号 ----------
     amap = _load_attr_map() or {}
     killed_vals = []
-    for i in (_pick2 or []):
+    for i in (_aux or []):
+        if "基准行排列" not in _txt(items[i]):
+            continue
         try:
-            blocks = _parse_multi_blocks(str(reps_all[i].get("text") or ""))
+            blocks = _parse_multi_blocks(_txt(items[i]))
             for g, v, n, d in kill_summary(blocks):
                 killed_vals.append((g, v, n))
         except Exception:
@@ -6698,8 +6700,8 @@ def _pipeline_fuse_kill():
     removed = sorted(cand & killed_nums)
 
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric("主导：候选", f"{len(cand)} 个")
-    m2.metric("辅助：杀号规则", f"{len(killed_vals)} 条")
+    m1.metric("主导候选", f"{len(cand)} 个")
+    m2.metric("辅助杀号规则", f"{len(killed_vals)} 条")
     m3.metric("被杀", f"{len(removed)} 个")
     m4.metric("剩余", f"{len(remain)} 个")
 
@@ -6708,37 +6710,45 @@ def _pipeline_fuse_kill():
             st.dataframe(pd.DataFrame(
                 [{"属性组": g, "杀值": v, "次数": n} for g, v, n in killed_vals]),
                 use_container_width=True, hide_index=True, height=260)
+    else:
+        st.info("辅助没有可解析的杀号内容，本次只输出主导候选")
 
     st.success("剩余高概率号码：" + ("、".join(
         f"{x}({votes.get(x, 0)})" for x in remain) or "无"))
     if removed:
         st.error("被删除的号码：" + "、".join(str(x) for x in removed))
-    st.caption(f"球位区间 {lo}~{hi}　｜　括号内为该号的属性融合票数")
+    st.caption(f"球位区间 {lo}~{hi}　｜　括号内为该号在主导条目里的票数")
 
-    if remain or removed:
-        rows = [{"号码": f"{x:02d}", "属性融合票数": votes.get(x, 0),
-                 "状态": "保留"} for x in remain]
-        rows += [{"号码": f"{x:02d}", "属性融合票数": votes.get(x, 0),
-                  "状态": "被杀"} for x in removed]
+    rows = [{"号码": f"{x:02d}", "票数": votes.get(x, 0), "状态": "保留"}
+            for x in remain]
+    rows += [{"号码": f"{x:02d}", "票数": votes.get(x, 0), "状态": "被杀"}
+             for x in removed]
+    if rows:
         st.dataframe(pd.DataFrame(rows), use_container_width=True,
                      hide_index=True, height=min(430, 40 + 26 * len(rows)))
 
-        _txt = (f"流水线整合　{_per} 第{ball}球\n"
-                f"主导（属性融合）：{'、'.join(str(x) for x in sorted(cand))}\n"
-                f"辅助（多维分析杀号）：{'、'.join(str(x) for x in removed) or '无'}\n"
-                f"剩余高概率：{'、'.join(str(x) for x in remain)}\n")
-        b1, b2 = st.columns(2)
-        with b1:
-            st.download_button("💾 保存结果（TXT）", _txt.encode("utf-8-sig"),
-                               file_name=f"流水线_{_per}_第{ball}球.txt",
-                               mime="text/plain", key="pipe_save")
-        with b2:
-            if st.button("📨 推送看板", key="pipe_push"):
-                try:
-                    _board_add("流水线整合", f"{_per} 第{ball}球", _txt)
-                    st.success("已推送到汇总看板")
-                except Exception as e:
-                    st.error(f"推送失败：{e}")
+    _per = ""
+    mm = _re.search(r"(\d{5,8})", str(dom.get("title") or "") + _txt(dom)[:80])
+    if mm:
+        _per = mm.group(1)
+    _out = (f"流水线整合　{_per} 第{ball}球\n"
+            f"主导：{_lab(_di)}\n"
+            f"辅助：{' | '.join(_lab(i) for i in (_aux or [])) or '无'}\n"
+            f"主导候选：{'、'.join(str(x) for x in sorted(cand))}\n"
+            f"被杀：{'、'.join(str(x) for x in removed) or '无'}\n"
+            f"剩余：{'、'.join(str(x) for x in remain)}\n")
+    b1, b2 = st.columns(2)
+    with b1:
+        st.download_button("💾 保存结果（TXT）", _out.encode("utf-8-sig"),
+                           file_name=f"流水线_{_per}_第{ball}球.txt",
+                           mime="text/plain", key="pipe_save")
+    with b2:
+        if st.button("📨 推送看板", key="pipe_push"):
+            try:
+                _board_add("流水线整合", f"{_per} 第{ball}球", _out)
+                st.success("已推送到汇总看板")
+            except Exception as e:
+                st.error(f"推送失败：{e}")
 
 
 def render_auto_ai_page():
