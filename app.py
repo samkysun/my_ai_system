@@ -364,7 +364,17 @@ def _board_sync_load():
     if "ai_board" in st.session_state:
         return st.session_state.ai_board
     items = _board_cloud_read()
-    st.session_state.ai_board = items[-_BOARD_MAX:]
+    # 裁剪时优先保留含【基准行排列】的报告，其余按时间保留最新的
+    if len(items) > _BOARD_MAX:
+        _reps = [e for e in items if "基准行排列" in (e.get("text") or "")]
+        _others = [e for e in items
+                   if "基准行排列" not in (e.get("text") or "")]
+        _room = max(0, _BOARD_MAX - len(_reps))
+        items = _reps + (_others[-_room:] if _room else [])
+        items.sort(key=lambda e: str(e.get("ts") or ""))
+    else:
+        items = items[-_BOARD_MAX:]
+    st.session_state.ai_board = items
     return st.session_state.ai_board
 
 
@@ -1054,7 +1064,7 @@ def _multi_ai_ui():
             _groups.setdefault(key, []).append(b)
 
         # ---- 资料库索引：扫全部看板条目，保证选项不会因当前选择而消失 ----
-        _sig = (len(_items), sum(len(e.get("text", "") or "") for e in _items))
+        _sig = (len(_items), sum(len(e.get("text", "") or "") for e in _items), tuple(str(e.get("title", "")) for e in _items))
         if st.session_state.get("_multi_lib_sig") != _sig:
             _lib = {}
             for _e in _items:
