@@ -3211,7 +3211,7 @@ def _fusion_hitrate(data, periods, tb, attrs, kmap, d, lo, hi,
             t.setdefault(tuple(s[i - d + 1:i + 1]), _C())[s[i + 1]] += 1
         tab[a] = t
 
-    NS = [3, 4, 5, 8, 12]
+    NS = [5, 8, 10, 12, 15, 20, 25, 30, 35, 40]
     hit = _C()
     tot = 0
     start = max(d + 1, n - 1 - test_n)
@@ -4072,9 +4072,16 @@ def _exp_attr_fusion(loader):
                 _hr, _hr_tot = _fusion_hitrate(
                     data, periods, tb, list(multi_attrs or ATTRS), _kmap,
                     int(d), lo, hi, zodiac, amap, _ZODC, test_n=100)
-                _rows = [{"取几个号": N, "命中": f"{v*100:.1f}%",
-                          "随机基线": f"{min(1.0, N/(hi-lo+1))*100:.1f}%"}
-                         for N, v in _hr.items()]
+                _prev_v, _prev_n = None, None
+                _rows = []
+                for N, v in _hr.items():
+                    _gain = "—"
+                    if _prev_v is not None and N > _prev_n:
+                        _gain = f"{(v-_prev_v)*100/(N-_prev_n):+.1f}% / 个"
+                    _rows.append({"取几个号": N, "命中率": f"{v*100:.1f}%",
+                                  "随机基线": f"{min(1.0, N/(hi-lo+1))*100:.1f}%",
+                                  "每多1个号增益": _gain})
+                    _prev_v, _prev_n = v, N
                 st.dataframe(pd.DataFrame(_rows), use_container_width=True,
                              hide_index=True)
                 st.caption(f"样本 {_hr_tot} 期｜区间 {lo}~{hi}｜"
