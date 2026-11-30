@@ -3738,9 +3738,17 @@ def _exp_attr_fusion(loader):
             _kill_n = st.number_input("要杀几个号", 1, max(1, hi - lo),
                                       min(10, max(1, hi - lo)), 1,
                                       key="lab_q_kill_n")
-            _kill_list = sorted(range(lo, hi + 1),
+            _kill_max_sup = st.number_input(
+                "只杀「被几个属性推荐及以下」的号", 1, 18, 10, 1,
+                key="lab_q_kill_sup")
+            _kill_pool = [x for x in range(lo, hi + 1)
+                          if _support.get(x, 0) <= int(_kill_max_sup)]
+            _kill_list = sorted(_kill_pool,
                                 key=lambda x: (_support.get(x, 0),
                                                _sc_all.get(x, 0), x))[:int(_kill_n)]
+            if not _kill_pool:
+                st.warning(f"没有被 ≤{int(_kill_max_sup)} 个属性推荐的号，"
+                           "杀号为空（可调高阈值）")
             if _view in ("只列推荐", "两栏都列"):
                 st.success("✅ 推荐保留（括号＝被几个属性推荐）："
                            + "　".join((f"**{x}**({_support.get(x, 0)})"
