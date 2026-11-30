@@ -1065,7 +1065,7 @@ def _multi_ai_ui():
 
         # ---- 资料库索引：扫全部看板条目，保证选项不会因当前选择而消失 ----
         _sig = (len(_items), sum(len(e.get("text", "") or "") for e in _items), tuple(str(e.get("title", "")) for e in _items))
-        if st.session_state.get("_multi_lib_sig") != _sig:
+        if (st.session_state.get("_multi_lib_sig") != _sig) or (not st.session_state.get("_multi_lib")):
             _lib = {}
             for _e in _items:
                 _etxt = _e.get("text", "") or ""
