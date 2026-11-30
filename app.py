@@ -6634,13 +6634,34 @@ def _pipeline_fuse_kill():
         st.warning(f"看板里没有 {_per} 的属性融合结果，请先在属性融合页算好并推送")
         return
 
+    # 文件1：直接勾选属性融合条目（可任意搭配，跨球位也行）
+    f1_all = [e for e in fus if _pid(e) == _per]
+
+    def _f1_label(i):
+        e = f1_all[i]
+        t = str(e.get("title") or "")
+        b = _ball_of(e)
+        return f"{t}　[第{b}球]" if b else t
+
     pick1 = st.multiselect(
-        "文件1：选择要搭配的球位（属性融合候选）",
-        balls, default=balls,
-        format_func=lambda b: f"第{b}球（{len(f1_map[b])} 条）",
+        "文件1：勾选属性融合条目（可多选、可跨球位自由搭配）",
+        list(range(len(f1_all))),
+        default=list(range(len(f1_all))),
+        format_func=_f1_label,
         key="pipe_file1")
     if not pick1:
-        st.info("请至少选 1 个球位")
+        st.info("请至少勾 1 条属性融合结果")
+        return
+
+    # 按球位归组（同一球位勾了多条就合并）
+    _by_ball = {}
+    for i in pick1:
+        _e = f1_all[i]
+        _b = _ball_of(_e)
+        _by_ball.setdefault(_b, []).append(_e)
+    pick1 = sorted(b for b in _by_ball if b)
+    if not pick1:
+        st.warning("勾选的条目里识别不到球位（标题需含「第N球」）")
         return
 
     reps = [e for e in items if "基准行排列" in str(e.get("text") or "")]
@@ -6673,7 +6694,7 @@ def _pipeline_fuse_kill():
 
     summary = []
     for ball in pick1:
-        cand, votes = _parse_cand(f1_map[ball])
+        cand, votes = _parse_cand(_by_ball[ball])
         if not cand:
             st.warning(f"第{ball}球：属性融合条目里没解析到推荐号码")
             continue
