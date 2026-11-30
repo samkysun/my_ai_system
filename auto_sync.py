@@ -19,8 +19,11 @@ LOG = os.path.join(APP_DIR, "auto_sync.log")
 BRANCH = "main"
 INTERVAL = 15
 
-WATCH = ["app.py", "calc_center.py", "ai_chat_page.py", "omission_page.py",
+WATCH = ["app.py", "calc_center.py", "cross_view.py", "ai_chat_page.py",
+         "omission_page.py", "system_tests.py", "backup_system.py",
          "requirements.txt"]
+BACKUP_STATE = os.path.join(APP_DIR, "_last_backup.txt")
+BACKUP_GAP = 600          # 两次自动备份最小间隔（秒）
 
 
 def log(msg):
@@ -112,8 +115,31 @@ def signature(path):
         return ""
 
 
+def auto_backup():
+    """推送前备份；10 分钟内只做一次"""
+    try:
+        last = os.path.getmtime(BACKUP_STATE) if os.path.exists(BACKUP_STATE) else 0
+        if time.time() - last < BACKUP_GAP:
+            return
+        sys.path.insert(0, APP_DIR)
+        import backup_system
+        dst = backup_system.do_backup("autosync")
+        open(BACKUP_STATE, "w").write(dst)
+        log(f"[备份] {os.path.basename(dst)}")
+    except Exception as e:
+        log(f"[!] 备份失败：{type(e).__name__}: {e}")
+
+
 def sync_once(state):
     changed = 0
+    # 先把有变化的文件找出来
+    pending = []
+    for name in WATCH:
+        path = os.path.join(APP_DIR, name)
+        if os.path.exists(path) and state.get(name) != signature(path):
+            pending.append(name)
+    if pending:
+        auto_backup()
     for name in WATCH:
         path = os.path.join(APP_DIR, name)
         if not os.path.exists(path):
