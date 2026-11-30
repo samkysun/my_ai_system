@@ -3318,9 +3318,10 @@ def _exp_attr_fusion(loader):
         _bend = st.selectbox("回测结束期", list(reversed(periods)), index=0,
                              key="lab_q_end")
     base_balls = st.multiselect("基准球位", list(range(1, nball + 1)),
-                                default=[1], key="lab_q_balls")
+                                default=list(range(1, nball + 1)),
+                                key="lab_q_balls")
     used = st.multiselect("参与融合的属性", ATTRS,
-                          default=["尾数", "方位", "四宝"], key="lab_q_attrs")
+                          default=list(ATTRS), key="lab_q_attrs")
     if not base_balls or not used:
         st.warning("请至少选 1 个基准球位和 1 个融合属性")
         return
@@ -3496,7 +3497,7 @@ def _exp_attr_fusion(loader):
         return amap.get(int(x), {}).get(attr, "")
 
     multi_attrs = st.multiselect("要逐个测的属性", ATTRS,
-                                 default=[tattr], key="lab_q_multi")
+                                 default=list(ATTRS), key="lab_q_multi")
     _kmap = {}
     _probs = {}
     if multi_attrs:
@@ -3506,9 +3507,9 @@ def _exp_attr_fusion(loader):
             with _cols[_i2 % len(_cols)]:
                 _kmap[_a2] = st.number_input(
                     f"{_a2} 推荐几个", 1, 8,
-                    3 if _a2 in ("生肖", "尾数", "数字合") else 2,
+                    FUSION_K_DEFAULT.get(_a2, 3),
                     1, key=f"lab_q_k_{_a2}")
-        _final_n = st.number_input("最终号码个数（可扩到 15）", 1, 15, 5, 1,
+        _final_n = st.number_input("最终号码个数（可扩到 15）", 1, 15, 15, 1,
                                    key="lab_q_finaln")
         # 第 7 球（特码）实测「支持度」更优，默认切过去；其它球位默认联合概率
         _is_ball7 = (int(tb) == 7)
