@@ -1711,7 +1711,7 @@ _AUTO_RULES = {
     # 生肖/尾数：需 5 行；但「近4期一致」也摄取
     "生肖": {"near": 4, "self": 5, "normal": 5},
     "尾数": {"near": 4, "self": 5, "normal": 5},
-    "数字合": {"near": 5, "self": 4, "normal": 5},
+    "数字合": {"near": 4, "self": 5, "normal": 5},   # 5 行；近4期一致也可
     "数字五行": {"near": 6, "self": 6, "normal": 7},
     "单双组合": {"near": 6, "self": 9, "normal": 9},
     "波单双": {"near": 5, "self": 6, "normal": 6},
