@@ -1479,6 +1479,36 @@ def _board_render():
             _ve = board[_view_opts.index(_v)]
             with st.expander(f"📄 {_ve.get('title','')}", expanded=True):
                 st.code(_ve.get("text", ""), language=None)
+                try:
+                    import datetime as _dtb
+                    import html as _htmlb
+                    _bt = _htmlb.escape(_ve.get("title", ""))
+                    _bs = _htmlb.escape(_ve.get("source", ""))
+                    _bx = _htmlb.escape(_ve.get("text", ""))
+                    _bhtml = f"""<!doctype html><html><head><meta charset='utf-8'>
+<title>{_bt}</title>
+<style>
+body{{font-family:'Microsoft YaHei',sans-serif;margin:14px;color:#111;}}
+h2{{margin:0 0 4px 0;font-size:18px;}}
+.info{{font-size:12px;color:#444;margin-bottom:8px;}}
+pre{{font-family:Consolas,'Microsoft YaHei',monospace;font-size:13px;
+line-height:1.55;white-space:pre-wrap;word-break:break-all;
+border:1px solid #bbb;padding:8px;background:#fafafa;}}
+@media print{{@page{{size:A4;margin:10mm;}}}}
+</style></head><body>
+<h2>{_bt}</h2>
+<div class='info'>来源：{_bs}　｜　打印时间：
+{_dtb.datetime.now():%Y-%m-%d %H:%M}</div>
+<pre>{_bx}</pre>
+</body></html>"""
+                    st.download_button(
+                        "🖨 打印这条（HTML，可打印）",
+                        _bhtml.encode("utf-8"),
+                        file_name=f"看板_{_ve.get('title','条目')}.html",
+                        mime="text/html", key="board_print_one")
+                    st.caption("点按钮下载 → 用浏览器打开 → Ctrl+P 打印")
+                except Exception as _e_bp:
+                    st.caption(f"打印单生成失败：{_e_bp}")
 
 
 @st.cache_data(ttl=300, show_spinner=False)
