@@ -1024,17 +1024,6 @@ td.src{{font-size:12px;}}
     if unmapped:
         st.caption("未能翻译的条件：" + "、".join(unmapped))
 
-    # 收集打印数据（供「打印全部球位」使用）
-    try:
-        st.session_state.setdefault("_kill_print_data", {})[label] = {
-            "period": _period, "lo": _lo, "hi": _hi, "span": _span2,
-            "rows_k": rows_k, "rows_n": rows_n,
-            "strong": [f"{n:02d}({c}次)" for n, c in strong],
-            "keep": keep, "rate": _rate,
-        }
-    except Exception:
-        pass
-
     # 保存结果到云端看板
     _period = (blocks[0].get("period") if blocks else "") or ""
     _lines = [f"期号 {_period}　{label}　取值区间 {_lo}~{_hi}", ""]
@@ -1053,6 +1042,18 @@ td.src{{font-size:12px;}}
         _lines.append("")
         _lines.append(f"【保留号码 {len(keep)} 个】" + " ".join(keep))
     _save_txt = "\n".join(_lines)
+
+    # 收集打印数据（供「打印全部球位」使用）
+    try:
+        st.session_state.setdefault("_kill_print_data", {})[label] = {
+            "period": _period, "lo": _lo, "hi": _hi, "span": _span2,
+            "rows_k": rows_k, "rows_n": rows_n,
+            "strong": [f"{n:02d}({c}次)" for n, c in strong],
+            "keep": keep, "rate": _rate,
+        }
+    except Exception:
+        pass
+
     if st.button(f"📌 保存「{label}」结果到看板", key=f"save_{label}"):
         try:
             _board_add("杀号结果", f"{_period} {label}", _save_txt)
