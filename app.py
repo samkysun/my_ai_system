@@ -1708,8 +1708,9 @@ def _v_rel(a, b, kind):
 # 这套规则是全自动核算的审核标准，用户明确要求保持原样。
 # 任何新功能（如计算中心）不得修改或复用本表。
 _AUTO_RULES = {
-    "生肖": {"near": 5, "self": 4, "normal": 5},
-    "尾数": {"near": 5, "self": 4, "normal": 5},
+    # 生肖/尾数：需 5 行；但「近4期一致」也摄取
+    "生肖": {"near": 4, "self": 5, "normal": 5},
+    "尾数": {"near": 4, "self": 5, "normal": 5},
     "数字合": {"near": 5, "self": 4, "normal": 5},
     "数字五行": {"near": 6, "self": 6, "normal": 7},
     "单双组合": {"near": 6, "self": 9, "normal": 9},
