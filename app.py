@@ -804,6 +804,61 @@ def _range_of(label):
     return (1, 49)
 
 
+def _kill_print_html(labels=None, title="杀号清单"):
+    """按 st.session_state['_kill_print_data'] 生成可打印 HTML"""
+    import datetime as _dtp
+    data = st.session_state.get("_kill_print_data") or {}
+    if labels is None:
+        labels = list(data.keys())
+    labels = [x for x in labels if x in data]
+    if not labels:
+        return ""
+    secs = ""
+    for _lb in labels:
+        _d = data[_lb]
+        _rk = "".join(
+            "<tr><td>" + str(r["属性"]) + "</td><td class='c'>"
+            + str(r["杀值"]) + "</td><td class='c'>"
+            + str(r["上杀次数"]) + "</td><td class='c'>"
+            + str(r["可信度"]) + "</td></tr>" for r in _d["rows_k"])
+        _rn = "".join(
+            "<tr><td class='num'>" + str(r["号码"]) + "</td><td class='c'>"
+            + str(r["被杀次数"]) + "</td><td class='src'>"
+            + str(r["被这些条件杀"]) + "</td></tr>" for r in _d["rows_n"])
+        secs += f"""<h3>{_lb}　区间 {_d['lo']}~{_d['hi']}（{_d['span']} 个号）
+　杀 {len(_d['rows_n'])}　留 {len(_d['keep'])}　杀号率 {_d['rate']:.1f}%</h3>
+<table><thead><tr><th>属性</th><th>杀值</th><th>上杀次数</th>
+<th>可信度</th></tr></thead><tbody>{_rk or "<tr><td colspan=4>无</td></tr>"}</tbody></table>
+<table><thead><tr><th>号码</th><th>被杀次数</th><th>被这些条件杀</th></tr></thead>
+<tbody>{_rn or "<tr><td colspan=3>无</td></tr>"}</tbody></table>
+<div class='big'>必杀：{'　'.join(_d['strong']) or '无'}</div>
+<div class='keep'>保留（{len(_d['keep'])} 个）：{' '.join(_d['keep']) or '无'}</div>
+"""
+    _p0 = data[labels[0]]["period"] or "—"
+    return f"""<!doctype html><html><head><meta charset='utf-8'>
+<title>{title}</title>
+<style>
+body{{font-family:'Microsoft YaHei',sans-serif;margin:14px;color:#111;}}
+h2{{margin:0 0 6px 0;font-size:19px;}}
+h3{{margin:14px 0 5px 0;font-size:15px;border-bottom:2px solid #333;padding-bottom:3px;}}
+table{{border-collapse:collapse;width:100%;margin-bottom:6px;}}
+td,th{{border:1px solid #888;padding:4px 6px;font-size:12.5px;}}
+th{{background:#eee;}}
+td.c{{text-align:center;width:64px;}}
+td.num{{text-align:center;font-weight:bold;font-size:14px;width:64px;}}
+td.src{{font-size:12px;}}
+.big{{font-size:13.5px;font-weight:bold;border:2px solid #c00;padding:5px;margin:4px 0;}}
+.keep{{font-size:13.5px;font-weight:bold;border:2px solid #080;padding:5px;margin:4px 0 10px 0;}}
+@media print{{@page{{size:A4;margin:10mm;}}h3{{page-break-after:avoid;}}}}
+</style></head><body>
+<h2>{title}（共 {len(labels)} 组）</h2>
+<div class='info'>期号：{_p0}　｜　打印时间：
+{_dtp.datetime.now():%Y-%m-%d %H:%M}</div>
+{secs}
+</body></html>"""
+
+
+
 def _render_kill_group(label, blocks, amap, range_label=None, bounds=None):
     """渲染一个球位（或合并后）的杀号清单（含矛盾判定）"""
     ks = kill_summary(blocks)
@@ -1218,62 +1273,13 @@ def _multi_ai_ui():
                     _render_kill_group(k, _kg, _amap, bounds=_bd)
 
             # ===== 折叠区下方：打印全部球位 =====
-            _pdata = st.session_state.get("_kill_print_data") or {}
-            if _pdata:
-                try:
-                    import datetime as _dtp2
-                    _secs = ""
-                    for _lb, _d in _pdata.items():
-                        _rk = "".join(
-                            "<tr><td>" + str(r["属性"]) + "</td><td class='c'>"
-                            + str(r["杀值"]) + "</td><td class='c'>"
-                            + str(r["上杀次数"]) + "</td><td class='c'>"
-                            + str(r["可信度"]) + "</td></tr>"
-                            for r in _d["rows_k"])
-                        _rn = "".join(
-                            "<tr><td class='num'>" + str(r["号码"])
-                            + "</td><td class='c'>" + str(r["被杀次数"])
-                            + "</td><td class='src'>" + str(r["被这些条件杀"])
-                            + "</td></tr>" for r in _d["rows_n"])
-                        _secs += f"""<h3>{_lb}　区间 {_d['lo']}~{_d['hi']}
-（{_d['span']} 个号）　杀 {len(_d['rows_n'])}　留 {len(_d['keep'])}
-　杀号率 {_d['rate']:.1f}%</h3>
-<table><thead><tr><th>属性</th><th>杀值</th><th>上杀次数</th>
-<th>可信度</th></tr></thead><tbody>{_rk or "<tr><td colspan=4>无</td></tr>"}</tbody></table>
-<table><thead><tr><th>号码</th><th>被杀次数</th><th>被这些条件杀</th></tr></thead>
-<tbody>{_rn or "<tr><td colspan=3>无</td></tr>"}</tbody></table>
-<div class='big'>必杀：{'　'.join(_d['strong']) or '无'}</div>
-<div class='keep'>保留（{len(_d['keep'])} 个）：{' '.join(_d['keep']) or '无'}</div>
-"""
-                    _all_html = f"""<!doctype html><html><head><meta charset='utf-8'>
-<title>杀号清单（全部球位）</title>
-<style>
-body{{font-family:'Microsoft YaHei',sans-serif;margin:14px;color:#111;}}
-h2{{margin:0 0 6px 0;font-size:19px;}}
-h3{{margin:14px 0 5px 0;font-size:15px;border-bottom:2px solid #333;padding-bottom:3px;}}
-table{{border-collapse:collapse;width:100%;margin-bottom:6px;}}
-td,th{{border:1px solid #888;padding:4px 6px;font-size:12.5px;}}
-th{{background:#eee;}}
-td.c{{text-align:center;width:64px;}}
-td.num{{text-align:center;font-weight:bold;font-size:14px;width:64px;}}
-td.src{{font-size:12px;}}
-.big{{font-size:13.5px;font-weight:bold;border:2px solid #c00;padding:5px;margin:4px 0;}}
-.keep{{font-size:13.5px;font-weight:bold;border:2px solid #080;padding:5px;margin:4px 0 10px 0;}}
-@media print{{@page{{size:A4;margin:10mm;}}h3{{page-break-after:avoid;}}}}
-</style></head><body>
-<h2>杀号清单（全部球位 · 共 {len(_pdata)} 组）</h2>
-<div class='info'>期号：{(_pdata[list(_pdata)[0]]['period'] or '—')}
-　｜　打印时间：{_dtp2.datetime.now():%Y-%m-%d %H:%M}</div>
-{_secs}
-</body></html>"""
-                    st.download_button("🖨 打印全部球位（HTML，可打印）",
-                                       _all_html.encode("utf-8"),
-                                       file_name="杀号清单_全部球位.html",
-                                       mime="text/html",
-                                       key="kill_print_all")
-                    st.caption("上一行按钮 → 下载后用浏览器打开 → Ctrl+P 打印")
-                except Exception as _e_all:
-                    st.caption(f"全部打印单生成失败：{_e_all}")
+            _all_html = _kill_print_html(title="杀号清单（全部球位）")
+            if _all_html:
+                st.download_button("🖨 打印全部球位（HTML，可打印）",
+                                   _all_html.encode("utf-8"),
+                                   file_name="杀号清单_全部球位.html",
+                                   mime="text/html", key="kill_print_all")
+                st.caption("下载后用浏览器打开 → Ctrl+P 打印")
 
         with _t2:
             if not _merge:
@@ -1296,6 +1302,18 @@ td.src{{font-size:12px;}}
                            if _dm else None)
                     _render_kill_group("合并_" + "_".join(_allk), _mb, _amap,
                                        range_label=_dom, bounds=_bd)
+
+                # 合并结果打印
+                _mg_html = _kill_print_html(
+                    labels=[x for x in (st.session_state.get("_kill_print_data") or {})
+                            if x.startswith("合并_")],
+                    title="杀号清单（合并结果）")
+                if _mg_html:
+                    st.download_button("🖨 打印合并结果（HTML，可打印）",
+                                       _mg_html.encode("utf-8"),
+                                       file_name="杀号清单_合并结果.html",
+                                       mime="text/html", key="kill_print_merge")
+                    st.caption("下载后用浏览器打开 → Ctrl+P 打印")
 
         with _t3:
             st.caption("把结果交给 AI 做文字解读（可选）")
