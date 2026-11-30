@@ -3742,7 +3742,8 @@ def _exp_attr_fusion(loader):
                 "只杀「被几个属性推荐及以下」的号", 1, 18, 10, 1,
                 key="lab_q_kill_sup")
             _kill_pool = [x for x in range(lo, hi + 1)
-                          if _support.get(x, 0) <= int(_kill_max_sup)]
+                          if _support.get(x, 0) <= int(_kill_max_sup)
+                          and x not in _final_list]
             _kill_list = sorted(_kill_pool,
                                 key=lambda x: (_support.get(x, 0),
                                                _sc_all.get(x, 0), x))[:int(_kill_n)]
@@ -3769,9 +3770,81 @@ def _exp_attr_fusion(loader):
                 if _act_now is not None:
                     if _act_now in _kill_list:
                         st.error(f"⚠️ 实际开 {_act_now} 落在杀号里 → 这期杀错了")
+
+            # ===== 打印 / 保存 / 推送看板 =====
+            _sum_txt = (f"期号 {periods[idx0]}　第{int(tb)}球\n"
+                        f"推荐：{('、'.join(str(x) for x in _final_list)) or '无'}\n"
+                        f"杀号（≤{int(_kill_max_sup)}票）："
+                        f"{('、'.join(str(x) for x in _kill_list)) or '无'}\n")
+            if _act_now is not None:
+                _sum_txt += (f"实际：{_act_now}　"
+                             f"推荐{'测中' if _act_now in _final_list else '未中'}　"
+                             f"杀号{'杀错' if _act_now in _kill_list else '安全'}\n")
+
+            _rows_p = [{"类型": "推荐", "号码": f"{x:02d}",
+                        "推荐属性数": _support.get(x, 0)} for x in _final_list]
+            _rows_p += [{"类型": "杀号", "号码": f"{x:02d}",
+                         "推荐属性数": _support.get(x, 0)} for x in _kill_list]
+            _tbl = pd.DataFrame(_rows_p)
+
+            _html = ("<!doctype html><html><head><meta charset='utf-8'>"
+                     "<title>属性融合结果</title><style>"
+                     "body{font-family:'Microsoft YaHei',sans-serif;margin:14px;}"
+                     "h2{margin:0 0 6px;font-size:18px;}"
+                     ".info{font-size:12.5px;margin-bottom:8px;}"
+                     "table{border-collapse:collapse;width:60%;}"
+                     "td,th{border:1px solid #888;padding:4px 8px;font-size:13px;}"
+                     "th{background:#eee;}"
+                     "@media print{@page{size:A4;margin:10mm;}}"
+                     "</style></head><body>"
+                     f"<h2>属性融合结果 · {periods[idx0]} 第{int(tb)}球</h2>"
+                     f"<div class='info'>{_sum_txt.replace(chr(10), '<br>')}</div>"
+                     + _tbl.to_html(index=False)
+                     + "</body></html>")
+
+            _b1, _b2, _b3 = st.columns(3)
+            with _b1:
+                st.download_button("🖨 打印结果（HTML）",
+                                   _html.encode("utf-8"),
+                                   file_name=f"属性融合_{periods[idx0]}_第{int(tb)}球.html",
+                                   mime="text/html", key="lab_q_print_res")
+            with _b2:
+                st.download_button("💾 保存结果（TXT）",
+                                   _sum_txt.encode("utf-8-sig"),
+                                   file_name=f"属性融合_{periods[idx0]}_第{int(tb)}球.txt",
+                                   mime="text/plain", key="lab_q_save_res")
+            with _b3:
+                if st.button("📨 推送看板", key="lab_q_push_res"):
+                    try:
+                        if loader.get("board_add"):
+                            loader["board_add"](
+                                "属性融合",
+                                f"{periods[idx0]} 第{int(tb)}球",
+                                _sum_txt + "\n" + _tbl.to_string(index=False))
+                            st.success("已推送到汇总看板（全自动智能分析 / AI推演 顶部）")
+                        else:
+                            st.warning("当前环境没有看板接口")
+                    except Exception as _e_push:
+                        st.error(f"推送失败：{_e_push}")
+
                     else:
                         st.success(f"✅ 实际开 {_act_now} 不在杀号里 → 杀号安全")
 
+
+            try:
+                import time as _tlast
+                st.session_state["_lab_q_last"] = {
+                    "时间": _tlast.strftime("%H:%M:%S"),
+                    "期号": periods[idx0], "球位": int(tb),
+                    "推荐": list(_final_list),
+                    "杀号": list(_kill_list),
+                    "杀号上限": int(_kill_max_sup),
+                    "实际": _act_now,
+                    "命中": (_act_now in _final_list) if _act_now is not None else None,
+                    "杀错": (_act_now in _kill_list) if _act_now is not None else None,
+                }
+            except Exception:
+                pass
 
             _pkg["号码累计"] = {str(x): {"覆盖属性数": len(d["属性"]),
                                           "次数": d["次数"],
@@ -3959,8 +4032,8 @@ def _exp_attr_fusion(loader):
         with _c2:
             if st.button("📨 送入汇总看板", key="lab_q_pkg_send"):
                 try:
-                    if H.get("board_add"):
-                        H["board_add"](
+                    if loader.get("board_add"):
+                        loader["board_add"](
                             f"实验Q {_pkg2['期号']} 第{_pkg2['球位']}球 "
                             f"{_pkg2['目标属性']}", _txt)
                         st.success("已送入汇总看板")
@@ -4089,6 +4162,19 @@ def _exp_attr_fusion(loader):
             except Exception as _e_hr:
                 st.warning(f"回测失败：{type(_e_hr).__name__}: {_e_hr}")
 
+
+    _last = st.session_state.get("_lab_q_last")
+    if _last:
+        st.markdown("---")
+        st.markdown("### 🗂 上次计算结果（自动保存）")
+        st.caption(f"{_last['时间']}　期号 {_last['期号']}　第{_last['球位']}球"
+                   f"　杀号上限 ≤{_last['杀号上限']} 票")
+        st.success("推荐：" + "、".join(str(x) for x in _last["推荐"]))
+        st.error("杀号：" + "、".join(str(x) for x in _last["杀号"]))
+        if _last.get("实际") is not None:
+            st.info(f"实际开 {_last['实际']}　→　"
+                    f"推荐{'测中 ✅' if _last['命中'] else '未中 ❌'}　｜　"
+                    f"杀号{'杀错 ❌' if _last['杀错'] else '安全 ✅'}")
 
     st.caption("说明：推荐值用目标属性表达；对应号码按球位区间换算，"
                "最终仍可交给系统转成具体数字下注。")
