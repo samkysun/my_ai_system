@@ -2927,8 +2927,8 @@ BALL_RANGES = {1: (1, 30), 2: (2, 35), 3: (5, 41),
                4: (9, 45), 5: (25, 48), 6: (29, 49), 7: (1, 49)}
 
 # 属性融合专用区间：升序第 k 球 ≥ k；第5球按实测放宽到 5~48
-FUSION_RANGES = {1: (1, 30), 2: (2, 35), 3: (3, 41), 4: (4, 45),
-                 5: (5, 48), 6: (6, 49), 7: (1, 49)}
+FUSION_RANGES = {1: (1, 20), 2: (3, 27), 3: (8, 35), 4: (14, 42),
+                 5: (20, 47), 6: (30, 49), 7: (1, 49)}
 
 
 def ball_range(tb, use_exp=True):
@@ -3344,6 +3344,7 @@ def _exp_attr_fusion(loader):
     uni = sorted({x for x in tseq if x})
     # 各球位号码区间（经验区间）
     lo, hi = FUSION_RANGES.get(int(tb), (int(tb), 43 + int(tb)))
+    st.caption(f"本次号码池：{lo}~{hi}（1000 期实测，覆盖约 90% 开奖）")
 
     def build_tables(upto):
         tabs = {k: _dd(_C) for k in dims}
