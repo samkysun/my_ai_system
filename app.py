@@ -552,7 +552,20 @@ def _parse_multi_blocks(text):
                 "hot": "一致" in s,
                 "kill": mk.group(1).strip() if mk else "",
             })
-    return blocks
+    # 去重：同一条报告被重复保存时，同一条触发行不算两次
+    _seen = set()
+    _uniq = []
+    for _b in blocks:
+        _sig = (_b.get('period'), _b.get('order'), _b.get('ball'),
+                _b.get('attr'), _b.get('base') or '',
+                tuple((t.get('row'), t.get('n'), t.get('up'),
+                       t.get('down'), t.get('kill'))
+                      for t in (_b.get('triggers') or [])))
+        if _sig in _seen:
+            continue
+        _seen.add(_sig)
+        _uniq.append(_b)
+    return _uniq
 
 
 def _multi_summary_text(blocks):
@@ -1335,7 +1348,7 @@ def _board_render():
                 st.code(_ve.get("text", ""), language=None)
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def load_real_data():
     token, repo = st.secrets.get("GITHUB_TOKEN"), st.secrets.get("GITHUB_REPO")
     file_name = "总数据.xlsx"
@@ -1449,7 +1462,7 @@ def load_real_data():
         return result_df
     except Exception as e: return f"数据转换异常: {e}"
 
-@st.cache_data(show_spinner=False, ttl=120)
+@st.cache_data(show_spinner=False, ttl=3600)
 def load_excel_data(file_path, sheet_name=None):
     token, repo = st.secrets.get("GITHUB_TOKEN"), st.secrets.get("GITHUB_REPO")
     def parse_content(content):
@@ -1465,11 +1478,41 @@ def load_excel_data(file_path, sheet_name=None):
             with open(file_path, "rb") as f: return parse_content(f.read())
         except: return []
     try:
+        import hashlib as _hl
+        import pickle as _pk
+        _cdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_cache")
+        try:
+            os.makedirs(_cdir, exist_ok=True)
+        except Exception:
+            _cdir = None
         url = f"https://api.github.com/repos/{repo}/contents/{file_path}"
-        r = requests.get(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github.v3+json"})
-        if r.status_code == 200: return parse_content(requests.get(r.json()["download_url"]).content)
-        else: return []
-    except: return []
+        r = requests.get(url, headers={"Authorization": f"Bearer {token}",
+                                       "Accept": "application/vnd.github.v3+json"},
+                         timeout=60)
+        if r.status_code != 200:
+            return []
+        info = r.json()
+        _sha = str(info.get("sha", ""))[:16]
+        _cf = None
+        if _cdir:
+            _key = _hl.md5(f"{file_path}|{sheet_name}|{_sha}".encode()).hexdigest()
+            _cf = os.path.join(_cdir, _key + ".pkl")
+            if os.path.exists(_cf):
+                try:
+                    with open(_cf, "rb") as f:
+                        return _pk.load(f)
+                except Exception:
+                    pass
+        rows = parse_content(requests.get(info["download_url"], timeout=180).content)
+        if _cf and rows:
+            try:
+                with open(_cf, "wb") as f:
+                    _pk.dump(rows, f, protocol=4)
+            except Exception:
+                pass
+        return rows
+    except Exception:
+        return []
 
 # ==========================================
 # 4. 核心算法引擎
@@ -2948,7 +2991,7 @@ def render_multi_analysis(df_data):
 
 
 #=========深度联动（多套合一核算）=======
-@st.cache_data(ttl=180, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def _periods_of_file(file_key):
     """取某个数据文件的期号列表（新→旧），用于下拉框"""
     try:
@@ -6681,7 +6724,7 @@ def main_app():
     try:
         import time as _t0
         _now0 = _t0.time()
-        if _now0 - float(st.session_state.get("_last_cache_clear", 0)) > 900:
+        if False:  # 定时清缓存已取消（改由「🔄 刷新数据」手动触发）
             st.cache_data.clear()
             st.session_state["_last_cache_clear"] = _now0
     except Exception:
