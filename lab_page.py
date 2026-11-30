@@ -3344,7 +3344,7 @@ def _exp_attr_fusion(loader):
     uni = sorted({x for x in tseq if x})
     # 各球位号码区间（经验区间）
     lo, hi = FUSION_RANGES.get(int(tb), (int(tb), 43 + int(tb)))
-    st.caption(f"本次号码池：{lo}~{hi}（1000 期实测，覆盖约 90% 开奖）")
+    st.caption(f"本次号码池：{lo}~{hi}（1000 期实测，覆盖约 90% 开奖）　·　区间外的号码即使排名靠前也不采纳")
 
     def build_tables(upto):
         tabs = {k: _dd(_C) for k in dims}
