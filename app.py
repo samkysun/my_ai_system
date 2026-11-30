@@ -1171,7 +1171,21 @@ def _multi_ai_ui():
                 _blocks = _parse_multi_blocks(_cached)
                 _txt = _cached
         if not _blocks:
+            # 缓存里没有任何报告 -> 自动重载一次云端看板（不打扰用户）
+            _cached_items = st.session_state.get("ai_board") or []
+            _has_rep = any("基准行排列" in (e.get("text") or "")
+                           for e in _cached_items)
+            if (not _has_rep) and not st.session_state.get("_multi_auto_reloaded"):
+                st.session_state["_multi_auto_reloaded"] = True
+                st.session_state.pop("ai_board", None)
+                st.session_state.pop("_multi_text", None)
+                st.session_state.pop("_multi_lib", None)
+                st.session_state.pop("_multi_lib_sig", None)
+                st.rerun()
             st.warning("没有解析到报告内容")
+            st.caption(f"当前看板 {len(_cached_items)} 条，其中含报告 "
+                       f"{sum(1 for e in _cached_items if '基准行排列' in (e.get('text') or ''))} 条。"
+                       "请先在多维分析推送一份报告到看板。")
             return
 
         _groups = {}
