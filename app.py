@@ -1449,7 +1449,7 @@ def load_real_data():
         return result_df
     except Exception as e: return f"数据转换异常: {e}"
 
-@st.cache_data(show_spinner=False, ttl=120)
+@st.cache_data(show_spinner=False, ttl=1800)
 def load_excel_data(file_path, sheet_name=None):
     token, repo = st.secrets.get("GITHUB_TOKEN"), st.secrets.get("GITHUB_REPO")
     def parse_content(content):
@@ -1465,11 +1465,42 @@ def load_excel_data(file_path, sheet_name=None):
             with open(file_path, "rb") as f: return parse_content(f.read())
         except: return []
     try:
+        import hashlib as _hl
+        import pickle as _pk
+        _cdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_cache")
+        try:
+            os.makedirs(_cdir, exist_ok=True)
+        except Exception:
+            _cdir = None
+
         url = f"https://api.github.com/repos/{repo}/contents/{file_path}"
-        r = requests.get(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github.v3+json"})
-        if r.status_code == 200: return parse_content(requests.get(r.json()["download_url"]).content)
-        else: return []
-    except: return []
+        r = requests.get(url, headers={"Authorization": f"Bearer {token}",
+                                       "Accept": "application/vnd.github.v3+json"},
+                         timeout=60)
+        if r.status_code != 200:
+            return []
+        info = r.json()
+        _sha = str(info.get("sha", ""))[:16]
+        _cf = None
+        if _cdir:
+            _key = _hl.md5(f"{file_path}|{sheet_name}|{_sha}".encode()).hexdigest()
+            _cf = os.path.join(_cdir, _key + ".pkl")
+            if os.path.exists(_cf):
+                try:
+                    with open(_cf, "rb") as f:
+                        return _pk.load(f)
+                except Exception:
+                    pass
+        rows = parse_content(requests.get(info["download_url"], timeout=180).content)
+        if _cf and rows:
+            try:
+                with open(_cf, "wb") as f:
+                    _pk.dump(rows, f, protocol=4)
+            except Exception:
+                pass
+        return rows
+    except Exception:
+        return []
 
 # ==========================================
 # 4. 核心算法引擎
@@ -2948,7 +2979,7 @@ def render_multi_analysis(df_data):
 
 
 #=========深度联动（多套合一核算）=======
-@st.cache_data(ttl=180, show_spinner=False)
+@st.cache_data(ttl=900, show_spinner=False)
 def _periods_of_file(file_key):
     """取某个数据文件的期号列表（新→旧），用于下拉框"""
     try:
@@ -6681,9 +6712,9 @@ def main_app():
     try:
         import time as _t0
         _now0 = _t0.time()
-        if _now0 - float(st.session_state.get("_last_cache_clear", 0)) > 900:
-            st.cache_data.clear()
-            st.session_state["_last_cache_clear"] = _now0
+        # 定时清缓存已取消（太慢）；需要时点侧边栏「🔄 刷新数据」
+        if False:
+            pass
     except Exception:
         pass
 
