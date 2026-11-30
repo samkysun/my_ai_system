@@ -3715,6 +3715,40 @@ def _exp_attr_fusion(loader):
             if not _final_list:
                 st.warning("叠加条件太严，没有号码 → 请减少条件或调低门槛")
 
+            # ===== 选号 / 杀号 对照（括号内＝被几个属性推荐）=====
+            st.markdown("#### 🔎 选号 / 杀号 对照")
+            _view = st.radio("显示哪一栏", ["只列推荐", "只列杀号", "两栏都列"],
+                             horizontal=True, key="lab_q_view")
+            _kill_n = st.number_input("要杀几个号", 1, max(1, hi - lo),
+                                      min(10, max(1, hi - lo)), 1,
+                                      key="lab_q_kill_n")
+            _kill_list = sorted(range(lo, hi + 1),
+                                key=lambda x: (_support.get(x, 0),
+                                               _sc_all.get(x, 0), x))[:int(_kill_n)]
+            if _view in ("只列推荐", "两栏都列"):
+                st.success("✅ 推荐保留（括号＝被几个属性推荐）："
+                           + "　".join((f"**{x}**({_support.get(x, 0)})"
+                                       if x == _act_now
+                                       else f"{x}({_support.get(x, 0)})")
+                                      for x in _final_list))
+            if _view in ("只列杀号", "两栏都列"):
+                st.error("🔪 建议杀掉（括号＝被几个属性推荐，越少越该杀）："
+                         + "　".join((f"**{x}**({_support.get(x, 0)})"
+                                     if x == _act_now
+                                     else f"{x}({_support.get(x, 0)})")
+                                    for x in _kill_list))
+                _kv = [{"号码": f"{x:02d}", "推荐属性数": _support.get(x, 0)}
+                       for x in _kill_list]
+                st.dataframe(pd.DataFrame(_kv), use_container_width=True,
+                             hide_index=True,
+                             height=min(320, 40 + 28 * len(_kv)))
+                if _act_now is not None:
+                    if _act_now in _kill_list:
+                        st.error(f"⚠️ 实际开 {_act_now} 落在杀号里 → 这期杀错了")
+                    else:
+                        st.success(f"✅ 实际开 {_act_now} 不在杀号里 → 杀号安全")
+
+
             _pkg["号码累计"] = {str(x): {"覆盖属性数": len(d["属性"]),
                                           "次数": d["次数"],
                                           "属性": d["属性"]}
