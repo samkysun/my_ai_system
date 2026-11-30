@@ -4165,6 +4165,9 @@ def _exp_attr_fusion(loader):
 
     _last = st.session_state.get("_lab_q_last")
     if _last:
+        # 兼容旧版本存档：把推荐过的号从杀号里剔除，避免重叠
+        _last["杀号"] = [x for x in (_last.get("杀号") or [])
+                          if x not in (_last.get("推荐") or [])]
         st.markdown("---")
         st.markdown("### 🗂 上次计算结果（自动保存）")
         st.caption(f"{_last['时间']}　期号 {_last['期号']}　第{_last['球位']}球"
