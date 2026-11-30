@@ -6650,6 +6650,12 @@ def _pipeline_fuse_kill():
                               default=_def_aux,
                               format_func=_lab, key="pipe_aux")
 
+    _def_corr = [i for i in _def_aux if i not in (_aux or [])]
+    _corr = st.multiselect("佐证：加强杀号的分析报告（可多选，与辅助一起巩固结果）",
+                           list(range(len(items))),
+                           default=_def_corr,
+                           format_func=_lab, key="pipe_corr")
+
     ball = _bdom or 1
     lo, hi = _range_of(f"第{ball}球")
 
@@ -6706,13 +6712,15 @@ def _pipeline_fuse_kill():
 
     killed_vals = []          # (属性组, 杀值, 次数, 来源条目)
     rules = {}
-    for i in (_aux or []):
+    _src_list = ([("辅助", i) for i in (_aux or [])]
+                 + [("佐证", i) for i in (_corr or [])])
+    for _tag, i in _src_list:
         if "基准行排列" not in _txt(items[i]):
             continue
         try:
             blocks = _parse_multi_blocks(_txt(items[i]))
             for g, v, n, d in kill_summary(blocks):
-                killed_vals.append((g, v, n, _lab(i)))
+                killed_vals.append((g, v, n, f"{_tag}｜" + _lab(i)))
             for k, v in _collect_rules(blocks).items():
                 rules.setdefault(k, []).extend(v)
         except Exception:
@@ -6735,7 +6743,7 @@ def _pipeline_fuse_kill():
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("主导候选", f"{len(cand)} 个")
-    m2.metric("辅助杀号规则", f"{len(killed_vals)} 条")
+    m2.metric("杀号规则（辅助+佐证）", f"{len(killed_vals)} 条")
     m3.metric("被杀", f"{len(removed)} 个")
     m4.metric("剩余", f"{len(remain)} 个")
 
@@ -6798,6 +6806,7 @@ def _pipeline_fuse_kill():
     _out = (f"流水线整合　{_per} 第{ball}球\n"
             f"主导：{_lab(_di)}\n"
             f"辅助：{' | '.join(_lab(i) for i in (_aux or [])) or '无'}\n"
+            f"佐证：{' | '.join(_lab(i) for i in (_corr or [])) or '无'}\n"
             f"主导候选：{'、'.join(str(x) for x in sorted(cand))}\n"
             f"被杀：{'、'.join(str(x) for x in removed) or '无'}\n"
             f"剩余：{'、'.join(str(x) for x in remain)}\n")
@@ -6816,6 +6825,7 @@ def _pipeline_fuse_kill():
              f"<h2>流水线整合 · {_per} 第{ball}球</h2>"
              f"<div class='box'>主导：{_lab(_di)}<br>"
              f"辅助：{' | '.join(_lab(i) for i in (_aux or [])) or '无'}<br>"
+             f"佐证：{' | '.join(_lab(i) for i in (_corr or [])) or '无'}<br>"
              f"候选 {len(cand)} 个　被杀 {len(removed)} 个　剩余 {len(remain)} 个<br>"
              f"<span class='ok'>剩余高概率："
              f"{'、'.join(str(x) for x in remain) or '无'}</span><br>"
