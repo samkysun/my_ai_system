@@ -1512,7 +1512,7 @@ border:1px solid #bbb;padding:8px;background:#fafafa;}}
                     st.caption(f"打印单生成失败：{_e_bp}")
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def load_real_data():
     token, repo = st.secrets.get("GITHUB_TOKEN"), st.secrets.get("GITHUB_REPO")
     file_name = "总数据.xlsx"
@@ -1626,7 +1626,7 @@ def load_real_data():
         return result_df
     except Exception as e: return f"数据转换异常: {e}"
 
-@st.cache_data(show_spinner=False, ttl=1800)
+@st.cache_data(show_spinner=False, ttl=3600)
 def load_excel_data(file_path, sheet_name=None):
     token, repo = st.secrets.get("GITHUB_TOKEN"), st.secrets.get("GITHUB_REPO")
     def parse_content(content):
@@ -3156,7 +3156,7 @@ def render_multi_analysis(df_data):
 
 
 #=========深度联动（多套合一核算）=======
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def _periods_of_file(file_key):
     """取某个数据文件的期号列表（新→旧），用于下拉框"""
     try:
