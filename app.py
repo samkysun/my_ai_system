@@ -6737,12 +6737,40 @@ def _pipeline_fuse_kill():
             f"主导候选：{'、'.join(str(x) for x in sorted(cand))}\n"
             f"被杀：{'、'.join(str(x) for x in removed) or '无'}\n"
             f"剩余：{'、'.join(str(x) for x in remain)}\n")
-    b1, b2 = st.columns(2)
+    _html = ("<!doctype html><html><head><meta charset='utf-8'>"
+             "<title>流水线整合结果</title><style>"
+             "body{font-family:'Microsoft YaHei',sans-serif;margin:14px;}"
+             "h2{margin:0 0 8px;font-size:18px;}"
+             ".box{font-size:13px;line-height:1.8;}"
+             ".ok{color:#0a6b2d;font-weight:bold;}"
+             ".bad{color:#a11;}"
+             "table{border-collapse:collapse;margin-top:8px;}"
+             "td,th{border:1px solid #888;padding:4px 10px;font-size:13px;}"
+             "th{background:#eee;}"
+             "@media print{@page{size:A4;margin:10mm;}}"
+             "</style></head><body>"
+             f"<h2>流水线整合 · {_per} 第{ball}球</h2>"
+             f"<div class='box'>主导：{_lab(_di)}<br>"
+             f"辅助：{' | '.join(_lab(i) for i in (_aux or [])) or '无'}<br>"
+             f"候选 {len(cand)} 个　被杀 {len(removed)} 个　剩余 {len(remain)} 个<br>"
+             f"<span class='ok'>剩余高概率："
+             f"{'、'.join(str(x) for x in remain) or '无'}</span><br>"
+             f"<span class='bad'>被杀："
+             f"{'、'.join(str(x) for x in removed) or '无'}</span>"
+             "</div>"
+             + (pd.DataFrame(rows).to_html(index=False) if rows else "")
+             + "</body></html>")
+
+    b1, b2, b3 = st.columns(3)
     with b1:
+        st.download_button("🖨 打印结果（HTML）", _html.encode("utf-8"),
+                           file_name=f"流水线_{_per}_第{ball}球.html",
+                           mime="text/html", key="pipe_print")
+    with b2:
         st.download_button("💾 保存结果（TXT）", _out.encode("utf-8-sig"),
                            file_name=f"流水线_{_per}_第{ball}球.txt",
                            mime="text/plain", key="pipe_save")
-    with b2:
+    with b3:
         if st.button("📨 推送看板", key="pipe_push"):
             try:
                 _board_add("流水线整合", f"{_per} 第{ball}球", _out)
