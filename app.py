@@ -6664,7 +6664,30 @@ def _pipeline_fuse_kill():
         st.warning("勾选的条目里识别不到球位（标题需含「第N球」）")
         return
 
-    reps = [e for e in items if "基准行排列" in str(e.get("text") or "")]
+    reps_all = [e for e in items if "基准行排列" in str(e.get("text") or "")]
+    if not reps_all:
+        st.info("看板里还没有「多维分析报告」：请到多维分析算一次并保存到看板")
+        return
+
+    def _f2_label(i):
+        e = reps_all[i]
+        t = str(e.get("title") or "")
+        b = _ball_of(e)
+        return f"{t}　[第{b}球]" if b else t
+
+    _balls1 = set(pick1)
+    _default2 = [i for i, e in enumerate(reps_all)
+                 if _ball_of(e) in _balls1
+                 and _per and _per in (str(e.get("title") or "")
+                                       + str(e.get("text") or ""))]
+    pick2 = st.multiselect(
+        "文件2：勾选用于杀号的多维分析报告（与文件1同球位的会自动配套）",
+        list(range(len(reps_all))),
+        default=_default2,
+        format_func=_f2_label,
+        key="pipe_file2")
+    reps = [reps_all[i] for i in pick2]
+
     amap = _load_attr_map() or {}
 
     def _parse_cand(entries):
@@ -6682,15 +6705,7 @@ def _pipeline_fuse_kill():
         return cand, votes
 
     def _match_f2(ball):
-        out = []
-        for e in reps:
-            blob = str(e.get("title") or "") + " " + str(e.get("text") or "")
-            if _per and _per not in blob:
-                continue
-            if f"第{ball}球" not in blob:
-                continue
-            out.append(e)
-        return out
+        return [e for e in reps if _ball_of(e) == ball]
 
     summary = []
     for ball in pick1:
