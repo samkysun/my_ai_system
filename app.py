@@ -6605,9 +6605,12 @@ def _pipeline_fuse_kill():
                "最后从主导候选里删掉被杀的号，输出剩余高概率号码。")
 
     items = _board_sync_load() or []
-    fus = [e for e in items if str(e.get("source") or "") == "属性融合"]
+    # 主导候选 = 看板里所有「带推荐号码」的条目（属性融合 / 实验Q 等都能选）
+    fus = [e for e in items
+           if ("推荐：" in str(e.get("text") or "")
+               or "推荐:" in str(e.get("text") or ""))]
     if not fus:
-        st.info("看板里还没有「属性融合」条目：请到属性融合页点「📨 推送看板」")
+        st.info("看板里还没有「带推荐号码」的条目：请到属性融合页点「📨 推送看板」")
         return
 
     def _pid(e):
