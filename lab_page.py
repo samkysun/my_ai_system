@@ -3028,7 +3028,7 @@ def _exp_precise(loader):
     _ZOD = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪"]
 
     def _zod_of_num(num, offset):
-        return _ZOD[(num - 1 + offset) % 12]
+        return _ZOD[(offset - (num - 1)) % 12]
 
     def _offset_of(i):
         """按该期第1球推算当年生肖偏移"""
@@ -3039,7 +3039,7 @@ def _exp_precise(loader):
         n0 = data[i][1][0]
         if z0 not in _ZOD:
             return 0
-        return (_ZOD.index(z0) - (n0 - 1)) % 12
+        return (_ZOD.index(z0) + (n0 - 1)) % 12
 
     lo, hi = ball_range(tb, bool(use_exp))
     st.caption(f"第{tb}球区间：{lo} ~ {hi}（共 {hi - lo + 1} 个号）"
@@ -3195,8 +3195,8 @@ def _fusion_hitrate(data, periods, tb, attrs, kmap, d, lo, hi,
             zs = zodiac.get(periods[i])
             if not zs or zs[0] not in ZOD:
                 return ""
-            off = (ZOD.index(zs[0]) - (data[i][1][0] - 1)) % 12
-            return ZOD[(x - 1 + off) % 12]
+            off = (ZOD.index(zs[0]) + (data[i][1][0] - 1)) % 12
+            return ZOD[(off - (x - 1)) % 12]
         return _attr_of_val(x, a)
 
     def _attr_of_val(x, a):
@@ -3422,8 +3422,8 @@ def _exp_attr_fusion(loader):
             z0, n0 = zrow[0], data[idx0][1][0]
             if z0 not in _ZOD:
                 return ""
-            off = (_ZOD.index(z0) - (n0 - 1)) % 12
-            return _ZOD[(int(x) - 1 + off) % 12]
+            off = (_ZOD.index(z0) + (n0 - 1)) % 12
+            return _ZOD[(off - (int(x) - 1)) % 12]
         if tattr == "尾数":
             return str(int(x) % 10)
         if tattr == "3模":
@@ -3481,8 +3481,8 @@ def _exp_attr_fusion(loader):
         if attr == "生肖":
             zrow = zodiac.get(periods[idx0]) or []
             if zrow and zrow[0] in _ZOD:
-                off = (_ZOD.index(zrow[0]) - (data[idx0][1][0] - 1)) % 12
-                return _ZOD[(int(x) - 1 + off) % 12]
+                off = (_ZOD.index(zrow[0]) + (data[idx0][1][0] - 1)) % 12
+                return _ZOD[(off - (int(x) - 1)) % 12]
             return ""
         if attr == "尾数":
             return str(int(x) % 10)
@@ -3570,9 +3570,9 @@ def _exp_attr_fusion(loader):
                     zrow = zodiac.get(periods[idx0]) or []
                     nums = []
                     if zrow and zrow[0] in _ZOD2:
-                        off = (_ZOD2.index(zrow[0]) - (data[idx0][1][0] - 1)) % 12
+                        off = (_ZOD2.index(zrow[0]) + (data[idx0][1][0] - 1)) % 12
                         nums = [x for x in range(lo, hi + 1)
-                                if _ZOD2[(x - 1 + off) % 12] == v]
+                                if _ZOD2[(off - (x - 1)) % 12] == v]
                 elif _a == "尾数":
                     nums = [x for x in range(lo, hi + 1) if str(x % 10) == v]
                 elif _a == "3模":
