@@ -360,11 +360,8 @@ def _board_table_ok():
 
 
 def _board_sync_load():
-    """从 Supabase 载入；会话缓存超过 2 分钟自动重读，保持与看板同步"""
-    import time as _t
-    _now = _t.time()
-    _stale = (_now - float(st.session_state.get("_board_ts", 0))) > 120
-    if ("ai_board" in st.session_state) and (not _stale):
+    """从 Supabase 载入看板（会话内缓存，不在交互中途重读）"""
+    if "ai_board" in st.session_state:
         return st.session_state.ai_board
     items = _board_cloud_read()
     # 裁剪时优先保留含【基准行排列】的报告，其余按时间保留最新的
@@ -378,7 +375,6 @@ def _board_sync_load():
     else:
         items = items[-_BOARD_MAX:]
     st.session_state.ai_board = items
-    st.session_state["_board_ts"] = _now
     return st.session_state.ai_board
 
 
