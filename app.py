@@ -1473,7 +1473,7 @@ def load_real_data():
     except Exception as e: return f"数据转换异常: {e}"
 
 @st.cache_data(show_spinner=False, ttl=3600)
-def load_excel_data(file_path, sheet_name=None):
+def _load_excel_cached(file_path, sheet_name=None):
     token, repo = st.secrets.get("GITHUB_TOKEN"), st.secrets.get("GITHUB_REPO")
     def parse_content(content):
         if file_path.lower().endswith(".csv"):
@@ -1523,6 +1523,21 @@ def load_excel_data(file_path, sheet_name=None):
         return rows
     except Exception:
         return []
+
+def load_excel_data(file_path, sheet_name=None):
+    """对外入口：session_state 直读，避免 st.cache_data 每次深拷贝大表"""
+    import time as _t
+    _ck = f"_dx_cache::{file_path}"
+    _ent = st.session_state.get(_ck)
+    if _ent and (_t.time() - _ent[0]) < 3600:
+        return _ent[1]
+    rows = _load_excel_cached(file_path, sheet_name)
+    try:
+        st.session_state[_ck] = (_t.time(), rows)
+    except Exception:
+        pass
+    return rows
+
 
 # ==========================================
 # 4. 核心算法引擎
