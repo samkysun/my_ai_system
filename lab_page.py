@@ -3505,12 +3505,17 @@ def _exp_attr_fusion(loader):
                     1, key=f"lab_q_k_{_a2}")
         _final_n = st.number_input("最终号码个数（可扩到 15）", 1, 15, 5, 1,
                                    key="lab_q_finaln")
+        # 第 7 球（特码）实测「支持度」更优，默认切过去；其它球位默认联合概率
+        _is_ball7 = (int(tb) == 7)
         _c1x, _c2x = st.columns(2)
         with _c1x:
-            _cb_joint = st.checkbox("联合概率（排序）", value=True,
+            _cb_joint = st.checkbox("联合概率（排序）", value=(not _is_ball7),
                                     key="lab_q_cb_joint")
-            _cb_supp = st.checkbox("支持度（排序）", value=False,
+            _cb_supp = st.checkbox("支持度（排序）", value=_is_ball7,
                                    key="lab_q_cb_supp")
+            if _is_ball7:
+                st.caption("第7球（特码）默认用支持度：实测 5 个号 14.3% vs "
+                           "联合 11.3%；可自由切换")
         with _c2x:
             _cb_gate = st.checkbox("门槛（被≥N个属性推荐）", value=False,
                                    key="lab_q_cb_gate")
