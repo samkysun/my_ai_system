@@ -552,20 +552,7 @@ def _parse_multi_blocks(text):
                 "hot": "一致" in s,
                 "kill": mk.group(1).strip() if mk else "",
             })
-    # 去重：同一条报告被重复保存时，避免同一条触发行被算两次
-    _seen = set()
-    _uniq = []
-    for _b in blocks:
-        _sig = (_b.get('period'), _b.get('order'), _b.get('ball'),
-                _b.get('attr'), _b.get('base') or '',
-                tuple((t.get('row'), t.get('n'), t.get('up'),
-                       t.get('down'), t.get('kill'))
-                      for t in (_b.get('triggers') or [])))
-        if _sig in _seen:
-            continue
-        _seen.add(_sig)
-        _uniq.append(_b)
-    return _uniq
+    return blocks
 
 
 def _multi_summary_text(blocks):
@@ -817,61 +804,6 @@ def _range_of(label):
     return (1, 49)
 
 
-def _kill_print_html(labels=None, title="杀号清单"):
-    """按 st.session_state['_kill_print_data'] 生成可打印 HTML"""
-    import datetime as _dtp
-    data = st.session_state.get("_kill_print_data") or {}
-    if labels is None:
-        labels = list(data.keys())
-    labels = [x for x in labels if x in data]
-    if not labels:
-        return ""
-    secs = ""
-    for _lb in labels:
-        _d = data[_lb]
-        _rk = "".join(
-            "<tr><td>" + str(r["属性"]) + "</td><td class='c'>"
-            + str(r["杀值"]) + "</td><td class='c'>"
-            + str(r["上杀次数"]) + "</td><td class='c'>"
-            + str(r["可信度"]) + "</td></tr>" for r in _d["rows_k"])
-        _rn = "".join(
-            "<tr><td class='num'>" + str(r["号码"]) + "</td><td class='c'>"
-            + str(r["被杀次数"]) + "</td><td class='src'>"
-            + str(r["被这些条件杀"]) + "</td></tr>" for r in _d["rows_n"])
-        secs += f"""<h3>{_lb}　区间 {_d['lo']}~{_d['hi']}（{_d['span']} 个号）
-　杀 {len(_d['rows_n'])}　留 {len(_d['keep'])}　杀号率 {_d['rate']:.1f}%</h3>
-<table><thead><tr><th>属性</th><th>杀值</th><th>上杀次数</th>
-<th>可信度</th></tr></thead><tbody>{_rk or "<tr><td colspan=4>无</td></tr>"}</tbody></table>
-<table><thead><tr><th>号码</th><th>被杀次数</th><th>被这些条件杀</th></tr></thead>
-<tbody>{_rn or "<tr><td colspan=3>无</td></tr>"}</tbody></table>
-<div class='big'>必杀：{'　'.join(_d['strong']) or '无'}</div>
-<div class='keep'>保留（{len(_d['keep'])} 个）：{' '.join(_d['keep']) or '无'}</div>
-"""
-    _p0 = data[labels[0]]["period"] or "—"
-    return f"""<!doctype html><html><head><meta charset='utf-8'>
-<title>{title}</title>
-<style>
-body{{font-family:'Microsoft YaHei',sans-serif;margin:14px;color:#111;}}
-h2{{margin:0 0 6px 0;font-size:19px;}}
-h3{{margin:14px 0 5px 0;font-size:15px;border-bottom:2px solid #333;padding-bottom:3px;}}
-table{{border-collapse:collapse;width:100%;margin-bottom:6px;}}
-td,th{{border:1px solid #888;padding:4px 6px;font-size:12.5px;}}
-th{{background:#eee;}}
-td.c{{text-align:center;width:64px;}}
-td.num{{text-align:center;font-weight:bold;font-size:14px;width:64px;}}
-td.src{{font-size:12px;}}
-.big{{font-size:13.5px;font-weight:bold;border:2px solid #c00;padding:5px;margin:4px 0;}}
-.keep{{font-size:13.5px;font-weight:bold;border:2px solid #080;padding:5px;margin:4px 0 10px 0;}}
-@media print{{@page{{size:A4;margin:10mm;}}h3{{page-break-after:avoid;}}}}
-</style></head><body>
-<h2>{title}（共 {len(labels)} 组）</h2>
-<div class='info'>期号：{_p0}　｜　打印时间：
-{_dtp.datetime.now():%Y-%m-%d %H:%M}</div>
-{secs}
-</body></html>"""
-
-
-
 def _render_kill_group(label, blocks, amap, range_label=None, bounds=None):
     """渲染一个球位（或合并后）的杀号清单（含矛盾判定）"""
     ks = kill_summary(blocks)
@@ -969,65 +901,6 @@ def _render_kill_group(label, blocks, amap, range_label=None, bounds=None):
     else:
         st.warning("本区间没有保留号码")
 
-    # ===== 打印单（HTML，可打印）=====
-    try:
-        import datetime as _dtp
-        _rows_k_html = "".join(
-            "<tr><td>" + str(r["属性"]) + "</td><td class='v'>" + str(r["杀值"])
-            + "</td><td class='c'>" + str(r["上杀次数"]) + " 次</td><td class='c'>"
-            + str(r["可信度"]) + "</td></tr>" for r in rows_k)
-        _rows_n_html = "".join(
-            "<tr><td class='num'>" + str(r["号码"]) + "</td><td class='c'>"
-            + str(r["被杀次数"]) + "</td><td class='src'>"
-            + str(r["被这些条件杀"]) + "</td></tr>" for r in rows_n)
-        _strong_txt = "　".join(f"{n:02d}({c}次)" for n, c in strong) or "无"
-        _keep_txt = " ".join(keep) or "无"
-        _print_html = f"""<!doctype html><html><head><meta charset='utf-8'>
-<title>杀号清单 {label}</title>
-<style>
-body{{font-family:'Microsoft YaHei',sans-serif;margin:14px;color:#111;}}
-h2{{margin:2px 0 6px 0;font-size:19px;}}
-h3{{margin:12px 0 4px 0;font-size:15px;}}
-.info{{font-size:12.5px;color:#333;margin-bottom:8px;}}
-table{{border-collapse:collapse;width:100%;margin-bottom:6px;}}
-td,th{{border:1px solid #888;padding:4px 6px;font-size:12.5px;}}
-th{{background:#eee;}}
-td.c{{text-align:center;width:64px;}}
-td.v{{text-align:center;}}
-td.num{{text-align:center;font-weight:bold;font-size:14px;width:64px;}}
-td.src{{font-size:12px;}}
-.big{{font-size:14px;font-weight:bold;border:2px solid #c00;padding:6px;}}
-.keep{{font-size:14px;font-weight:bold;border:2px solid #080;padding:6px;}}
-@media print{{@page{{size:A4;margin:10mm;}}}}
-</style></head><body>
-<h2>杀号清单 · {label}</h2>
-<div class='info'>期号：{_period or '—'}　｜　取值区间：{_lo}~{_hi}
-（{_span2} 个号）　｜　被杀 {len(kill_final)} 个　｜　保留 {len(keep)} 个
-　｜　杀号率 {_rate:.1f}%　｜　打印时间：{_dtp.datetime.now():%Y-%m-%d %H:%M}</div>
-
-<h3>一、属性级杀号</h3>
-<table><thead><tr><th>属性</th><th>杀值</th><th>上杀次数</th><th>可信度</th></tr></thead>
-<tbody>{_rows_k_html or "<tr><td colspan=4>无</td></tr>"}</tbody></table>
-
-<h3>二、号码级（被杀明细）</h3>
-<table><thead><tr><th>号码</th><th>被杀次数</th><th>被这些条件杀</th></tr></thead>
-<tbody>{_rows_n_html or "<tr><td colspan=3>无</td></tr>"}</tbody></table>
-
-<h3>三、必杀号码</h3>
-<div class='big'>{_strong_txt}</div>
-
-<h3>四、保留号码（{len(keep)} 个）</h3>
-<div class='keep'>{_keep_txt}</div>
-</body></html>"""
-        st.download_button("🖨 生成打印单（HTML，可打印）",
-                           _print_html.encode("utf-8"),
-                           file_name=f"杀号清单_{label}.html",
-                           mime="text/html",
-                           key=f"kill_print_{label}")
-        st.caption("下载后双击打开 → 浏览器里按 Ctrl+P 打印（A4 已适配）")
-    except Exception as _e_pr:
-        st.caption(f"打印单生成失败：{_e_pr}")
-
     st.download_button(f"📥 下载 {label} 杀号清单",
                        pd.DataFrame(rows_n or [{"号码": "无", "被杀次数": 0,
                                                 "被这些条件杀": ""}]
@@ -1055,18 +928,6 @@ td.src{{font-size:12px;}}
         _lines.append("")
         _lines.append(f"【保留号码 {len(keep)} 个】" + " ".join(keep))
     _save_txt = "\n".join(_lines)
-
-    # 收集打印数据（供「打印全部球位」使用）
-    try:
-        st.session_state.setdefault("_kill_print_data", {})[label] = {
-            "period": _period, "lo": _lo, "hi": _hi, "span": _span2,
-            "rows_k": rows_k, "rows_n": rows_n,
-            "strong": [f"{n:02d}({c}次)" for n, c in strong],
-            "keep": keep, "rate": _rate,
-        }
-    except Exception:
-        pass
-
     if st.button(f"📌 保存「{label}」结果到看板", key=f"save_{label}"):
         try:
             _board_add("杀号结果", f"{_period} {label}", _save_txt)
@@ -1171,21 +1032,7 @@ def _multi_ai_ui():
                 _blocks = _parse_multi_blocks(_cached)
                 _txt = _cached
         if not _blocks:
-            # 缓存里没有任何报告 -> 自动重载一次云端看板（不打扰用户）
-            _cached_items = st.session_state.get("ai_board") or []
-            _has_rep = any("基准行排列" in (e.get("text") or "")
-                           for e in _cached_items)
-            if (not _has_rep) and not st.session_state.get("_multi_auto_reloaded"):
-                st.session_state["_multi_auto_reloaded"] = True
-                st.session_state.pop("ai_board", None)
-                st.session_state.pop("_multi_text", None)
-                st.session_state.pop("_multi_lib", None)
-                st.session_state.pop("_multi_lib_sig", None)
-                st.rerun()
             st.warning("没有解析到报告内容")
-            st.caption(f"当前看板 {len(_cached_items)} 条，其中含报告 "
-                       f"{sum(1 for e in _cached_items if '基准行排列' in (e.get('text') or ''))} 条。"
-                       "请先在多维分析推送一份报告到看板。")
             return
 
         _groups = {}
@@ -1300,15 +1147,6 @@ def _multi_ai_ui():
                            if _km2 else None)
                     _render_kill_group(k, _kg, _amap, bounds=_bd)
 
-            # ===== 折叠区下方：打印全部球位 =====
-            _all_html = _kill_print_html(title="杀号清单（全部球位）")
-            if _all_html:
-                st.download_button("🖨 打印全部球位（HTML，可打印）",
-                                   _all_html.encode("utf-8"),
-                                   file_name="杀号清单_全部球位.html",
-                                   mime="text/html", key="kill_print_all")
-                st.caption("下载后用浏览器打开 → Ctrl+P 打印")
-
         with _t2:
             if not _merge:
                 st.info("在上方「辅助球位」里勾选球位后，这里显示合并结果")
@@ -1330,18 +1168,6 @@ def _multi_ai_ui():
                            if _dm else None)
                     _render_kill_group("合并_" + "_".join(_allk), _mb, _amap,
                                        range_label=_dom, bounds=_bd)
-
-                # 合并结果打印
-                _mg_html = _kill_print_html(
-                    labels=[x for x in (st.session_state.get("_kill_print_data") or {})
-                            if x.startswith("合并_")],
-                    title="杀号清单（合并结果）")
-                if _mg_html:
-                    st.download_button("🖨 打印合并结果（HTML，可打印）",
-                                       _mg_html.encode("utf-8"),
-                                       file_name="杀号清单_合并结果.html",
-                                       mime="text/html", key="kill_print_merge")
-                    st.caption("下载后用浏览器打开 → Ctrl+P 打印")
 
         with _t3:
             st.caption("把结果交给 AI 做文字解读（可选）")
@@ -1507,39 +1333,9 @@ def _board_render():
             _ve = board[_view_opts.index(_v)]
             with st.expander(f"📄 {_ve.get('title','')}", expanded=True):
                 st.code(_ve.get("text", ""), language=None)
-                try:
-                    import datetime as _dtb
-                    import html as _htmlb
-                    _bt = _htmlb.escape(_ve.get("title", ""))
-                    _bs = _htmlb.escape(_ve.get("source", ""))
-                    _bx = _htmlb.escape(_ve.get("text", ""))
-                    _bhtml = f"""<!doctype html><html><head><meta charset='utf-8'>
-<title>{_bt}</title>
-<style>
-body{{font-family:'Microsoft YaHei',sans-serif;margin:14px;color:#111;}}
-h2{{margin:0 0 4px 0;font-size:18px;}}
-.info{{font-size:12px;color:#444;margin-bottom:8px;}}
-pre{{font-family:Consolas,'Microsoft YaHei',monospace;font-size:13px;
-line-height:1.55;white-space:pre-wrap;word-break:break-all;
-border:1px solid #bbb;padding:8px;background:#fafafa;}}
-@media print{{@page{{size:A4;margin:10mm;}}}}
-</style></head><body>
-<h2>{_bt}</h2>
-<div class='info'>来源：{_bs}　｜　打印时间：
-{_dtb.datetime.now():%Y-%m-%d %H:%M}</div>
-<pre>{_bx}</pre>
-</body></html>"""
-                    st.download_button(
-                        "🖨 打印这条（HTML，可打印）",
-                        _bhtml.encode("utf-8"),
-                        file_name=f"看板_{_ve.get('title','条目')}.html",
-                        mime="text/html", key="board_print_one")
-                    st.caption("点按钮下载 → 用浏览器打开 → Ctrl+P 打印")
-                except Exception as _e_bp:
-                    st.caption(f"打印单生成失败：{_e_bp}")
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False)
 def load_real_data():
     token, repo = st.secrets.get("GITHUB_TOKEN"), st.secrets.get("GITHUB_REPO")
     file_name = "总数据.xlsx"
@@ -1653,7 +1449,7 @@ def load_real_data():
         return result_df
     except Exception as e: return f"数据转换异常: {e}"
 
-@st.cache_data(show_spinner=False, ttl=3600)
+@st.cache_data(show_spinner=False, ttl=120)
 def load_excel_data(file_path, sheet_name=None):
     token, repo = st.secrets.get("GITHUB_TOKEN"), st.secrets.get("GITHUB_REPO")
     def parse_content(content):
@@ -1669,42 +1465,11 @@ def load_excel_data(file_path, sheet_name=None):
             with open(file_path, "rb") as f: return parse_content(f.read())
         except: return []
     try:
-        import hashlib as _hl
-        import pickle as _pk
-        _cdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_cache")
-        try:
-            os.makedirs(_cdir, exist_ok=True)
-        except Exception:
-            _cdir = None
-
         url = f"https://api.github.com/repos/{repo}/contents/{file_path}"
-        r = requests.get(url, headers={"Authorization": f"Bearer {token}",
-                                       "Accept": "application/vnd.github.v3+json"},
-                         timeout=60)
-        if r.status_code != 200:
-            return []
-        info = r.json()
-        _sha = str(info.get("sha", ""))[:16]
-        _cf = None
-        if _cdir:
-            _key = _hl.md5(f"{file_path}|{sheet_name}|{_sha}".encode()).hexdigest()
-            _cf = os.path.join(_cdir, _key + ".pkl")
-            if os.path.exists(_cf):
-                try:
-                    with open(_cf, "rb") as f:
-                        return _pk.load(f)
-                except Exception:
-                    pass
-        rows = parse_content(requests.get(info["download_url"], timeout=180).content)
-        if _cf and rows:
-            try:
-                with open(_cf, "wb") as f:
-                    _pk.dump(rows, f, protocol=4)
-            except Exception:
-                pass
-        return rows
-    except Exception:
-        return []
+        r = requests.get(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github.v3+json"})
+        if r.status_code == 200: return parse_content(requests.get(r.json()["download_url"]).content)
+        else: return []
+    except: return []
 
 # ==========================================
 # 4. 核心算法引擎
@@ -3183,7 +2948,7 @@ def render_multi_analysis(df_data):
 
 
 #=========深度联动（多套合一核算）=======
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=180, show_spinner=False)
 def _periods_of_file(file_key):
     """取某个数据文件的期号列表（新→旧），用于下拉框"""
     try:
@@ -5152,11 +4917,92 @@ def _merge_total_from_source(token, repo):
 
 
 def _sync_zodiac_table(token, repo):
-    """生肖表 = 直接取自 升序全套.csv 的生肖列
-    （农历新年换生肖由源数据决定，不做任何推算）"""
+    """按 _index.csv 补齐 _zodiac_by_period.csv 缺失的期"""
     try:
+        import io as _io
         import base64 as _b64
         import urllib.parse as _up
+        import requests as _rq
+        ZOD = ["鼠", "牛", "虎", "兔", "龙", "蛇",
+               "马", "羊", "猴", "鸡", "狗", "猪"]
+        headers = {"Authorization": f"Bearer {token}",
+                   "Accept": "application/vnd.github.v3+json"}
+
+        def info(fp):
+            r = _rq.get(f"https://api.github.com/repos/{repo}/contents/"
+                        f"{_up.quote(fp)}", headers=headers, timeout=60)
+            return r.json() if r.status_code == 200 else None
+
+        def dl(i):
+            return _rq.get(_up.quote(i["download_url"], safe=":/?&=%"),
+                           timeout=120).content
+
+        zi = info("_zodiac_by_period.csv")
+        ii = info("_index.csv")
+        if not zi or not ii:
+            return False, "缺少生肖表或索引表"
+        ztxt = dl(zi).decode("utf-8-sig", errors="ignore")
+        itxt = dl(ii).decode("utf-8-sig", errors="ignore")
+
+        zrows = {}
+        order = []
+        for line in ztxt.strip().splitlines()[1:]:
+            parts = line.split(",")
+            if len(parts) >= 8 and parts[0].strip():
+                zrows[parts[0].strip()] = [x.strip() for x in parts[1:8]]
+                order.append(parts[0].strip())
+
+        idx = {}
+        for line in itxt.strip().splitlines()[1:]:
+            parts = line.split(",")
+            if len(parts) >= 8 and parts[0].strip():
+                try:
+                    idx[parts[0].strip()] = [int(x) for x in parts[1:8]]
+                except Exception:
+                    continue
+
+        added = 0
+        for p_ in sorted(idx):
+            if p_ in zrows:
+                continue
+            prev = [q for q in sorted(zrows) if q < p_]
+            if not prev:
+                continue
+            base = prev[-1]
+            bz = zrows[base]
+            bn = idx.get(base)
+            if not bn or bz[0] not in ZOD:
+                continue
+            off = (ZOD.index(bz[0]) - (bn[0] - 1)) % 12
+            zrows[p_] = [ZOD[(x - 1 + off) % 12] for x in idx[p_]]
+            order.append(p_)
+            added += 1
+
+        if not added:
+            return True, "无需补齐"
+
+        out = ["期号,生肖1,生肖2,生肖3,生肖4,生肖5,生肖6,生肖7"]
+        for p_ in sorted(zrows):
+            out.append(",".join([p_] + zrows[p_]))
+        content = ("\n".join(out)).encode("utf-8-sig")
+        payload = {"message": "补齐生肖表", "branch": "main",
+                   "sha": zi["sha"],
+                   "content": _b64.b64encode(content).decode()}
+        r = _rq.put(f"https://api.github.com/repos/{repo}/contents/"
+                    f"{_up.quote('_zodiac_by_period.csv')}",
+                    headers=headers, json=payload, timeout=120)
+        return (True, f"补 {added} 期") if r.status_code in (200, 201) \
+            else (False, f"推送失败 {r.status_code}")
+    except Exception as e:
+        return False, f"{type(e).__name__}: {e}"
+
+
+def _bulk_sync_from_excel(token, repo, wb_bytes, kind="升序"):
+    """把上传的 Excel「数据源」表里缺失的期，批量补进云端源文件"""
+    try:
+        import io as _io
+        import urllib.parse as _up
+        import openpyxl as _ox
         import requests as _rq
         headers = {"Authorization": f"Bearer {token}",
                    "Accept": "application/vnd.github.v3+json"}
@@ -5166,42 +5012,90 @@ def _sync_zodiac_table(token, repo):
                         f"{_up.quote(fp)}", headers=headers, timeout=90)
             return r.json() if r.status_code == 200 else None
 
-        fi = info("升序全套.csv")
-        zi = info("_zodiac_by_period.csv")
-        if not fi or not zi:
-            return False, "缺少升序全套或生肖表"
+        # 读本地文件
+        wb_s = _ox.load_workbook(_io.BytesIO(wb_bytes), data_only=True)
+        ws_s = wb_s["数据源"] if "数据源" in wb_s.sheetnames \
+            else wb_s[wb_s.sheetnames[0]]
 
-        txt = _rq.get(_up.quote(fi["download_url"], safe=":/?&=%"),
-                      timeout=300).content.decode("utf-8-sig", errors="ignore")
-        ZOD = set("鼠牛虎兔龙蛇马羊猴鸡狗猪")
-        lines = ["期号,生肖1,生肖2,生肖3,生肖4,生肖5,生肖6,生肖7"]
-        n = 0
-        for ln in txt.strip().splitlines()[2:]:
-            r = ln.split(",")
-            if len(r) < 214 or not r[0].strip():
-                continue
-            per = f"{r[213]}{r[0]}{r[1]}{r[2]}".strip()
-            if not __import__("re").match(r"^(19|20)\d{5}$", per):
-                continue
-            zs = [r[6 + 30 * k].strip() for k in range(7)]
-            if not all(z in ZOD for z in zs):
-                continue
-            lines.append(",".join([per] + zs))
-            n += 1
+        def cv(v):
+            if v is None:
+                return ""
+            s = str(v).strip()
+            return s[:-2] if s.endswith(".0") else s
 
-        if n < 100:
-            return False, f"取到的期数太少（{n}）"
-        payload = {"message": "生肖表取自升序全套", "branch": "main",
-                   "sha": zi["sha"],
-                   "content": _b64.b64encode(
-                       ("\n".join(lines)).encode("utf-8-sig")).decode()}
+        local = {}
+        for r in range(3, ws_s.max_row + 1):
+            a, b, c = (cv(ws_s.cell(row=r, column=1).value),
+                       cv(ws_s.cell(row=r, column=2).value),
+                       cv(ws_s.cell(row=r, column=3).value))
+            y = cv(ws_s.cell(row=r, column=27).value) or "2026"
+            if not (a or b or c):
+                continue
+            nums = []
+            ok = True
+            for k in range(7):
+                tv = cv(ws_s.cell(row=r, column=4 + k * 2).value)
+                uv = cv(ws_s.cell(row=r, column=5 + k * 2).value)
+                if not tv.isdigit() or not uv.isdigit():
+                    ok = False
+                    break
+                nums.append((tv, uv))
+            if not ok or len(nums) != 7:
+                continue
+            local[f"{y}{a}{b}{c}"] = (a, b, c, y, nums)
+
+        if not local:
+            return False, "上传文件里没读到有效数据"
+
+        target = "升序源文件.xlsx" if kind == "升序" else "按序源文件.xlsx"
+        ti = info(target)
+        if not ti:
+            return False, f"云端找不到 {target}"
+        wb = _ox.load_workbook(_io.BytesIO(
+            _rq.get(_up.quote(ti["download_url"], safe=":/?&=%"),
+                    timeout=120).content))
+        ws = wb["数据源"] if "数据源" in wb.sheetnames else wb[wb.sheetnames[0]]
+
+        exist = set()
+        for r in range(3, ws.max_row + 1):
+            a, b, c = (cv(ws.cell(row=r, column=1).value),
+                       cv(ws.cell(row=r, column=2).value),
+                       cv(ws.cell(row=r, column=3).value))
+            y = cv(ws.cell(row=r, column=27).value)
+            if a or b or c:
+                exist.add(f"{y}{a}{b}{c}")
+
+        new_periods = [k for k in sorted(local) if k not in exist]
+        if not new_periods:
+            return True, "云端已是最新，无新增"
+
+        # 新的插在第 3 行（保持最新在上）
+        for k in new_periods:
+            a, b, c, y, nums = local[k]
+            ws.insert_rows(3)
+            ws.cell(row=3, column=1, value=a)
+            ws.cell(row=3, column=2, value=b)
+            ws.cell(row=3, column=3, value=c)
+            ws.cell(row=3, column=27, value=y)
+            for i, (tv, uv) in enumerate(nums):
+                ws.cell(row=3, column=4 + i * 2, value=tv)
+                ws.cell(row=3, column=5 + i * 2, value=uv)
+
+        out = _io.BytesIO()
+        wb.save(out)
+        import base64 as _b64
+        payload = {"message": f"批量同步{kind}源文件（{len(new_periods)} 期）",
+                   "branch": "main", "sha": ti["sha"],
+                   "content": _b64.b64encode(out.getvalue()).decode()}
         r = _rq.put(f"https://api.github.com/repos/{repo}/contents/"
-                    f"{_up.quote('_zodiac_by_period.csv')}",
-                    headers=headers, json=payload, timeout=300)
-        return (True, f"{n} 期") if r.status_code in (200, 201) \
-            else (False, f"推送失败 {r.status_code}")
+                    f"{_up.quote(target)}", headers=headers,
+                    json=payload, timeout=180)
+        if r.status_code in (200, 201):
+            return True, f"新增 {len(new_periods)} 期：" + "、".join(new_periods[:5])
+        return False, f"推送失败 {r.status_code}"
     except Exception as e:
         return False, f"{type(e).__name__}: {e}"
+
 
 def _rebuild_index_csv(token, repo):
     """用 升序源文件 / 按序源文件 重建 _index.csv"""
@@ -6787,9 +6681,9 @@ def main_app():
     try:
         import time as _t0
         _now0 = _t0.time()
-        # 定时清缓存已取消（太慢）；需要时点侧边栏「🔄 刷新数据」
-        if False:
-            pass
+        if _now0 - float(st.session_state.get("_last_cache_clear", 0)) > 900:
+            st.cache_data.clear()
+            st.session_state["_last_cache_clear"] = _now0
     except Exception:
         pass
 
