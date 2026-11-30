@@ -3516,6 +3516,8 @@ def _exp_attr_fusion(loader):
             if _is_ball7:
                 st.caption("第7球（特码）默认用支持度：实测 5 个号 14.3% vs "
                            "联合 11.3%；可自由切换")
+            _cb_highsup = st.checkbox("被≥11个属性推荐的号也纳入", value=True,
+                                      key="lab_q_cb_highsup")
         with _c2x:
             _cb_gate = st.checkbox("门槛（被≥N个属性推荐）", value=False,
                                    key="lab_q_cb_gate")
@@ -3698,10 +3700,24 @@ def _exp_attr_fusion(loader):
                 _rank_way = "投票"
 
             _final_list = _ordered2[:int(_final_n)]
+            # 规则：被 ≥11 个属性推荐的号也纳入最终号码
+            _extra_sup = []
+            if _cb_highsup:
+                _extra_sup = [x for x in sorted(range(lo, hi + 1),
+                                                key=lambda z: (-_support.get(z, 0), z))
+                              if _support.get(x, 0) >= 11 and x not in _final_list]
+                if _extra_sup:
+                    _final_list = list(_final_list) + _extra_sup
+
             if _notes:
                 st.caption("筛选：" + " ＋ ".join(_notes)
                            + f"　排序：{_rank_way}"
                            + f"　剩余 {len(_pool)} 个号")
+            if _cb_highsup and _extra_sup:
+                st.caption("另有 " + "、".join(f"{x}({_support.get(x, 0)})"
+                                                   for x in _extra_sup)
+                           + " 被 ≥11 个属性推荐，已一并纳入")
+
             st.success("最终号码（" + _rank_way + "）："
                        + "、".join(
                            (f"**{x}** ★" if x == _act_now else
