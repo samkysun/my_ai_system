@@ -6742,6 +6742,16 @@ def _pipeline_fuse_kill():
     remain = sorted(cand - killed_nums, key=lambda z: (-votes.get(z, 0), z))
     removed = sorted(cand & killed_nums)
 
+    # 全杀（或剩余不足）时：按「被杀次数最少」回补备用号码
+    _backup = []
+    if removed and (not remain or len(remain) < 1):
+        _bk_n = st.number_input("全杀后备用号码个数（按被杀次数最少回补）",
+                                1, 15, 5, 1, key="pipe_backup_n")
+        _backup = sorted(
+            removed,
+            key=lambda x: (len(kill_by_num.get(x, [])), -votes.get(x, 0), x)
+        )[:int(_bk_n)]
+
     _n_aux = sum(1 for g, v, n, s in killed_vals if str(s).startswith("辅助"))
     _n_corr = sum(1 for g, v, n, s in killed_vals if str(s).startswith("佐证"))
     m1, m2, m3, m4, m5 = st.columns(5)
@@ -6766,6 +6776,14 @@ def _pipeline_fuse_kill():
     if removed:
         st.error("被删除的号码：" + "、".join(str(x) for x in removed))
 
+    if _backup:
+        st.warning("⚠️ 全部被杀了：按「被杀次数最少」回补备用号码 → "
+                   + "、".join(f"{x}({len(kill_by_num.get(x, []))}因素)"
+                              for x in _backup))
+        st.caption("备用号码仍然是被杀的号，只是杀它的因素最少、最弱，"
+                   "作为保底参考，不建议全部下注。")
+
+    if removed:
         with st.expander(f"🔍 被杀原因明细（{len(removed)} 个号，逐个核对）",
                          expanded=True):
             for x in removed:
@@ -6814,7 +6832,8 @@ def _pipeline_fuse_kill():
             f"佐证：{' | '.join(_lab(i) for i in (_corr or [])) or '无'}\n"
             f"主导候选：{'、'.join(str(x) for x in sorted(cand))}\n"
             f"被杀：{'、'.join(str(x) for x in removed) or '无'}\n"
-            f"剩余：{'、'.join(str(x) for x in remain)}\n")
+            f"剩余：{'、'.join(str(x) for x in remain)}\n"
+            f"备用（全杀回补）：{'、'.join(str(x) for x in _backup) or '无'}\n")
     _html = ("<!doctype html><html><head><meta charset='utf-8'>"
              "<title>流水线整合结果</title><style>"
              "body{font-family:'Microsoft YaHei',sans-serif;margin:14px;}"
@@ -6835,7 +6854,9 @@ def _pipeline_fuse_kill():
              f"<span class='ok'>剩余高概率："
              f"{'、'.join(str(x) for x in remain) or '无'}</span><br>"
              f"<span class='bad'>被杀："
-             f"{'、'.join(str(x) for x in removed) or '无'}</span>"
+             f"{'、'.join(str(x) for x in removed) or '无'}</span><br>"
+             f"<span style='color:#b36b00;font-weight:bold;'>备用（全杀回补）："
+             f"{'、'.join(str(x) for x in _backup) or '无'}</span>"
              "</div>"
              + "<h3 style='font-size:15px;margin:12px 0 4px;'>被杀原因 / 条件 / 规则</h3>"
              + (pd.DataFrame(_reason_rows).to_html(index=False)
