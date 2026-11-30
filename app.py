@@ -6595,149 +6595,148 @@ _APP_BUILD = "v2026-11-20-16d"
 
 
 def _pipeline_fuse_kill():
-    """流水线：属性融合候选 × 多维分析杀号 → 删减后输出高概率剩余"""
+    """流水线：属性融合候选（可多球位搭配）× 多维分析杀号 → 逐球位删减"""
     import re as _re
 
     st.markdown("---")
     st.markdown("## 🧩 流水线整合：属性融合 × 多维分析")
-    st.caption("文件1 = 属性融合的候选号码；文件2 = 多维分析的杀号；"
-               "按多维分析的杀号规则删掉文件1里对应的号，输出剩余高概率号码。")
+    st.caption("文件1 = 属性融合推送的候选号码（可多选球位搭配）；"
+               "文件2 = 同期的多维分析杀号（按期号 + 球位自动匹配）。"
+               "按球位逐一删减，输出剩余高概率号码。")
 
     items = _board_sync_load() or []
-    if not items:
-        st.info("看板为空：先到「属性融合」页点「📨 推送看板」")
-        return
-
     fus = [e for e in items if str(e.get("source") or "") == "属性融合"]
     if not fus:
-        st.warning("看板里没有「属性融合」条目：请到属性融合页点「📨 推送看板」")
+        st.info("看板里还没有「属性融合」条目：请到属性融合页点「📨 推送看板」")
         return
 
     def _pid(e):
         m = _re.search(r"(\d{5,8})", str(e.get("title") or ""))
         return m.group(1) if m else ""
 
-    pers = sorted({_pid(e) for e in fus if _pid(e)}, reverse=True)
-    c1, c2 = st.columns(2)
-    with c1:
-        _per = st.selectbox("期号", pers or ["—"], key="pipe_per")
-    with c2:
-        _ball = st.selectbox("球位", list(range(1, 8)), key="pipe_ball")
+    def _ball_of(e):
+        blob = str(e.get("title") or "") + " " + str(e.get("text") or "")[:200]
+        m = _re.search(r"第\s*(\d)\s*球", blob)
+        return int(m.group(1)) if m else 0
 
-    # ---------- 文件1：属性融合候选 ----------
-    cand, votes = set(), {}
+    pers = sorted({_pid(e) for e in fus if _pid(e)}, reverse=True)
+    _per = st.selectbox("期号", pers or ["—"], key="pipe_per")
+
+    # ---------- 文件1：按球位多选 ----------
+    f1_map = {}
     for e in fus:
         if _pid(e) != _per:
             continue
-        title = str(e.get("title") or "")
-        if f"第{_ball}球" not in title and f"第{_ball}球" not in str(e.get("text") or ""):
-            continue
-        txt = str(e.get("text") or "")
-        m = _re.search(r"推荐[：:]([0-9、，,\s]+)", txt)
-        if m:
-            for x in _re.findall(r"\d{1,2}", m.group(1)):
-                cand.add(int(x))
-        for line in txt.splitlines():
-            p = line.split()
-            if len(p) == 3 and p[0] == "推荐" and p[1].isdigit():
-                votes[int(p[1])] = int(p[2]) if p[2].isdigit() else 0
-
-    if not cand:
-        st.warning(f"没找到 {_per} 第{_ball}球 的属性融合结果，"
-                   "请先在属性融合页用该球位算一次并推送看板")
+        b = _ball_of(e)
+        f1_map.setdefault(b, []).append(e)
+    balls = sorted(b for b in f1_map if b)
+    if not balls:
+        st.warning(f"看板里没有 {_per} 的属性融合结果，请先在属性融合页算好并推送")
         return
 
-    # ---------- 文件2：从看板手工选择多维分析条目 ----------
-    amap = _load_attr_map() or {}
+    pick1 = st.multiselect(
+        "文件1：选择要搭配的球位（属性融合候选）",
+        balls, default=balls,
+        format_func=lambda b: f"第{b}球（{len(f1_map[b])} 条）",
+        key="pipe_file1")
+    if not pick1:
+        st.info("请至少选 1 个球位")
+        return
+
     reps = [e for e in items if "基准行排列" in str(e.get("text") or "")]
-    if not reps:
-        st.info("看板里还没有「多维分析报告」：请到多维分析里算一次并保存到看板")
-        return
+    amap = _load_attr_map() or {}
 
-    def _rtitle(e):
-        return str(e.get("title") or "未命名")
+    def _parse_cand(entries):
+        cand, votes = set(), {}
+        for e in entries:
+            txt = str(e.get("text") or "")
+            m = _re.search(r"推荐[：:]([0-9、，,\s]+)", txt)
+            if m:
+                for x in _re.findall(r"\d{1,2}", m.group(1)):
+                    cand.add(int(x))
+            for line in txt.splitlines():
+                p = line.split()
+                if len(p) == 3 and p[0] == "推荐" and p[1].isdigit():
+                    votes[int(p[1])] = int(p[2]) if p[2].isdigit() else 0
+        return cand, votes
 
-    # 只列出与「期号 + 球位」都匹配的条目
-    _match2 = [i for i, e in enumerate(reps)
-               if _per and (_per in str(e.get("text") or "")
-                            or _per in _rtitle(e))
-               and f"第{_ball}球" in (_rtitle(e) + str(e.get("text") or ""))]
-    if not _match2:
-        st.warning(f"看板里没有匹配 {_per} 第{_ball}球 的多维分析报告。"
-                   "请先到多维分析用同一期号、同一球位算一次并保存到看板。")
-        with st.expander("看板里现有的报告（供核对）", expanded=False):
-            for e in reps:
-                st.caption("· " + _rtitle(e))
-        return
-    st.caption(f"已按「{_per} 第{_ball}球」匹配到 {len(_match2)} 条多维分析报告")
-    pick2 = st.multiselect(
-        "文件2：选择用于杀号的多维分析条目（已按期号+球位匹配）",
-        _match2,
-        default=_match2,
-        format_func=lambda i: _rtitle(reps[i]),
-        key="pipe_file2")
+    def _match_f2(ball):
+        out = []
+        for e in reps:
+            blob = str(e.get("title") or "") + " " + str(e.get("text") or "")
+            if _per and _per not in blob:
+                continue
+            if f"第{ball}球" not in blob:
+                continue
+            out.append(e)
+        return out
 
-    killed_vals = []
-    for i in (pick2 or []):
-        try:
-            blocks = _parse_multi_blocks(str(reps[i].get("text") or ""))
-            for g, v, n, d in kill_summary(blocks):
-                killed_vals.append((g, v, n))
-        except Exception:
+    summary = []
+    for ball in pick1:
+        cand, votes = _parse_cand(f1_map[ball])
+        if not cand:
+            st.warning(f"第{ball}球：属性融合条目里没解析到推荐号码")
             continue
+        f2 = _match_f2(ball)
+        killed_vals = []
+        for e in f2:
+            try:
+                blocks = _parse_multi_blocks(str(e.get("text") or ""))
+                for g, v, n, d in kill_summary(blocks):
+                    killed_vals.append((g, v, n))
+            except Exception:
+                continue
+        killed_nums = set()
+        for g, v, n in killed_vals:
+            try:
+                for x in kill_to_numbers(v, amap):
+                    killed_nums.add(int(x))
+            except Exception:
+                continue
 
-    killed_nums = set()
-    for g, v, n in killed_vals:
-        try:
-            for x in kill_to_numbers(v, amap):
-                killed_nums.add(int(x))
-        except Exception:
-            continue
+        lo, hi = _range_of(f"第{ball}球")
+        killed_nums = {x for x in killed_nums if lo <= x <= hi}
+        remain = sorted(cand - killed_nums, key=lambda z: (-votes.get(z, 0), z))
+        removed = sorted(cand & killed_nums)
 
-    remain = sorted(cand - killed_nums,
-                    key=lambda z: (-votes.get(z, 0), z))
-    removed = sorted(cand & killed_nums)
+        summary.append({"球位": f"第{ball}球", "文件2报告": len(f2),
+                        "杀号规则": len(killed_vals),
+                        "候选": len(cand), "被杀": len(removed),
+                        "剩余": len(remain),
+                        "剩余号码": "、".join(str(x) for x in remain) or "无"})
 
-    lo, hi = _range_of(f"第{_ball}球")
-    c3, c4, c5 = st.columns(3)
-    c3.metric("候选（文件1）", f"{len(cand)} 个")
-    c4.metric("被杀（文件2）", f"{len(removed)} 个")
-    c5.metric("剩余高概率", f"{len(remain)} 个")
+        with st.expander(f"第{ball}球：候选 {len(cand)} → 被杀 {len(removed)} → "
+                         f"剩余 {len(remain)}", expanded=(len(pick1) <= 2)):
+            if not f2:
+                st.info(f"没有匹配到 {_per} 第{ball}球 的多维分析报告，"
+                        "本球位只输出属性融合候选")
+            if killed_vals:
+                st.caption("采用的杀号规则：" + "；".join(
+                    f"{g}{v}({n})" for g, v, n in killed_vals[:40]))
+            st.success("剩余：" + ("、".join(f"{x}({votes.get(x,0)})"
+                                            for x in remain) or "无"))
+            if removed:
+                st.error("被杀：" + "、".join(str(x) for x in removed))
 
-    if killed_vals:
-        with st.expander(f"📋 采用的杀号规则（{len(killed_vals)} 条）", expanded=False):
-            st.dataframe(pd.DataFrame(
-                [{"属性组": g, "杀值": v, "次数": n} for g, v, n in killed_vals]),
-                use_container_width=True, hide_index=True, height=260)
-    else:
-        st.info("没有找到该球位的多维分析杀号（文件2为空），只输出文件1的候选")
+    if summary:
+        st.markdown("#### 📊 汇总")
+        st.dataframe(pd.DataFrame(summary), use_container_width=True,
+                     hide_index=True, height=min(400, 40 + 28 * len(summary)))
 
-    st.success("剩余高概率号码：" + ("、".join(str(x) for x in remain) or "无"))
-    if removed:
-        st.error("被删除的号码：" + "、".join(str(x) for x in removed))
-    st.caption(f"球位区间 {lo}~{hi}　｜　剩余号码按「属性融合票数」从高到低排")
-
-    if remain:
-        _rows = [{"号码": f"{x:02d}", "属性融合票数": votes.get(x, 0),
-                  "状态": "保留"} for x in remain]
-        _rows += [{"号码": f"{x:02d}", "属性融合票数": votes.get(x, 0),
-                   "状态": "被杀"} for x in removed]
-        st.dataframe(pd.DataFrame(_rows), use_container_width=True,
-                     hide_index=True, height=min(420, 40 + 26 * len(_rows)))
-
-        _txt = (f"流水线整合结果　{_per}期 第{_ball}球\n"
-                f"候选（属性融合）：{'、'.join(str(x) for x in sorted(cand))}\n"
-                f"被杀（多维分析）：{'、'.join(str(x) for x in removed) or '无'}\n"
-                f"剩余高概率：{'、'.join(str(x) for x in remain)}\n")
+        _lines = [f"流水线整合　{_per}", ""]
+        for row in summary:
+            _lines.append(f"{row['球位']}　候选{row['候选']} 被杀{row['被杀']} "
+                          f"剩余{row['剩余']}：{row['剩余号码']}")
+        _txt = "\n".join(_lines) + "\n"
         b1, b2 = st.columns(2)
         with b1:
             st.download_button("💾 保存结果（TXT）", _txt.encode("utf-8-sig"),
-                               file_name=f"流水线_{_per}_第{_ball}球.txt",
+                               file_name=f"流水线_{_per}.txt",
                                mime="text/plain", key="pipe_save")
         with b2:
             if st.button("📨 推送看板", key="pipe_push"):
                 try:
-                    _board_add("流水线整合", f"{_per} 第{_ball}球", _txt)
+                    _board_add("流水线整合", f"{_per} 多球位", _txt)
                     st.success("已推送到汇总看板")
                 except Exception as e:
                     st.error(f"推送失败：{e}")
