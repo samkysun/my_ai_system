@@ -6593,6 +6593,136 @@ def login_page():
 _APP_BUILD = "v2026-11-20-16d"
 
 
+
+def _pipeline_fuse_kill():
+    """流水线：属性融合候选 × 多维分析杀号 → 删减后输出高概率剩余"""
+    import re as _re
+
+    st.markdown("---")
+    st.markdown("## 🧩 流水线整合：属性融合 × 多维分析")
+    st.caption("文件1 = 属性融合的候选号码；文件2 = 多维分析的杀号；"
+               "按多维分析的杀号规则删掉文件1里对应的号，输出剩余高概率号码。")
+
+    items = _board_sync_load() or []
+    if not items:
+        st.info("看板为空：先到「属性融合」页点「📨 推送看板」")
+        return
+
+    fus = [e for e in items if str(e.get("source") or "") == "属性融合"]
+    if not fus:
+        st.warning("看板里没有「属性融合」条目：请到属性融合页点「📨 推送看板」")
+        return
+
+    def _pid(e):
+        m = _re.search(r"(\d{5,8})", str(e.get("title") or ""))
+        return m.group(1) if m else ""
+
+    pers = sorted({_pid(e) for e in fus if _pid(e)}, reverse=True)
+    c1, c2 = st.columns(2)
+    with c1:
+        _per = st.selectbox("期号", pers or ["—"], key="pipe_per")
+    with c2:
+        _ball = st.selectbox("球位", list(range(1, 8)), key="pipe_ball")
+
+    # ---------- 文件1：属性融合候选 ----------
+    cand, votes = set(), {}
+    for e in fus:
+        if _pid(e) != _per:
+            continue
+        title = str(e.get("title") or "")
+        if f"第{_ball}球" not in title and f"第{_ball}球" not in str(e.get("text") or ""):
+            continue
+        txt = str(e.get("text") or "")
+        m = _re.search(r"推荐[：:]([0-9、，,\s]+)", txt)
+        if m:
+            for x in _re.findall(r"\d{1,2}", m.group(1)):
+                cand.add(int(x))
+        for line in txt.splitlines():
+            p = line.split()
+            if len(p) == 3 and p[0] == "推荐" and p[1].isdigit():
+                votes[int(p[1])] = int(p[2]) if p[2].isdigit() else 0
+
+    if not cand:
+        st.warning(f"没找到 {_per} 第{_ball}球 的属性融合结果，"
+                   "请先在属性融合页用该球位算一次并推送看板")
+        return
+
+    # ---------- 文件2：多维分析杀号 ----------
+    amap = _load_attr_map() or {}
+    killed_vals = []
+    for e in items:
+        txt = str(e.get("text") or "")
+        title = str(e.get("title") or "")
+        if "基准行排列" not in txt:
+            continue
+        if _per and (_per not in txt and _per not in title):
+            continue
+        if f"第{_ball}球" not in title and f"第{_ball}球" not in txt:
+            continue
+        try:
+            blocks = _parse_multi_blocks(txt)
+            for g, v, n, d in kill_summary(blocks):
+                killed_vals.append((g, v, n))
+        except Exception:
+            continue
+
+    killed_nums = set()
+    for g, v, n in killed_vals:
+        try:
+            for x in kill_to_numbers(v, amap):
+                killed_nums.add(int(x))
+        except Exception:
+            continue
+
+    remain = sorted(cand - killed_nums,
+                    key=lambda z: (-votes.get(z, 0), z))
+    removed = sorted(cand & killed_nums)
+
+    lo, hi = _range_of(f"第{_ball}球")
+    c3, c4, c5 = st.columns(3)
+    c3.metric("候选（文件1）", f"{len(cand)} 个")
+    c4.metric("被杀（文件2）", f"{len(removed)} 个")
+    c5.metric("剩余高概率", f"{len(remain)} 个")
+
+    if killed_vals:
+        with st.expander(f"📋 采用的杀号规则（{len(killed_vals)} 条）", expanded=False):
+            st.dataframe(pd.DataFrame(
+                [{"属性组": g, "杀值": v, "次数": n} for g, v, n in killed_vals]),
+                use_container_width=True, hide_index=True, height=260)
+    else:
+        st.info("没有找到该球位的多维分析杀号（文件2为空），只输出文件1的候选")
+
+    st.success("剩余高概率号码：" + ("、".join(str(x) for x in remain) or "无"))
+    if removed:
+        st.error("被删除的号码：" + "、".join(str(x) for x in removed))
+    st.caption(f"球位区间 {lo}~{hi}　｜　剩余号码按「属性融合票数」从高到低排")
+
+    if remain:
+        _rows = [{"号码": f"{x:02d}", "属性融合票数": votes.get(x, 0),
+                  "状态": "保留"} for x in remain]
+        _rows += [{"号码": f"{x:02d}", "属性融合票数": votes.get(x, 0),
+                   "状态": "被杀"} for x in removed]
+        st.dataframe(pd.DataFrame(_rows), use_container_width=True,
+                     hide_index=True, height=min(420, 40 + 26 * len(_rows)))
+
+        _txt = (f"流水线整合结果　{_per}期 第{_ball}球\n"
+                f"候选（属性融合）：{'、'.join(str(x) for x in sorted(cand))}\n"
+                f"被杀（多维分析）：{'、'.join(str(x) for x in removed) or '无'}\n"
+                f"剩余高概率：{'、'.join(str(x) for x in remain)}\n")
+        b1, b2 = st.columns(2)
+        with b1:
+            st.download_button("💾 保存结果（TXT）", _txt.encode("utf-8-sig"),
+                               file_name=f"流水线_{_per}_第{_ball}球.txt",
+                               mime="text/plain", key="pipe_save")
+        with b2:
+            if st.button("📨 推送看板", key="pipe_push"):
+                try:
+                    _board_add("流水线整合", f"{_per} 第{_ball}球", _txt)
+                    st.success("已推送到汇总看板")
+                except Exception as e:
+                    st.error(f"推送失败：{e}")
+
+
 def render_auto_ai_page():
     """独立页面：全自动智能分析（带自己的看板）"""
     st.title("🤖 全自动智能分析")
@@ -6601,6 +6731,7 @@ def render_auto_ai_page():
     _board_render()
     _multi_ai_ui()
     _board_ai_ui()
+    _pipeline_fuse_kill()
 
 
 
