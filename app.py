@@ -6676,7 +6676,36 @@ def _pipeline_fuse_kill():
 
     # ---------- 辅助：杀号 ----------
     amap = _load_attr_map() or {}
+
+    def _collect_rules(blocks):
+        """属性组+杀值 -> 具体规则明细（属性、球位、触发行、上值、杀值）"""
+        from collections import defaultdict
+        info = defaultdict(list)
+        for b in blocks:
+            grp = _attr_group(b["attr"])
+            for tg in b["triggers"]:
+                items, from_paren = _kill_items(grp, tg.get("up", ""),
+                                                tg.get("kill", ""))
+                for it in items:
+                    if not it:
+                        continue
+                    if from_paren:
+                        g2 = ("生肖" if it.endswith("肖")
+                              else ("数字五行" if it.endswith("号") else grp))
+                    else:
+                        g2 = grp
+                    info[(g2, it)].append({
+                        "球": b["ball"], "属性": b["attr"],
+                        "触发行": tg.get("row", ""),
+                        "行数": tg.get("n", 0),
+                        "上值": tg.get("up", ""),
+                        "杀值": tg.get("kill", "") or it,
+                        "自身": bool(tg.get("self")),
+                    })
+        return info
+
     killed_vals = []          # (属性组, 杀值, 次数, 来源条目)
+    rules = {}
     for i in (_aux or []):
         if "基准行排列" not in _txt(items[i]):
             continue
@@ -6684,6 +6713,8 @@ def _pipeline_fuse_kill():
             blocks = _parse_multi_blocks(_txt(items[i]))
             for g, v, n, d in kill_summary(blocks):
                 killed_vals.append((g, v, n, _lab(i)))
+            for k, v in _collect_rules(blocks).items():
+                rules.setdefault(k, []).extend(v)
         except Exception:
             continue
 
@@ -6727,11 +6758,24 @@ def _pipeline_fuse_kill():
             _rows = []
             for x in removed:
                 _facs = kill_by_num.get(x, [])
-                _txt_f = "；".join(f"{g}{v}({n}次)" for g, v, n in _facs)
+                _parts = []
+                for g, v, n in _facs:
+                    _r = rules.get((g, v)) or []
+                    if _r:
+                        _s = _r[0]
+                        _parts.append(
+                            f"{g}={v}｜条件：{str(_s['属性'])}·第{_s['球']}球"
+                            f" 触发行{_s['触发行']}({_s['行数']}行) "
+                            f"上:{_s['上值']} → 杀:{_s['杀值']}"
+                            + ("（自身参考）" if _s["自身"] else "")
+                            + f"｜共{n}条")
+                    else:
+                        _parts.append(f"{g}={v}（共{n}条，明细缺失）")
                 _rows.append({"号码": f"{x:02d}",
                               "票数": votes.get(x, 0),
                               "被杀因素数": len(_facs),
-                              "杀它的因素": _txt_f or "（区间规则）"})
+                              "杀它的原因 / 条件 / 规则": "；".join(_parts)
+                              or "（区间边界规则）"})
             st.dataframe(pd.DataFrame(_rows), use_container_width=True,
                          hide_index=True,
                          height=min(430, 40 + 30 * len(_rows)))
