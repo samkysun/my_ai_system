@@ -3182,6 +3182,69 @@ def page_state_snap(tag, prefix):
         st.session_state[f"_ps_{tag}"] = snap
 
 
+def _fusion_hitrate(data, periods, tb, attrs, kmap, d, lo, hi,
+                    zodiac, amap, ZOD, test_n=100):
+    """按当前设置回测最近 test_n 期，返回 {N: 命中率} 与样本数"""
+    import math as _m
+    from collections import Counter as _C
+    n = len(data)
+
+    def val(i, a):
+        x = data[i][1][tb - 1]
+        if a == "生肖":
+            zs = zodiac.get(periods[i])
+            if not zs or zs[0] not in ZOD:
+                return ""
+            off = (ZOD.index(zs[0]) - (data[i][1][0] - 1)) % 12
+            return ZOD[(x - 1 + off) % 12]
+        return _attr_of_val(x, a)
+
+    def _attr_of_val(x, a):
+        return amap.get(int(x), {}).get(a, "")
+
+    seq = {a: [val(i, a) for i in range(n)] for a in attrs}
+    tab = {}
+    for a in attrs:
+        s = seq[a]
+        t = {}
+        for i in range(d - 1, n - 1):
+            t.setdefault(tuple(s[i - d + 1:i + 1]), _C())[s[i + 1]] += 1
+        tab[a] = t
+
+    NS = [3, 4, 5, 8, 12]
+    hit = _C()
+    tot = 0
+    start = max(d + 1, n - 1 - test_n)
+    for i in range(start, n - 1):
+        probs = {}
+        ok = True
+        for a in attrs:
+            c = tab[a].get(tuple(seq[a][i - d + 1:i + 1]))
+            if not c:
+                ok = False
+                break
+            tc = sum(c.values())
+            uni = sorted({v for v in seq[a] if v})
+            probs[a] = {v: (c.get(v, 0) + 0.5) / (tc + 0.5 * len(uni))
+                        for v in uni}
+        if not ok:
+            continue
+        tot += 1
+        actual = data[i + 1][1][tb - 1]
+        sc = {}
+        for x in range(lo, hi + 1):
+            s2 = 0.0
+            for a in attrs:
+                s2 += _m.log(probs[a].get(_attr_of_val(x, a), 1e-6))
+            sc[x] = s2
+        order = sorted(sc, key=lambda z: -sc[z])
+        for N in NS:
+            if actual in order[:N]:
+                hit[N] += 1
+    return {N: (hit[N] / tot if tot else 0) for N in NS}, tot
+
+
+
 def _exp_attr_fusion(loader):
     import math as _m
     from collections import Counter as _C, defaultdict as _dd
@@ -3934,6 +3997,28 @@ def _exp_attr_fusion(loader):
             st.dataframe(pd.DataFrame(detail[::-1][:300]),
                          use_container_width=True, hide_index=True,
                          height=300)
+
+    st.markdown("---")
+    st.markdown("### 📈 实测命中率（按你当前设置跑）")
+    st.caption("用当前「参与融合的属性 + 推荐个数 + 联动行数」回测最近 100 期，"
+               "看取 3/4/5/8/12 个号各自能命中多少。")
+    _ZODC = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "猴", "鸡", "狗", "猪"]
+    if st.button("▶ 跑一次实测（约 10~30 秒）", key="lab_q_hitrate_run"):
+        with st.spinner("正在回测…"):
+            try:
+                _hr, _hr_tot = _fusion_hitrate(
+                    data, periods, tb, list(multi_attrs or ATTRS), _kmap,
+                    int(d), lo, hi, zodiac, amap, _ZODC, test_n=100)
+                _rows = [{"取几个号": N, "命中": f"{v*100:.1f}%",
+                          "随机基线": f"{min(1.0, N/(hi-lo+1))*100:.1f}%"}
+                         for N, v in _hr.items()]
+                st.dataframe(pd.DataFrame(_rows), use_container_width=True,
+                             hide_index=True)
+                st.caption(f"样本 {_hr_tot} 期｜区间 {lo}~{hi}｜"
+                           f"属性 {len(multi_attrs or ATTRS)} 个｜联动 {int(d)} 行")
+            except Exception as _e_hr:
+                st.warning(f"回测失败：{type(_e_hr).__name__}: {_e_hr}")
+
 
     st.caption("说明：推荐值用目标属性表达；对应号码按球位区间换算，"
                "最终仍可交给系统转成具体数字下注。")
