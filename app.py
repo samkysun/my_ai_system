@@ -552,7 +552,20 @@ def _parse_multi_blocks(text):
                 "hot": "一致" in s,
                 "kill": mk.group(1).strip() if mk else "",
             })
-    return blocks
+    # 去重：同一条报告被重复保存时，避免同一条触发行被算两次
+    _seen = set()
+    _uniq = []
+    for _b in blocks:
+        _sig = (_b.get('period'), _b.get('order'), _b.get('ball'),
+                _b.get('attr'), _b.get('base') or '',
+                tuple((t.get('row'), t.get('n'), t.get('up'),
+                       t.get('down'), t.get('kill'))
+                      for t in (_b.get('triggers') or [])))
+        if _sig in _seen:
+            continue
+        _seen.add(_sig)
+        _uniq.append(_b)
+    return _uniq
 
 
 def _multi_summary_text(blocks):
@@ -5125,92 +5138,11 @@ def _merge_total_from_source(token, repo):
 
 
 def _sync_zodiac_table(token, repo):
-    """按 _index.csv 补齐 _zodiac_by_period.csv 缺失的期"""
+    """生肖表 = 直接取自 升序全套.csv 的生肖列
+    （农历新年换生肖由源数据决定，不做任何推算）"""
     try:
-        import io as _io
         import base64 as _b64
         import urllib.parse as _up
-        import requests as _rq
-        ZOD = ["鼠", "牛", "虎", "兔", "龙", "蛇",
-               "马", "羊", "猴", "鸡", "狗", "猪"]
-        headers = {"Authorization": f"Bearer {token}",
-                   "Accept": "application/vnd.github.v3+json"}
-
-        def info(fp):
-            r = _rq.get(f"https://api.github.com/repos/{repo}/contents/"
-                        f"{_up.quote(fp)}", headers=headers, timeout=60)
-            return r.json() if r.status_code == 200 else None
-
-        def dl(i):
-            return _rq.get(_up.quote(i["download_url"], safe=":/?&=%"),
-                           timeout=120).content
-
-        zi = info("_zodiac_by_period.csv")
-        ii = info("_index.csv")
-        if not zi or not ii:
-            return False, "缺少生肖表或索引表"
-        ztxt = dl(zi).decode("utf-8-sig", errors="ignore")
-        itxt = dl(ii).decode("utf-8-sig", errors="ignore")
-
-        zrows = {}
-        order = []
-        for line in ztxt.strip().splitlines()[1:]:
-            parts = line.split(",")
-            if len(parts) >= 8 and parts[0].strip():
-                zrows[parts[0].strip()] = [x.strip() for x in parts[1:8]]
-                order.append(parts[0].strip())
-
-        idx = {}
-        for line in itxt.strip().splitlines()[1:]:
-            parts = line.split(",")
-            if len(parts) >= 8 and parts[0].strip():
-                try:
-                    idx[parts[0].strip()] = [int(x) for x in parts[1:8]]
-                except Exception:
-                    continue
-
-        added = 0
-        for p_ in sorted(idx):
-            if p_ in zrows:
-                continue
-            prev = [q for q in sorted(zrows) if q < p_]
-            if not prev:
-                continue
-            base = prev[-1]
-            bz = zrows[base]
-            bn = idx.get(base)
-            if not bn or bz[0] not in ZOD:
-                continue
-            off = (ZOD.index(bz[0]) - (bn[0] - 1)) % 12
-            zrows[p_] = [ZOD[(x - 1 + off) % 12] for x in idx[p_]]
-            order.append(p_)
-            added += 1
-
-        if not added:
-            return True, "无需补齐"
-
-        out = ["期号,生肖1,生肖2,生肖3,生肖4,生肖5,生肖6,生肖7"]
-        for p_ in sorted(zrows):
-            out.append(",".join([p_] + zrows[p_]))
-        content = ("\n".join(out)).encode("utf-8-sig")
-        payload = {"message": "补齐生肖表", "branch": "main",
-                   "sha": zi["sha"],
-                   "content": _b64.b64encode(content).decode()}
-        r = _rq.put(f"https://api.github.com/repos/{repo}/contents/"
-                    f"{_up.quote('_zodiac_by_period.csv')}",
-                    headers=headers, json=payload, timeout=120)
-        return (True, f"补 {added} 期") if r.status_code in (200, 201) \
-            else (False, f"推送失败 {r.status_code}")
-    except Exception as e:
-        return False, f"{type(e).__name__}: {e}"
-
-
-def _bulk_sync_from_excel(token, repo, wb_bytes, kind="升序"):
-    """把上传的 Excel「数据源」表里缺失的期，批量补进云端源文件"""
-    try:
-        import io as _io
-        import urllib.parse as _up
-        import openpyxl as _ox
         import requests as _rq
         headers = {"Authorization": f"Bearer {token}",
                    "Accept": "application/vnd.github.v3+json"}
@@ -5220,90 +5152,42 @@ def _bulk_sync_from_excel(token, repo, wb_bytes, kind="升序"):
                         f"{_up.quote(fp)}", headers=headers, timeout=90)
             return r.json() if r.status_code == 200 else None
 
-        # 读本地文件
-        wb_s = _ox.load_workbook(_io.BytesIO(wb_bytes), data_only=True)
-        ws_s = wb_s["数据源"] if "数据源" in wb_s.sheetnames \
-            else wb_s[wb_s.sheetnames[0]]
+        fi = info("升序全套.csv")
+        zi = info("_zodiac_by_period.csv")
+        if not fi or not zi:
+            return False, "缺少升序全套或生肖表"
 
-        def cv(v):
-            if v is None:
-                return ""
-            s = str(v).strip()
-            return s[:-2] if s.endswith(".0") else s
-
-        local = {}
-        for r in range(3, ws_s.max_row + 1):
-            a, b, c = (cv(ws_s.cell(row=r, column=1).value),
-                       cv(ws_s.cell(row=r, column=2).value),
-                       cv(ws_s.cell(row=r, column=3).value))
-            y = cv(ws_s.cell(row=r, column=27).value) or "2026"
-            if not (a or b or c):
+        txt = _rq.get(_up.quote(fi["download_url"], safe=":/?&=%"),
+                      timeout=300).content.decode("utf-8-sig", errors="ignore")
+        ZOD = set("鼠牛虎兔龙蛇马羊猴鸡狗猪")
+        lines = ["期号,生肖1,生肖2,生肖3,生肖4,生肖5,生肖6,生肖7"]
+        n = 0
+        for ln in txt.strip().splitlines()[2:]:
+            r = ln.split(",")
+            if len(r) < 214 or not r[0].strip():
                 continue
-            nums = []
-            ok = True
-            for k in range(7):
-                tv = cv(ws_s.cell(row=r, column=4 + k * 2).value)
-                uv = cv(ws_s.cell(row=r, column=5 + k * 2).value)
-                if not tv.isdigit() or not uv.isdigit():
-                    ok = False
-                    break
-                nums.append((tv, uv))
-            if not ok or len(nums) != 7:
+            per = f"{r[213]}{r[0]}{r[1]}{r[2]}".strip()
+            if not __import__("re").match(r"^(19|20)\d{5}$", per):
                 continue
-            local[f"{y}{a}{b}{c}"] = (a, b, c, y, nums)
+            zs = [r[6 + 30 * k].strip() for k in range(7)]
+            if not all(z in ZOD for z in zs):
+                continue
+            lines.append(",".join([per] + zs))
+            n += 1
 
-        if not local:
-            return False, "上传文件里没读到有效数据"
-
-        target = "升序源文件.xlsx" if kind == "升序" else "按序源文件.xlsx"
-        ti = info(target)
-        if not ti:
-            return False, f"云端找不到 {target}"
-        wb = _ox.load_workbook(_io.BytesIO(
-            _rq.get(_up.quote(ti["download_url"], safe=":/?&=%"),
-                    timeout=120).content))
-        ws = wb["数据源"] if "数据源" in wb.sheetnames else wb[wb.sheetnames[0]]
-
-        exist = set()
-        for r in range(3, ws.max_row + 1):
-            a, b, c = (cv(ws.cell(row=r, column=1).value),
-                       cv(ws.cell(row=r, column=2).value),
-                       cv(ws.cell(row=r, column=3).value))
-            y = cv(ws.cell(row=r, column=27).value)
-            if a or b or c:
-                exist.add(f"{y}{a}{b}{c}")
-
-        new_periods = [k for k in sorted(local) if k not in exist]
-        if not new_periods:
-            return True, "云端已是最新，无新增"
-
-        # 新的插在第 3 行（保持最新在上）
-        for k in new_periods:
-            a, b, c, y, nums = local[k]
-            ws.insert_rows(3)
-            ws.cell(row=3, column=1, value=a)
-            ws.cell(row=3, column=2, value=b)
-            ws.cell(row=3, column=3, value=c)
-            ws.cell(row=3, column=27, value=y)
-            for i, (tv, uv) in enumerate(nums):
-                ws.cell(row=3, column=4 + i * 2, value=tv)
-                ws.cell(row=3, column=5 + i * 2, value=uv)
-
-        out = _io.BytesIO()
-        wb.save(out)
-        import base64 as _b64
-        payload = {"message": f"批量同步{kind}源文件（{len(new_periods)} 期）",
-                   "branch": "main", "sha": ti["sha"],
-                   "content": _b64.b64encode(out.getvalue()).decode()}
+        if n < 100:
+            return False, f"取到的期数太少（{n}）"
+        payload = {"message": "生肖表取自升序全套", "branch": "main",
+                   "sha": zi["sha"],
+                   "content": _b64.b64encode(
+                       ("\n".join(lines)).encode("utf-8-sig")).decode()}
         r = _rq.put(f"https://api.github.com/repos/{repo}/contents/"
-                    f"{_up.quote(target)}", headers=headers,
-                    json=payload, timeout=180)
-        if r.status_code in (200, 201):
-            return True, f"新增 {len(new_periods)} 期：" + "、".join(new_periods[:5])
-        return False, f"推送失败 {r.status_code}"
+                    f"{_up.quote('_zodiac_by_period.csv')}",
+                    headers=headers, json=payload, timeout=300)
+        return (True, f"{n} 期") if r.status_code in (200, 201) \
+            else (False, f"推送失败 {r.status_code}")
     except Exception as e:
         return False, f"{type(e).__name__}: {e}"
-
 
 def _rebuild_index_csv(token, repo):
     """用 升序源文件 / 按序源文件 重建 _index.csv"""
