@@ -6702,7 +6702,7 @@ def _auto_ensure_index(df_data):
     try:
         import time as _tt
         now = _tt.time()
-        if now - float(st.session_state.get("_auto_idx_ts", 0)) < 60:
+        if now - float(st.session_state.get("_auto_idx_ts", 0)) < 600:
             return
         st.session_state["_auto_idx_ts"] = now
 
@@ -6729,22 +6729,36 @@ def _auto_ensure_index(df_data):
 
 
 def main_app():
+    import time as _tperf
+    _t_perf0 = _tperf.time()
     current_user = st.session_state.username
     admin_name = st.secrets.get("ADMIN_USERNAME", "admin")
     is_admin = (current_user == admin_name)
 
+    import time as _tcache
+    _nowc = _tcache.time()
     is_vip = False
     if not is_admin:
-        client = get_supabase_client()
-        if client:
-            try:
-                res = client.table("users").select("is_vip").eq("username", current_user).execute().data
-                if res and res[0].get("is_vip") == True: is_vip = True
-            except: pass
+        _vc = st.session_state.get("_vip_cache")
+        if _vc and _vc[0] == current_user and (_nowc - _vc[1]) < 600:
+            is_vip = _vc[2]
+        else:
+            client = get_supabase_client()
+            if client:
+                try:
+                    res = client.table("users").select("is_vip").eq("username", current_user).execute().data
+                    if res and res[0].get("is_vip") == True: is_vip = True
+                except: pass
+            st.session_state["_vip_cache"] = (current_user, _nowc, is_vip)
 
     _allowed = None
     if not is_admin:
-        _allowed = load_user_pages(get_supabase_client(), current_user)
+        _pc = st.session_state.get("_perm_cache")
+        if _pc and _pc[0] == current_user and (_nowc - _pc[1]) < 600:
+            _allowed = _pc[2]
+        else:
+            _allowed = load_user_pages(get_supabase_client(), current_user)
+            st.session_state["_perm_cache"] = (current_user, _nowc, _allowed)
 
     # 每 2 分钟自动清一次缓存，保证所有页面数据自动更新
     try:
@@ -6979,6 +6993,10 @@ if not st.session_state.get("logged_in"):
                     st.session_state.username = _u0
             except Exception:
                 pass
+    try:
+        st.sidebar.caption(f"⏱ 本页渲染 {_tperf.time() - _t_perf0:.1f} 秒")
+    except Exception:
+        pass
 
 if not st.session_state.logged_in:
     login_page()
