@@ -6676,25 +6676,28 @@ def _pipeline_fuse_kill():
 
     # ---------- 辅助：杀号 ----------
     amap = _load_attr_map() or {}
-    killed_vals = []
+    killed_vals = []          # (属性组, 杀值, 次数, 来源条目)
     for i in (_aux or []):
         if "基准行排列" not in _txt(items[i]):
             continue
         try:
             blocks = _parse_multi_blocks(_txt(items[i]))
             for g, v, n, d in kill_summary(blocks):
-                killed_vals.append((g, v, n))
+                killed_vals.append((g, v, n, _lab(i)))
         except Exception:
             continue
 
     killed_nums = set()
-    for g, v, n in killed_vals:
+    kill_by_num = {}          # 号码 -> [(属性组, 杀值, 次数), ...]
+    for g, v, n, src_lab in killed_vals:
         try:
             for x in kill_to_numbers(v, amap):
-                killed_nums.add(int(x))
+                x = int(x)
+                if lo <= x <= hi:
+                    killed_nums.add(x)
+                    kill_by_num.setdefault(x, []).append((g, v, n))
         except Exception:
             continue
-    killed_nums = {x for x in killed_nums if lo <= x <= hi}
 
     remain = sorted(cand - killed_nums, key=lambda z: (-votes.get(z, 0), z))
     removed = sorted(cand & killed_nums)
@@ -6708,7 +6711,8 @@ def _pipeline_fuse_kill():
     if killed_vals:
         with st.expander(f"📋 采用的杀号规则（{len(killed_vals)} 条）", expanded=False):
             st.dataframe(pd.DataFrame(
-                [{"属性组": g, "杀值": v, "次数": n} for g, v, n in killed_vals]),
+                [{"属性组": g, "杀值": v, "次数": n, "来源": s}
+                 for g, v, n, s in killed_vals]),
                 use_container_width=True, hide_index=True, height=260)
     else:
         st.info("辅助没有可解析的杀号内容，本次只输出主导候选")
@@ -6717,6 +6721,22 @@ def _pipeline_fuse_kill():
         f"{x}({votes.get(x, 0)})" for x in remain) or "无"))
     if removed:
         st.error("被删除的号码：" + "、".join(str(x) for x in removed))
+
+        with st.expander(f"🔍 被杀原因明细（{len(removed)} 个号，逐个核对）",
+                         expanded=True):
+            _rows = []
+            for x in removed:
+                _facs = kill_by_num.get(x, [])
+                _txt_f = "；".join(f"{g}{v}({n}次)" for g, v, n in _facs)
+                _rows.append({"号码": f"{x:02d}",
+                              "票数": votes.get(x, 0),
+                              "被杀因素数": len(_facs),
+                              "杀它的因素": _txt_f or "（区间规则）"})
+            st.dataframe(pd.DataFrame(_rows), use_container_width=True,
+                         hide_index=True,
+                         height=min(430, 40 + 30 * len(_rows)))
+            st.caption("因素含义：属性组 + 杀值 + 该杀值被几个触发行支持。"
+                       "想复核某条，可在「辅助」下拉里打开对应报告查看触发行。")
     st.caption(f"球位区间 {lo}~{hi}　｜　括号内为该号在主导条目里的票数")
 
     rows = [{"号码": f"{x:02d}", "票数": votes.get(x, 0), "状态": "保留"}
