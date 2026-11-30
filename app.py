@@ -969,6 +969,17 @@ td.src{{font-size:12px;}}
     if unmapped:
         st.caption("未能翻译的条件：" + "、".join(unmapped))
 
+    # 收集打印数据（供「打印全部球位」使用）
+    try:
+        st.session_state.setdefault("_kill_print_data", {})[label] = {
+            "period": _period, "lo": _lo, "hi": _hi, "span": _span2,
+            "rows_k": rows_k, "rows_n": rows_n,
+            "strong": [f"{n:02d}({c}次)" for n, c in strong],
+            "keep": keep, "rate": _rate,
+        }
+    except Exception:
+        pass
+
     # 保存结果到云端看板
     _period = (blocks[0].get("period") if blocks else "") or ""
     _lines = [f"期号 {_period}　{label}　取值区间 {_lo}~{_hi}", ""]
@@ -1205,6 +1216,64 @@ def _multi_ai_ui():
                                               _known, _rng_table)
                            if _km2 else None)
                     _render_kill_group(k, _kg, _amap, bounds=_bd)
+
+            # ===== 折叠区下方：打印全部球位 =====
+            _pdata = st.session_state.get("_kill_print_data") or {}
+            if _pdata:
+                try:
+                    import datetime as _dtp2
+                    _secs = ""
+                    for _lb, _d in _pdata.items():
+                        _rk = "".join(
+                            "<tr><td>" + str(r["属性"]) + "</td><td class='c'>"
+                            + str(r["杀值"]) + "</td><td class='c'>"
+                            + str(r["上杀次数"]) + "</td><td class='c'>"
+                            + str(r["可信度"]) + "</td></tr>"
+                            for r in _d["rows_k"])
+                        _rn = "".join(
+                            "<tr><td class='num'>" + str(r["号码"])
+                            + "</td><td class='c'>" + str(r["被杀次数"])
+                            + "</td><td class='src'>" + str(r["被这些条件杀"])
+                            + "</td></tr>" for r in _d["rows_n"])
+                        _secs += f"""<h3>{_lb}　区间 {_d['lo']}~{_d['hi']}
+（{_d['span']} 个号）　杀 {len(_d['rows_n'])}　留 {len(_d['keep'])}
+　杀号率 {_d['rate']:.1f}%</h3>
+<table><thead><tr><th>属性</th><th>杀值</th><th>上杀次数</th>
+<th>可信度</th></tr></thead><tbody>{_rk or "<tr><td colspan=4>无</td></tr>"}</tbody></table>
+<table><thead><tr><th>号码</th><th>被杀次数</th><th>被这些条件杀</th></tr></thead>
+<tbody>{_rn or "<tr><td colspan=3>无</td></tr>"}</tbody></table>
+<div class='big'>必杀：{'　'.join(_d['strong']) or '无'}</div>
+<div class='keep'>保留（{len(_d['keep'])} 个）：{' '.join(_d['keep']) or '无'}</div>
+"""
+                    _all_html = f"""<!doctype html><html><head><meta charset='utf-8'>
+<title>杀号清单（全部球位）</title>
+<style>
+body{{font-family:'Microsoft YaHei',sans-serif;margin:14px;color:#111;}}
+h2{{margin:0 0 6px 0;font-size:19px;}}
+h3{{margin:14px 0 5px 0;font-size:15px;border-bottom:2px solid #333;padding-bottom:3px;}}
+table{{border-collapse:collapse;width:100%;margin-bottom:6px;}}
+td,th{{border:1px solid #888;padding:4px 6px;font-size:12.5px;}}
+th{{background:#eee;}}
+td.c{{text-align:center;width:64px;}}
+td.num{{text-align:center;font-weight:bold;font-size:14px;width:64px;}}
+td.src{{font-size:12px;}}
+.big{{font-size:13.5px;font-weight:bold;border:2px solid #c00;padding:5px;margin:4px 0;}}
+.keep{{font-size:13.5px;font-weight:bold;border:2px solid #080;padding:5px;margin:4px 0 10px 0;}}
+@media print{{@page{{size:A4;margin:10mm;}}h3{{page-break-after:avoid;}}}}
+</style></head><body>
+<h2>杀号清单（全部球位 · 共 {len(_pdata)} 组）</h2>
+<div class='info'>期号：{(_pdata[list(_pdata)[0]]['period'] or '—')}
+　｜　打印时间：{_dtp2.datetime.now():%Y-%m-%d %H:%M}</div>
+{_secs}
+</body></html>"""
+                    st.download_button("🖨 打印全部球位（HTML，可打印）",
+                                       _all_html.encode("utf-8"),
+                                       file_name="杀号清单_全部球位.html",
+                                       mime="text/html",
+                                       key="kill_print_all")
+                    st.caption("上一行按钮 → 下载后用浏览器打开 → Ctrl+P 打印")
+                except Exception as _e_all:
+                    st.caption(f"全部打印单生成失败：{_e_all}")
 
         with _t2:
             if not _merge:
