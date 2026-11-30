@@ -4049,6 +4049,7 @@ def _exp_attr_fusion(loader):
                 try:
                     if loader.get("board_add"):
                         loader["board_add"](
+                            "属性融合",
                             f"实验Q {_pkg2['期号']} 第{_pkg2['球位']}球 "
                             f"{_pkg2['目标属性']}", _txt)
                         st.success("已送入汇总看板")
