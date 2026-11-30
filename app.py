@@ -6748,6 +6748,7 @@ def _pipeline_fuse_kill():
     else:
         st.info("辅助没有可解析的杀号内容，本次只输出主导候选")
 
+    _reason_rows = []
     st.success("剩余高概率号码：" + ("、".join(
         f"{x}({votes.get(x, 0)})" for x in remain) or "无"))
     if removed:
@@ -6755,7 +6756,6 @@ def _pipeline_fuse_kill():
 
         with st.expander(f"🔍 被杀原因明细（{len(removed)} 个号，逐个核对）",
                          expanded=True):
-            _rows = []
             for x in removed:
                 _facs = kill_by_num.get(x, [])
                 _parts = []
@@ -6771,14 +6771,14 @@ def _pipeline_fuse_kill():
                             + f"｜共{n}条")
                     else:
                         _parts.append(f"{g}={v}（共{n}条，明细缺失）")
-                _rows.append({"号码": f"{x:02d}",
-                              "票数": votes.get(x, 0),
-                              "被杀因素数": len(_facs),
-                              "杀它的原因 / 条件 / 规则": "；".join(_parts)
-                              or "（区间边界规则）"})
-            st.dataframe(pd.DataFrame(_rows), use_container_width=True,
+                _reason_rows.append({"号码": f"{x:02d}",
+                                     "票数": votes.get(x, 0),
+                                     "被杀因素数": len(_facs),
+                                     "杀它的原因 / 条件 / 规则": "；".join(_parts)
+                                     or "（区间边界规则）"})
+            st.dataframe(pd.DataFrame(_reason_rows), use_container_width=True,
                          hide_index=True,
-                         height=min(430, 40 + 30 * len(_rows)))
+                         height=min(430, 40 + 30 * len(_reason_rows)))
             st.caption("因素含义：属性组 + 杀值 + 该杀值被几个触发行支持。"
                        "想复核某条，可在「辅助」下拉里打开对应报告查看触发行。")
     st.caption(f"球位区间 {lo}~{hi}　｜　括号内为该号在主导条目里的票数")
@@ -6822,6 +6822,14 @@ def _pipeline_fuse_kill():
              f"<span class='bad'>被杀："
              f"{'、'.join(str(x) for x in removed) or '无'}</span>"
              "</div>"
+             + "<h3 style='font-size:15px;margin:12px 0 4px;'>被杀原因 / 条件 / 规则</h3>"
+             + (pd.DataFrame(_reason_rows).to_html(index=False)
+                if _reason_rows else "<div>无被杀号码</div>")
+             + "<h3 style='font-size:15px;margin:12px 0 4px;'>采用的杀号规则</h3>"
+             + (pd.DataFrame([{"属性组": g, "杀值": v, "次数": n, "来源": s}
+                              for g, v, n, s in killed_vals]).to_html(index=False)
+                if killed_vals else "<div>无</div>")
+             + "<h3 style='font-size:15px;margin:12px 0 4px;'>号码状态</h3>"
              + (pd.DataFrame(rows).to_html(index=False) if rows else "")
              + "</body></html>")
 
