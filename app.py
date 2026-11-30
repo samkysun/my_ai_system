@@ -901,6 +901,65 @@ def _render_kill_group(label, blocks, amap, range_label=None, bounds=None):
     else:
         st.warning("本区间没有保留号码")
 
+    # ===== 打印单（HTML，可打印）=====
+    try:
+        import datetime as _dtp
+        _rows_k_html = "".join(
+            "<tr><td>" + str(r["属性"]) + "</td><td class='v'>" + str(r["杀值"])
+            + "</td><td class='c'>" + str(r["上杀次数"]) + " 次</td><td class='c'>"
+            + str(r["可信度"]) + "</td></tr>" for r in rows_k)
+        _rows_n_html = "".join(
+            "<tr><td class='num'>" + str(r["号码"]) + "</td><td class='c'>"
+            + str(r["被杀次数"]) + "</td><td class='src'>"
+            + str(r["被这些条件杀"]) + "</td></tr>" for r in rows_n)
+        _strong_txt = "　".join(f"{n:02d}({c}次)" for n, c in strong) or "无"
+        _keep_txt = " ".join(keep) or "无"
+        _print_html = f"""<!doctype html><html><head><meta charset='utf-8'>
+<title>杀号清单 {label}</title>
+<style>
+body{{font-family:'Microsoft YaHei',sans-serif;margin:14px;color:#111;}}
+h2{{margin:2px 0 6px 0;font-size:19px;}}
+h3{{margin:12px 0 4px 0;font-size:15px;}}
+.info{{font-size:12.5px;color:#333;margin-bottom:8px;}}
+table{{border-collapse:collapse;width:100%;margin-bottom:6px;}}
+td,th{{border:1px solid #888;padding:4px 6px;font-size:12.5px;}}
+th{{background:#eee;}}
+td.c{{text-align:center;width:64px;}}
+td.v{{text-align:center;}}
+td.num{{text-align:center;font-weight:bold;font-size:14px;width:64px;}}
+td.src{{font-size:12px;}}
+.big{{font-size:14px;font-weight:bold;border:2px solid #c00;padding:6px;}}
+.keep{{font-size:14px;font-weight:bold;border:2px solid #080;padding:6px;}}
+@media print{{@page{{size:A4;margin:10mm;}}}}
+</style></head><body>
+<h2>杀号清单 · {label}</h2>
+<div class='info'>期号：{_period or '—'}　｜　取值区间：{_lo}~{_hi}
+（{_span2} 个号）　｜　被杀 {len(kill_final)} 个　｜　保留 {len(keep)} 个
+　｜　杀号率 {_rate:.1f}%　｜　打印时间：{_dtp.datetime.now():%Y-%m-%d %H:%M}</div>
+
+<h3>一、属性级杀号</h3>
+<table><thead><tr><th>属性</th><th>杀值</th><th>上杀次数</th><th>可信度</th></tr></thead>
+<tbody>{_rows_k_html or "<tr><td colspan=4>无</td></tr>"}</tbody></table>
+
+<h3>二、号码级（被杀明细）</h3>
+<table><thead><tr><th>号码</th><th>被杀次数</th><th>被这些条件杀</th></tr></thead>
+<tbody>{_rows_n_html or "<tr><td colspan=3>无</td></tr>"}</tbody></table>
+
+<h3>三、必杀号码</h3>
+<div class='big'>{_strong_txt}</div>
+
+<h3>四、保留号码（{len(keep)} 个）</h3>
+<div class='keep'>{_keep_txt}</div>
+</body></html>"""
+        st.download_button("🖨 生成打印单（HTML，可打印）",
+                           _print_html.encode("utf-8"),
+                           file_name=f"杀号清单_{label}.html",
+                           mime="text/html",
+                           key=f"kill_print_{label}")
+        st.caption("下载后双击打开 → 浏览器里按 Ctrl+P 打印（A4 已适配）")
+    except Exception as _e_pr:
+        st.caption(f"打印单生成失败：{_e_pr}")
+
     st.download_button(f"📥 下载 {label} 杀号清单",
                        pd.DataFrame(rows_n or [{"号码": "无", "被杀次数": 0,
                                                 "被这些条件杀": ""}]
