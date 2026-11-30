@@ -1172,6 +1172,26 @@ def _multi_ai_ui():
                 _txt = _cached
         if not _blocks:
             st.warning("没有解析到报告内容")
+            _cached_n = len(st.session_state.get("ai_board") or [])
+            st.caption(f"当前会话缓存的看板条目：{_cached_n} 条。"
+                       "如果刚保存过报告，可能是缓存过期，点下面按钮重载。")
+            if st.button("🔄 从云端重新加载看板", key="multi_reload_board",
+                         type="primary"):
+                st.session_state.pop("ai_board", None)
+                st.session_state.pop("_multi_text", None)
+                st.session_state.pop("_multi_lib", None)
+                st.session_state.pop("_multi_lib_sig", None)
+                st.rerun()
+            # 占位：保持设置区可见，别让下拉整个消失
+            _ph = ["（暂无报告，请先推送多维分析结果）"]
+            _p1, _p2 = st.columns([1, 3])
+            with _p1:
+                st.selectbox("★ 主导球位（决定取值区间）", _ph,
+                             key="multi_dom_ph")
+            with _p2:
+                st.multiselect("辅助球位（可多选，并入主导一起算）", _ph,
+                               default=[], key="multi_merge_ph")
+            st.info("收到报告后，这里会自动出现可选球位与合并/单套结果")
             return
 
         _groups = {}
