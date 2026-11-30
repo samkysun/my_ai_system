@@ -6657,14 +6657,23 @@ def _pipeline_fuse_kill():
     def _rtitle(e):
         return str(e.get("title") or "未命名")
 
-    _default2 = [i for i, e in enumerate(reps)
-                 if _per and (_per in str(e.get("text") or "")
-                              or _per in _rtitle(e))
-                 and f"第{_ball}球" in (_rtitle(e) + str(e.get("text") or ""))]
+    # 只列出与「期号 + 球位」都匹配的条目
+    _match2 = [i for i, e in enumerate(reps)
+               if _per and (_per in str(e.get("text") or "")
+                            or _per in _rtitle(e))
+               and f"第{_ball}球" in (_rtitle(e) + str(e.get("text") or ""))]
+    if not _match2:
+        st.warning(f"看板里没有匹配 {_per} 第{_ball}球 的多维分析报告。"
+                   "请先到多维分析用同一期号、同一球位算一次并保存到看板。")
+        with st.expander("看板里现有的报告（供核对）", expanded=False):
+            for e in reps:
+                st.caption("· " + _rtitle(e))
+        return
+    st.caption(f"已按「{_per} 第{_ball}球」匹配到 {len(_match2)} 条多维分析报告")
     pick2 = st.multiselect(
-        "文件2：从汇总看板选择「多维分析」条目（可多选，按这些条目杀号）",
-        list(range(len(reps))),
-        default=_default2,
+        "文件2：选择用于杀号的多维分析条目（已按期号+球位匹配）",
+        _match2,
+        default=_match2,
         format_func=lambda i: _rtitle(reps[i]),
         key="pipe_file2")
 
