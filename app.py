@@ -6647,20 +6647,31 @@ def _pipeline_fuse_kill():
                    "请先在属性融合页用该球位算一次并推送看板")
         return
 
-    # ---------- 文件2：多维分析杀号 ----------
+    # ---------- 文件2：从看板手工选择多维分析条目 ----------
     amap = _load_attr_map() or {}
+    reps = [e for e in items if "基准行排列" in str(e.get("text") or "")]
+    if not reps:
+        st.info("看板里还没有「多维分析报告」：请到多维分析里算一次并保存到看板")
+        return
+
+    def _rtitle(e):
+        return str(e.get("title") or "未命名")
+
+    _default2 = [i for i, e in enumerate(reps)
+                 if _per and (_per in str(e.get("text") or "")
+                              or _per in _rtitle(e))
+                 and f"第{_ball}球" in (_rtitle(e) + str(e.get("text") or ""))]
+    pick2 = st.multiselect(
+        "文件2：从汇总看板选择「多维分析」条目（可多选，按这些条目杀号）",
+        list(range(len(reps))),
+        default=_default2,
+        format_func=lambda i: _rtitle(reps[i]),
+        key="pipe_file2")
+
     killed_vals = []
-    for e in items:
-        txt = str(e.get("text") or "")
-        title = str(e.get("title") or "")
-        if "基准行排列" not in txt:
-            continue
-        if _per and (_per not in txt and _per not in title):
-            continue
-        if f"第{_ball}球" not in title and f"第{_ball}球" not in txt:
-            continue
+    for i in (pick2 or []):
         try:
-            blocks = _parse_multi_blocks(txt)
+            blocks = _parse_multi_blocks(str(reps[i].get("text") or ""))
             for g, v, n, d in kill_summary(blocks):
                 killed_vals.append((g, v, n))
         except Exception:
