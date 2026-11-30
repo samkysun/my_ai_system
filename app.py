@@ -6683,7 +6683,7 @@ def _pipeline_fuse_kill():
     # ---------- 辅助：杀号 ----------
     amap = _load_attr_map() or {}
 
-    def _collect_rules(blocks):
+    def _collect_rules(blocks, _src_tag="辅助"):
         """属性组+杀值 -> 具体规则明细（属性、球位、触发行、上值、杀值）"""
         from collections import defaultdict
         info = defaultdict(list)
@@ -6701,6 +6701,7 @@ def _pipeline_fuse_kill():
                     else:
                         g2 = grp
                     info[(g2, it)].append({
+                        "来源": _src_tag,
                         "球": b["ball"], "属性": b["attr"],
                         "触发行": tg.get("row", ""),
                         "行数": tg.get("n", 0),
@@ -6721,7 +6722,7 @@ def _pipeline_fuse_kill():
             blocks = _parse_multi_blocks(_txt(items[i]))
             for g, v, n, d in kill_summary(blocks):
                 killed_vals.append((g, v, n, f"{_tag}｜" + _lab(i)))
-            for k, v in _collect_rules(blocks).items():
+            for k, v in _collect_rules(blocks, _tag).items():
                 rules.setdefault(k, []).extend(v)
         except Exception:
             continue
@@ -6741,9 +6742,12 @@ def _pipeline_fuse_kill():
     remain = sorted(cand - killed_nums, key=lambda z: (-votes.get(z, 0), z))
     removed = sorted(cand & killed_nums)
 
-    m1, m2, m3, m4 = st.columns(4)
+    _n_aux = sum(1 for g, v, n, s in killed_vals if str(s).startswith("辅助"))
+    _n_corr = sum(1 for g, v, n, s in killed_vals if str(s).startswith("佐证"))
+    m1, m2, m3, m4, m5 = st.columns(5)
     m1.metric("主导候选", f"{len(cand)} 个")
-    m2.metric("杀号规则（辅助+佐证）", f"{len(killed_vals)} 条")
+    m2.metric("辅助规则", f"{_n_aux} 条")
+    m5.metric("佐证规则", f"{_n_corr} 条")
     m3.metric("被杀", f"{len(removed)} 个")
     m4.metric("剩余", f"{len(remain)} 个")
 
@@ -6772,7 +6776,8 @@ def _pipeline_fuse_kill():
                     if _r:
                         _s = _r[0]
                         _parts.append(
-                            f"{g}={v}｜条件：{str(_s['属性'])}·第{_s['球']}球"
+                            f"[{_s.get('来源', '辅助')}]{g}={v}"
+                            f"｜条件：{str(_s['属性'])}·第{_s['球']}球"
                             f" 触发行{_s['触发行']}({_s['行数']}行) "
                             f"上:{_s['上值']} → 杀:{_s['杀值']}"
                             + ("（自身参考）" if _s["自身"] else "")
