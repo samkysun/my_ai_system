@@ -45,7 +45,7 @@ def _as_rows(x):
             return []
 
 
-_LAB_TTL = 120.0
+_LAB_TTL = 3600.0
 
 
 def _lab_fresh(key, ttl=_LAB_TTL):
