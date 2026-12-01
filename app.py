@@ -2064,13 +2064,15 @@ _AUTO_RULES = {
     "大小肖": {"near": 10, "self": 12, "normal": 12},
 }
 # 门数 / 段数：按球位不同
+# 【2026-12-02 用户指示调整】升序1球、6球门槛上调到 12 行；2球、5球上调到 10 行
+#   （低于门槛的触发行不写入；near/self/normal 三项同步上调，确保不会因"近N期一致"绕过）
 _AUTO_MENDUAN = {
-    1: {"near": 7, "self": 8, "normal": 9},
-    6: {"near": 7, "self": 8, "normal": 9},
-    2: {"near": 6, "self": 7, "normal": 7},
+    1: {"near": 12, "self": 12, "normal": 12},
+    6: {"near": 12, "self": 12, "normal": 12},
+    2: {"near": 10, "self": 10, "normal": 10},
+    5: {"near": 10, "self": 10, "normal": 10},
     3: {"near": 6, "self": 7, "normal": 7},
     4: {"near": 6, "self": 7, "normal": 7},
-    5: {"near": 6, "self": 7, "normal": 7},
     7: {"near": 6, "self": 6, "normal": 7},
 }
 _AUTO_XIANG = {"near": 12, "self": 12, "normal": 12}   # 所有相生/相克
