@@ -5846,8 +5846,23 @@ def render_admin_panel():
                         _r2 = _sync_zodiac_table(token, repo)
                         st.info(f"索引：{_r1[1]}｜生肖：{_r2[1]}")
                     except Exception as _e_bb:
-                        st.warning(f"后续同步异常：{_e_bb}")
-                    _clear_data_caches("✅ 批量同步完成：数据缓存已刷新")
+                        st.warning(f"索引/生肖同步异常：{_e_bb}")
+                    try:
+                        _mok, _mmsg = _merge_total_from_source(token, repo)
+                        if _mok:
+                            st.info(f"总数据：{_mmsg}")
+                        else:
+                            st.warning(f"总数据同步失败：{_mmsg}")
+                    except Exception as _e_mm:
+                        st.warning(f"总数据同步异常：{_e_mm}")
+                    try:
+                        with st.spinner("正在重算全套属性表（约 30~60 秒）…"):
+                            _sync_full_suite(token, repo)
+                        st.info("✅ 全套属性表（升序/按序）已重算")
+                    except Exception as _e_fs2:
+                        st.warning(f"全套属性表重算失败：{_e_fs2}")
+                    _clear_data_caches("✅ 批量同步完成：总数据/索引/生肖/全套表已更新，"
+                                       "数据缓存已刷新")
 
     with tab3:
         st.markdown("### ☁️ 云端数据流转控制台")
