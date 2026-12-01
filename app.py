@@ -8873,14 +8873,16 @@ def render_fx_board_compare():
                                default=_kitems, format_func=_lab, key="fxb_ksrc")
         _kthr = st.slider("删除被 ≥N 条杀号覆盖的号", 1, 6, 2, key="fxb_kthr")
         _amap2 = _load_attr_map() or {}
-        _kvotes = {}
+        _kvotes, _kdetail = {}, {}
         for _i in (_ksel or []):
             for _b, _a, _v in _parse_kill_notes(str(items[_i].get("text") or "")):
                 _it = _kill_val_to_item(_a, _v)
+                _av = f"{_a} {_v}"
                 for _x in kill_to_numbers(_it, _amap2):
                     _d = _kvotes.setdefault(_b, {})
                     _d[int(_x)] = _d.get(int(_x), 0) + 1
-        _keep_all, _drop_all = [], []
+                    _kdetail.setdefault((int(_b), int(_x)), []).append(_av)
+        _keep_all, _drop_all, _detail_rows = [], [], []
         for r in rows:
             _b = int(str(r["球位"]).replace("第", "").replace("球", ""))
             _inter = ([] if r["交集"] in ("（空）",) else
@@ -8890,11 +8892,19 @@ def render_fx_board_compare():
             _keep = [x for x in _inter if x not in _drop]
             _keep_all += _keep
             _drop_all += _drop
+            for x in _drop:
+                _detail_rows.append({
+                    "球位": r["球位"], "号码": f"{x:02d}",
+                    "覆盖数": _vt.get(x, 0),
+                    "被这些杀号覆盖": "、".join(_kdetail.get((_b, x), [])),
+                })
             _final_rows.append({
                 "球位": r["球位"],
                 "交集": r["交集"],
-                "被删（覆盖数）": "、".join(f"{x:02d}({_vt.get(x, 0)})" for x in _drop)
-                                or "—",
+                "被删（覆盖数）": "、".join(
+                    f"{x:02d}({_vt.get(x, 0)}："
+                    + "、".join(_kdetail.get((_b, x), [])[:5]) + ")"
+                    for x in _drop) or "—",
                 "最终号码": "、".join(f"{x:02d}" for x in _keep) or "（空）",
                 "最终数": len(_keep),
             })
@@ -8907,6 +8917,14 @@ def render_fx_board_compare():
         st.markdown("**最终号码（去重）：** " +
                     ("、".join(f"**{x:02d}**" for x in sorted(set(_keep_all)))
                      or "（全部被删光）"))
+        if _detail_rows:
+            with st.expander(f"🔍 被删号码逐条明细（{len(_detail_rows)} 个，"
+                             f"看它被哪几条杀号覆盖）", expanded=False):
+                st.dataframe(
+                    pd.DataFrame(_detail_rows).sort_values(
+                        ["球位", "覆盖数"], ascending=[True, False]),
+                    use_container_width=True, hide_index=True)
+                st.caption("例：04 同时是 兔 / 琴 / 红肖 / 美女 / 蓝波，就会被 5 条杀号覆盖 → 直接淘汰。")
         _rows = _final_rows
 
     _txt = [f"【频率×融合 看板对比交集】",
