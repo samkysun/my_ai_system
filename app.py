@@ -6845,14 +6845,16 @@ def _pipeline_fuse_kill():
     _bdom = _ball_of(dom)
 
     with c2:
-        _def_aux = [i for i, e in enumerate(items)
-                    if "基准行排列" in _txt(e)
-                    and (_bdom == 0 or _ball_of(e) == _bdom)]
+        # 「杀号参考」的杀：条目只放佐证，不放辅助
+        _aux_opts = [i for i, e in enumerate(items)
+                     if not _parse_kill_notes(_txt(e))]
+        _def_aux = [i for i in _aux_opts
+                    if "基准行排列" in _txt(items[i])
+                    and (_bdom == 0 or _ball_of(items[i]) == _bdom)]
         if not _def_aux:
-            _def_aux = [i for i, e in enumerate(items)
-                        if "基准行排列" in _txt(e)]
+            _def_aux = [i for i in _aux_opts if "基准行排列" in _txt(items[i])]
         _aux = st.multiselect("辅助：杀号来源（看板任选，可多选）",
-                              list(range(len(items))),
+                              _aux_opts,
                               default=_def_aux,
                               format_func=_lab, key="pipe_aux")
 
