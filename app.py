@@ -8876,7 +8876,8 @@ def render_fx_board_compare():
     st.markdown("　".join(f"**{x:02d}**" for x in sorted(ga)) or "（未解析到）")
     if ba:
         st.caption("① 里还带按球位：" +
-                   "　".join(f"第{k}球 {len(v)} 个" for k in sorted(ba)))
+                   "　".join(f"第{k}球 {len(v)} 个"
+                             for k, v in sorted(ba.items())))
     st.markdown("### ② 融合：" +
                 (f"按球位（{len(bb)} 个球）" if bb else f"全局 {len(gb)} 个号"))
     if bb:
@@ -8962,12 +8963,22 @@ def render_fx_board_compare():
             if _mb:
                 _ball_tgt = int(_mb.group(1))
                 break
+        # 实际有杀号的球位（只列这些，标成「杀号N球」）
+        _kball_avail = sorted({int(b) for i in (_kitems_real or _kitems_p or _kitems)
+                               for b, _a, _v in _parse_kill_notes(
+                                   str(items[i].get("text") or ""))
+                               if 1 <= int(b) <= _KILL_NB})
+        if not _kball_avail:
+            st.warning("选中的条目里没有按球位的杀号（需要「第N球 逐条杀：」这种格式）")
+            return
         _kballs = st.multiselect(
-            "参与剔除的球位（默认跟随 ② 的球位）",
-            list(range(1, _KILL_NB + 1)),
-            default=([_ball_tgt] if 1 <= _ball_tgt <= _KILL_NB
-                     else list(range(1, _KILL_NB + 1))),
-            format_func=lambda b: f"第{b}球", key="fxb_kballs")
+            "参与剔除的杀号球位（只列看板里真有杀号的球位）",
+            _kball_avail,
+            default=([_ball_tgt] if _ball_tgt in _kball_avail else _kball_avail),
+            format_func=lambda b: f"杀号{b}球", key="fxb_kballs")
+        st.caption("可用的杀号球位：" +
+                   "、".join(f"杀号{b}球" for b in _kball_avail)
+                   + f"（共 {len(_kball_avail)} 个）")
         if _ball_tgt:
             st.caption(f"② 选的是 **第{_ball_tgt}球** → ③ 只统计**第{_ball_tgt}球**的杀号参考"
                        f"（可手动改球位）")
@@ -9063,9 +9074,18 @@ def render_fx_board_compare():
                     "覆盖数": _vt.get(x, 0),
                     "被这些杀号覆盖": "、".join(_kdetail.get((_b, x), [])),
                 })
+            _ge2 = [x for x in _inter if _vt.get(x, 0) >= 2]
+            _ge6 = [x for x in _inter if _vt.get(x, 0) >= 6]
+            _ge9 = [x for x in _inter if _vt.get(x, 0) >= 9]
             _final_rows.append({
                 "球位": r["球位"],
                 "交集": r["交集"],
+                "各号命中条数": "、".join(f"{x:02d}({_vt.get(x, 0)})"
+                                    for x in _inter) or "—",
+                "重叠≥2条": "、".join(f"{x:02d}({_vt[x]})" for x in _ge2) or "—",
+                "重叠≥6条": "、".join(f"{x:02d}({_vt[x]})" for x in _ge6) or "—",
+                "重叠≥9条（剔除线）": "、".join(f"{x:02d}({_vt[x]})"
+                                          for x in _ge9) or "—",
                 "被删（覆盖数）": "、".join(
                     f"{x:02d}({_vt.get(x, 0)}："
                     + "、".join(_kdetail.get((_b, x), [])[:5]) + ")"
@@ -9073,8 +9093,23 @@ def render_fx_board_compare():
                 "最终号码": "、".join(f"{x:02d}" for x in _keep) or "（空）",
                 "最终数": len(_keep),
             })
-        st.dataframe(pd.DataFrame(_final_rows), use_container_width=True,
-                     hide_index=True)
+        _dff = pd.DataFrame(_final_rows)
+        _sty_ok = False
+        try:
+            def _hl_row(v):
+                s = str(v)
+                if s == "—" or not s:
+                    return ""
+                if "：" in s:
+                    return ("background-color:#ffd6d6;color:#8b1a1a;"
+                            "font-weight:bold")
+                return ""
+            _sty = _dff.style.map(_hl_row,
+                                  subset=["重叠≥9条（剔除线）", "被删（覆盖数）"])
+            st.dataframe(_sty, use_container_width=True, hide_index=True)
+            _sty_ok = True
+        except Exception:
+            st.dataframe(_dff, use_container_width=True, hide_index=True)
         _f1, _f2, _f3 = st.columns(3)
         _f1.metric("最终号码数", f"{sum(r['最终数'] for r in _final_rows)} 个")
         _f2.metric("被剔除", f"{len(_drop_all)} 个")
