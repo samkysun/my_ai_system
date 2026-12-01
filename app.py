@@ -1492,7 +1492,8 @@ def _board_render():
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def load_real_data():
+def load_real_data(_sha=None):
+    """_sha = 总数据.xlsx 的云端 sha，参与缓存键：文件一改就会重新下载"""
     token, repo = st.secrets.get("GITHUB_TOKEN"), st.secrets.get("GITHUB_REPO")
     file_name = "总数据.xlsx"
     _sheet = "总数据表"
@@ -1611,7 +1612,8 @@ def load_real_data():
     except Exception as e: return f"数据转换异常: {e}"
 
 @st.cache_data(show_spinner=False, ttl=3600)
-def _load_excel_cached(file_path, sheet_name=None):
+def _load_excel_cached(file_path, sheet_name=None, _sha=None):
+    """_sha 参与缓存键：云端文件一改 sha，这里就会重新下载（不再等 TTL）"""
     token, repo = st.secrets.get("GITHUB_TOKEN"), st.secrets.get("GITHUB_REPO")
     def parse_content(content):
         if file_path.lower().endswith(".csv"):
@@ -1764,16 +1766,63 @@ def _cloud_head_check():
     return False
 
 
+_CLOUD_SHA_TTL = 60          # 云端 sha 元数据缓存 60 秒（只查版本号，不读内容）
+
+
+def _cloud_sha_cached(file_path):
+    """取云端文件当前 sha（60 秒内复用），网络失败返回 None"""
+    import time as _t
+    try:
+        tok = st.secrets.get("GITHUB_TOKEN")
+        rep = st.secrets.get("GITHUB_REPO")
+    except Exception:
+        return None
+    if not tok or not rep:
+        return None
+    ck = f"_gh_sha::{file_path}"
+    ent = st.session_state.get(ck)
+    now = _t.time()
+    if ent and (now - ent[0]) < _CLOUD_SHA_TTL:
+        return ent[1]
+    sha = None
+    try:
+        r = requests.get(
+            f"https://api.github.com/repos/{rep}/contents/"
+            f"{urllib.parse.quote(file_path)}",
+            headers={"Authorization": f"Bearer {tok}",
+                     "Accept": "application/vnd.github.v3+json"},
+            timeout=8)
+        if r.status_code == 200:
+            sha = (r.json() or {}).get("sha")
+    except Exception:
+        sha = None
+    try:
+        st.session_state[ck] = (now, sha)
+    except Exception:
+        pass
+    return sha
+
+
+def _data_ver():
+    """数据版本号 = 关键文件的云端 sha；sha 一变，带 _ver 参数的缓存自动失效"""
+    return "|".join(str(_cloud_sha_cached(f)) for f in
+                    ("_index.csv", "_zodiac_by_period.csv", "_attr_map.csv"))
+
+
 def load_excel_data(file_path, sheet_name=None):
-    """对外入口：session_state 直读，避免 st.cache_data 每次深拷贝大表"""
+    """对外入口：session 缓存 + 云端 sha 校验
+    —— 只要云端文件换了 sha，最多 60 秒就会重读，不再等 1 小时 TTL"""
     import time as _t
     _ck = f"_dx_cache::{file_path}"
+    _sha = _cloud_sha_cached(file_path)
     _ent = st.session_state.get(_ck)
     if _ent and (_t.time() - _ent[0]) < 3600:
-        return _ent[1]
-    rows = _load_excel_cached(file_path, sheet_name)
+        _old_sha = _ent[2] if len(_ent) > 2 else None
+        if _sha is None or _old_sha == _sha:
+            return _ent[1]
+    rows = _load_excel_cached(file_path, sheet_name, _sha)
     try:
-        st.session_state[_ck] = (_t.time(), rows)
+        st.session_state[_ck] = (_t.time(), rows, _sha)
     except Exception:
         pass
     return rows
@@ -3330,9 +3379,8 @@ def render_multi_analysis(df_data):
 
 
 #=========深度联动（多套合一核算）=======
-@st.cache_data(ttl=3600, show_spinner=False)
 def _periods_of_file(file_key):
-    """取某个数据文件的期号列表（新→旧），用于下拉框"""
+    """取某个数据文件的期号列表（新→旧），用于下拉框（不带缓存，随数据实时变化）"""
     try:
         rows = load_excel_data(file_key, None) or []
     except Exception:
@@ -7735,8 +7783,8 @@ def _kill_int(x):
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def _kill_dataset():
-    """[(期号)], 升序 7 球, 按序 7 球"""
+def _kill_dataset(_ver=None):
+    """[(期号)], 升序 7 球, 按序 7 球（_ver = 数据版本，变了就重算）"""
     rows = load_excel_data("_index.csv", None) or []
     per, up, de = [], [], []
     for r in rows[1:]:
@@ -7758,10 +7806,10 @@ def _kill_dataset():
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def _kill_zshifts():
+def _kill_zshifts(_ver=None):
     """每期生肖移位量 k：号码 n 的肖 = _KILL_ZOD[(n-1+k) % 12]
     用该期 7 个已开奖肖拟合（历史 6086/6090 期 7/7 吻合，春节前沿用旧年）"""
-    per, up, _ = _kill_dataset()
+    per, up, _ = _kill_dataset(_data_ver())
     zrows = load_excel_data("_zodiac_by_period.csv", None) or []
     zm = {}
     for r in zrows[1:]:
@@ -8007,11 +8055,11 @@ def render_kill_page():
     st.caption("⚠️ 球位口径：**升序**=从小到大排序后的第 N 个；**按序**=开奖顺序的第 N 个，"
                "两者「第 N 球」不是同一个号。每个球位独立结算。")
 
-    per, up, de = _kill_dataset()
+    per, up, de = _kill_dataset(_data_ver())
     if not per:
         st.error("没有读到 _index.csv")
         return
-    ks = _kill_zshifts()
+    ks = _kill_zshifts(_data_ver())
     amap = _load_attr_map() or {}
 
     _TBL_TXT = {"升序": "升序（7 个号从小到大排序后的第 N 个）",
@@ -8579,7 +8627,7 @@ def main_app():
     except Exception:
         _data_changed = False
 
-    df_data = load_real_data()
+    df_data = load_real_data(_cloud_sha_cached("总数据.xlsx"))
     try:
         _auto_ensure_index(df_data)
         if st.session_state.get("_auto_idx_msg"):
