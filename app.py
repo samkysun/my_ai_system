@@ -2277,7 +2277,12 @@ def _verify_report(report, rows):
 
     head_re = _re.compile(r"【基准行排列】\(\d+行\):\s*(.+)")
     item_re = _re.compile(r"([A-Z]+)(\d+):([^,]+)")
-    title_re = _re.compile(r"={5,}\s*(.+?)\s*-\s*(.+?)\s*-\s*(.+?)\s*-\s*(第\d球)\s*={5,}")
+    # 实际报告表头：=========2026126期升序-生肖7球=======（只有一个短横）
+    title_re_new = _re.compile(
+        r"={5,}\s*(\d{5,8})期(升序|按序)-(.+?)\s*(\d)球\s*={5,}")
+    # 旧格式：==== 期 - 序 - 属性 - 第N球 ====
+    title_re = _re.compile(
+        r"={5,}\s*(.+?)\s*-\s*(.+?)\s*-\s*(.+?)\s*-\s*(第\d球)\s*={5,}")
     line_re = _re.compile(
         r"触发行：(\d)球\(([A-Z]+)\)\s*行(\d+)-(\d+)\((\d+)行\)"
         r"[^\n]*?上:(.*?)\s*\(匹配:(.*?)\)\s*下:(.*?)(?:\s*\[|$)")
@@ -2285,9 +2290,15 @@ def _verify_report(report, rows):
     # 按块切分
     blocks, cur = [], None
     for ln in str(report).splitlines():
-        mt = title_re.search(ln)
+        mt = title_re_new.search(ln)
         if mt:
-            cur = {"attr": mt.group(3).strip(), "ball": mt.group(4).strip(),
+            cur = {"attr": mt.group(3).strip(), "ball": f"第{mt.group(4)}球",
+                   "template": [], "tpl_cells": [], "lines": []}
+            blocks.append(cur)
+            continue
+        mt2 = title_re.search(ln)
+        if mt2:
+            cur = {"attr": mt2.group(3).strip(), "ball": mt2.group(4).strip(),
                    "template": [], "tpl_cells": [], "lines": []}
             blocks.append(cur)
             continue
