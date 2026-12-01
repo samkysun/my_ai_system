@@ -8552,6 +8552,8 @@ def render_fx_page():
                "统计下一期开出的号，按被推荐次数投票取 M 个）；"
                "最后每球「全局频率号 ∩ 该球融合号」。")
 
+    _board_render()
+
     loader = {"load_excel_data": load_excel_data}
     _mode = st.radio("数据来源", ["直接计算（频率 + 融合）", "看板两条结果对比"],
                      horizontal=True, key="fx_mode")
