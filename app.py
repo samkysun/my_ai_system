@@ -9115,7 +9115,12 @@ def render_fx_board_compare():
                 _seen_rule.add(_rk)
                 _it = _kill_val_to_item(_a, _v)
                 _av = f"{_a} {_v}"
-                _nums = sorted(int(x) for x in kill_to_numbers(_it, _amap2))
+                # 必须按该球位的号码池裁剪（第1球 1~20、第6球 30~49 …）
+                _is_de = "按序" in str(items[_i].get("title") or "")
+                _lo, _hi = ((1, 49) if _is_de
+                            else _KILL_POOL_UP.get(int(_b), (1, 49)))
+                _nums = sorted(int(x) for x in kill_to_numbers(_it, _amap2)
+                               if _lo <= int(x) <= _hi)
                 _krule.append({"球位": f"第{int(_b)}球", "属性": _a, "杀": _v,
                                "命中号码": "、".join(f"{x:02d}" for x in _nums),
                                "删号数": len(_nums)})
