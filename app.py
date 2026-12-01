@@ -7085,22 +7085,26 @@ def _pipeline_fuse_kill():
     # ---------- 主导：候选号码 ----------
     t1 = _txt(dom)
     cand, votes = set(), {}
-    m = _re.search(r"推荐[：:]([0-9、，,\s]+)", t1)
-    if m:
-        for x in _re.findall(r"\d{1,2}", m.group(1)):
-            cand.add(int(x))
+    # 主导候选号码：兼容多种写法（频率预测推的是「选号：…」）
+    for _pat in (r"推荐\s*[：:]\s*([0-9、，,\s]{4,})",
+                 r"最终号码\s*[：:]\s*([0-9、，,\s]{4,})",
+                 r"^\s*选号\s*[：:]\s*([0-9、，,\s]{4,})",
+                 r"^\s*号码\s*[：:]\s*([0-9、，,\s]{4,})",
+                 r"个号\s*[：:]\s*([0-9、，,\s]{4,})"):
+        m = _re.search(_pat, t1, _re.M)
+        if m:
+            for x in _re.findall(r"\d{1,2}", m.group(1)):
+                cand.add(int(x))
+            if cand:
+                break
     for line in t1.splitlines():
         p = line.split()
         if len(p) == 3 and p[0] == "推荐" and p[1].isdigit():
             votes[int(p[1])] = int(p[2]) if p[2].isdigit() else 0
-    if not cand:
-        m2 = _re.search(r"最终号码[：:]([0-9、，,\s]+)", t1)
-        if m2:
-            for x in _re.findall(r"\d{1,2}", m2.group(1)):
-                cand.add(int(x))
     cand = {x for x in cand if 1 <= x <= 49}
     if not cand:
-        st.warning("主导条目里没解析到号码（需要含「推荐：…」或「最终号码：…」）")
+        st.warning("主导条目里没解析到号码（需要含「推荐：…」「最终号码：…」"
+                   "「选号：…」或「N 个号：…」）")
         return
 
     # ---------- 辅助：杀号 ----------
@@ -7503,7 +7507,8 @@ def render_freq_page():
         _nums_s = "、".join(f"{v:02d}" for v in _po)
         _ptxt = (f"{_one} 期 · 单期预测（{_No} 个号）\n"
                  f"统计窗口 {_W} 期｜样本 {_tail[0][0]} ~ {_tail[-1][0]}\n\n"
-                 f"选号：{_nums_s}\n")
+                 f"推荐：{_nums_s}\n"
+                 f"选号（{_No} 个号）：{_nums_s}\n")
         if _io < len(_seq):
             _actp = sorted(_seq[_io][1])
             _hp = len(set(_po) & set(_actp))
