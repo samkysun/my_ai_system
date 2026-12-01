@@ -7741,10 +7741,10 @@ def _kill_auto_txt(pick, tbl, tp_n, W, kk, brows):
 
 
 def _kill_auto_ball_body(pick, tbl, b, r):
-    """单个球位的推送正文（对齐深度联动「按球位分别送」的写法）"""
+    """单个球位的推送正文（对齐深度联动「按球位分别送」，同时给 AI推演 用）"""
     out = [f"【杀号参考·全自动】{pick} · {tbl} · 第{b}球",
            f"号码池：{r['号码池']}",
-           f"第{b}球：杀({r['杀号并集']}) | 共 {r['删除个数']} 个",
+           f"第{b}球：杀({r['各属性杀类']}) | 杀号: {r['杀号并集']}（共 {r['删除个数']} 个）",
            "",
            f"各属性杀类：{r['各属性杀类']}",
            f"杀号并集：{r['杀号并集']}",
@@ -7972,7 +7972,10 @@ def render_kill_page():
                    "不能直接当删除清单；能实际用的是上表里**单个属性**那一行的杀号。")
         _atxt = _kill_auto_txt(_auto["period"], _auto["tbl"], len(_KILL_TYPES),
                                _auto["W"], _auto["kk"], _auto["brows"])
-        _p1, _p2, _p3 = st.columns(3)
+        st.caption("📌 推送说明：同一条（来源+标题）**重复推送会覆盖**，不会重复堆积；"
+                   "每期新增 7 条（按球位）/ 7 条（AI推演）。**推送后保留在云端**，"
+                   "要到「看板」里勾选删除，或点「🗑 清空全部」才会消失。")
+        _p1, _p2, _p3, _p4 = st.columns(4)
         with _p1:
             st.download_button(f"💾 保存全自动结果（{_auto['tbl']}·TXT）",
                                _atxt.encode("utf-8-sig"),
@@ -8003,6 +8006,24 @@ def render_kill_page():
                                                         _bb, _r))
                         _nk += 1
                     st.success(f"已按球位送出 {_nk} 条到「全自动智能分析」看板")
+                except Exception as e:
+                    st.error(f"推送失败：{e}")
+        with _p4:
+            if st.button("🤖 推送 AI推演（按球位）", key="kp_auto_push_ai",
+                         use_container_width=True,
+                         help="按球位推 7 条，来源标记为「杀号参考·AI推演」，"
+                              "同时出现在 AI推演 页顶部的汇总看板里，"
+                              "正文带「杀(属性:类) + 杀号」，方便直接喂给 AI"): 
+                try:
+                    _na = 0
+                    for _r in _auto["brows"]:
+                        _bb = int(str(_r["球位"]).replace("第", "").replace("球", ""))
+                        _board_add("杀号参考·AI推演",
+                                   f"{_auto['period']} {_auto['tbl']} 第{_bb}球（含杀属性）",
+                                   _kill_auto_ball_body(_auto["period"], _auto["tbl"],
+                                                        _bb, _r))
+                        _na += 1
+                    st.success(f"已推送 {_na} 条到 AI推演 看板（来源：杀号参考·AI推演）")
                 except Exception as e:
                     st.error(f"推送失败：{e}")
 
