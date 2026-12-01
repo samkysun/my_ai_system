@@ -1682,31 +1682,26 @@ _KEEP_SESSION = {
 
 
 def _clear_data_caches(reason=""):
-    """数据变了 → 全站失效：st.cache_data + session 业务缓存 + 磁盘源缓存
-    保留：登录态、权限缓存、看板、指纹等；其余（各页面的计算结果、下拉选择）
-    全部清掉，下一次渲染按新数据重算。"""
-    try:
-        st.cache_data.clear()
-    except Exception:
-        pass
-    for k in list(st.session_state.keys()):
-        ks = str(k)
-        if ks in _KEEP_SESSION:
-            continue
-        if ks.startswith(("_st", "FormSubmitter", "$$")):
-            continue
+    """数据更新后「只失效数据层」，其余缓存全部保留（避免全站重算导致卡顿）：
+    · 只清这几个读数据的 @st.cache_data：load_real_data / _load_excel_cached /
+      _load_attr_map / _periods_of_file / _kill_dataset / _kill_zshifts
+    · 只清 session 里的文件级缓存 _dx_cache::*
+    · 其余页面的计算结果、下拉选择、TTL 缓存一律保留
+    """
+    for fn in (load_real_data, _load_excel_cached, _load_attr_map,
+               _periods_of_file, _kill_dataset, _kill_zshifts):
+        try:
+            fn.clear()
+        except Exception:
+            pass
+    for k in [k for k in list(st.session_state.keys())
+              if str(k).startswith("_dx_cache::")]:
         try:
             st.session_state.pop(k, None)
         except Exception:
             pass
-    # 删掉 6 小时的磁盘源缓存，强制重新拉最新 xlsx
-    try:
-        _dk = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                           "_src_cache.xlsx")
-        if os.path.exists(_dk) and reason != "soft":
-            os.remove(_dk)
-    except Exception:
-        pass
+    # 杀号页的全自动结果依赖当期数据，重算一次即可（其余页面结果不动）
+    st.session_state.pop("kp_auto", None)
     if reason and reason != "soft":
         st.session_state["_data_refresh_msg"] = reason
 
