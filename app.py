@@ -805,7 +805,8 @@ def _must_kill_flags(blocks):
     """返回 (必杀集合{(组,值)}, 明细 {键: {maxn, hot}})"""
     from collections import defaultdict
 
-    info = defaultdict(lambda: {"maxn": 0, "hot": False, "sk": False})
+    # 相生相克 与 普通属性 分开统计，避免阈值串档
+    info = defaultdict(lambda: {"maxn": 0, "hot": False})
     for b in blocks:
         grp = _attr_group(b["attr"])
         attr = str(b["attr"])
@@ -821,25 +822,26 @@ def _must_kill_flags(blocks):
                           else ("数字五行" if it.endswith("号") else grp))
                 else:
                     g2 = grp
-                key = (g2, it)
+                key = (g2, it, "sk" if is_sk else "plain")
                 d = info[key]
                 d["maxn"] = max(d["maxn"], int(tg.get("n") or 0))
-                if is_sk:
-                    d["sk"] = True
                 txt = str(tg.get("match", "")) + str(tg.get("row", ""))
                 if tg.get("hot") or (_MUST_KILL_NEAR in txt):
                     d["hot"] = True
 
     must = set()
     for key, d in info.items():
-        g = key[0]
-        if d["sk"]:
+        g, v, kind = key
+        if kind == "sk":
+            # 相生相克系列：一律 ≥15 行
             if d["maxn"] >= _MUST_KILL_SHENGKE_ROWS:
-                must.add(key)
-        elif g in _MUST_KILL_ROWS and d["maxn"] >= _MUST_KILL_ROWS[g]:
-            must.add(key)
+                must.add((g, v))
+        else:
+            # 普通属性：按各自门槛（五行尾 = 8 行）
+            if g in _MUST_KILL_ROWS and d["maxn"] >= _MUST_KILL_ROWS[g]:
+                must.add((g, v))
         if d["hot"]:
-            must.add(key)
+            must.add((g, v))
     return must, dict(info)
 
 
