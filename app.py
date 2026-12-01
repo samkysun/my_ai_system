@@ -8036,24 +8036,39 @@ def _kill_auto_txt(pick, tbl, tp_n, W, kk, brows, longs=None):
     return "\n".join(L)
 
 
-def _kill_auto_ball_body(pick, tbl, b, r, longs=None):
+def _kill_auto_ball_body(pick, tbl, b, r, longs=None, act_num=None):
     """单个球位的推送正文（对齐深度联动「按球位分别送」，给全自动智能核算识别用）
-    每条杀号都写成「杀：属性 类」，一行一条，便于逐条解析。"""
+    每条杀号都写成「杀：属性 类」，并给出「号码(被几条杀号覆盖)」。
+    act_num：该球已开出的号（误杀号），不列入覆盖清单。"""
     attrs = [d["杀"] for d in (longs or []) if d["球位"] == f"第{b}球"]
     pairs = [a.replace("杀：", "", 1) for a in attrs]
+    # 每个号被几条杀号覆盖
+    cov = {}
+    for d in (longs or []):
+        if d["球位"] != f"第{b}球":
+            continue
+        for _x in str(d.get("号码") or "").split("、"):
+            _x = _x.strip()
+            if _x.isdigit():
+                cov[int(_x)] = cov.get(int(_x), 0) + 1
+    if act_num is not None:
+        cov.pop(int(act_num), None)
+    cov_s = "、".join(f"{n:02d}({c})" for n, c in
+                      sorted(cov.items(), key=lambda kv: (-kv[1], kv[0])))
     out = [f"【杀号参考·全自动】{pick} · {tbl} · 第{b}球",
            f"号码池：{r['号码池']}",
            f"第{b}球：杀({'；'.join(pairs)}) | 杀号: {r['杀号并集']}"
            f"（共 {r['删除个数']} 个）",
-           ""]
+           f"覆盖次数：{cov_s or '无'}"]
+    if act_num is not None:
+        out.append(f"本期实际开出该球：{int(act_num):02d}（已误杀，不计入上面清单）")
+    out.append("")
     if attrs:
         out.append(f"第{b}球 逐条杀：")
         out.extend(f"  {a}" for a in attrs)
         out.append("")
     out.append(f"杀号并集：{r['杀号并集']}")
     out.append(f"剩余号：{r['剩余号']}（共 {r['剩余个数']} 个）")
-    if "实际号" in r:
-        out.append(f"实际开出：{r['实际号']}　{r['并集是否误杀']}")
     return "\n".join(out)
 
 
@@ -8260,7 +8275,7 @@ def render_kill_page():
                 _bb = int(str(_r["球位"]).replace("第", "").replace("球", ""))
                 _board_add("杀号参考·全自动",
                            f"{_pick} {_tbl} 第{_bb}球",
-                           _kill_auto_ball_body(_pick, _tbl, _bb, _r, _longs))
+                           _kill_auto_ball_body(_pick, _tbl, _bb, _r, _longs, _act[_bb - 1] if _act else None))
                 _np += 1
             st.success(f"✅ 核算完成并已按球位分拆推送 {_np} 条（来源：杀号参考·全自动）")
         except Exception as _e_p:
@@ -8311,7 +8326,8 @@ def render_kill_page():
                         _board_add("杀号参考·单球",
                                    f"{_auto['period']} {_auto['tbl']} 第{_i}球",
                                    _kill_auto_ball_body(_auto["period"], _auto["tbl"],
-                                                        _i, _rr, _longs_all))
+                                                        _i, _rr, _longs_all,
+                                                        _act[_i - 1] if _act else None))
                         st.success(f"已推送 第{_i}球 到看板（来源：杀号参考·单球）")
                     except Exception as e:
                         st.error(f"推送失败：{e}")
@@ -8356,7 +8372,7 @@ def render_kill_page():
                         _board_add("杀号参考·全自动",
                                    f"{_auto['period']} {_auto['tbl']} 第{_bb}球",
                                    _kill_auto_ball_body(_auto["period"], _auto["tbl"],
-                                                        _bb, _r, _auto.get("longs")))
+                                                        _bb, _r, _auto.get("longs"), _act[_bb - 1] if _act else None))
                         _nk += 1
                     st.success(f"已按球位送出 {_nk} 条到「全自动智能分析」看板")
                 except Exception as e:
@@ -8374,7 +8390,7 @@ def render_kill_page():
                         _board_add("杀号参考·AI推演",
                                    f"{_auto['period']} {_auto['tbl']} 第{_bb}球（含杀属性）",
                                    _kill_auto_ball_body(_auto["period"], _auto["tbl"],
-                                                        _bb, _r, _auto.get("longs")))
+                                                        _bb, _r, _auto.get("longs"), _act[_bb - 1] if _act else None))
                         _na += 1
                     st.success(f"已推送 {_na} 条到 AI推演 看板（来源：杀号参考·AI推演）")
                 except Exception as e:
@@ -8900,8 +8916,11 @@ def render_fx_board_compare():
         st.caption(f"已选 {len(_ksel or [])} 条（其中标注「杀号参考」来源的 "
                    f"{len([i for i in (_ksel or []) if i in _kitems_real])} 条）；"
                    "只有这些条目里真实计算出来的杀号参与统计。")
-        _kthr = st.slider("删除被 ≥N 条杀号覆盖的号（默认 2 = 多条属性杀）",
-                          1, 6, 2, key="fxb_kthr")
+        _kr = st.slider("删除「覆盖次数」落在该区间的号（实测：≥6 约误删 12%，≥7 约 4.8%）",
+                        1, 9, (6, 9), key="fxb_krange")
+        _kr_lo, _kr_hi = int(_kr[0]), int(_kr[1])
+        st.caption(f"当前：覆盖次数 **{_kr_lo}~{_kr_hi}** 的号码一律剔除；"
+                   f"区间外的号保留。数值越大越安全（删得也越少）。")
         _amap2 = _load_attr_map() or {}
         _kvotes, _kdetail = {}, {}
         for _i in (_ksel or []):
@@ -8918,7 +8937,7 @@ def render_fx_board_compare():
             _inter = ([] if r["交集"] in ("（空）",) else
                       [int(x) for x in str(r["交集"]).split("、") if x.strip().isdigit()])
             _vt = _kvotes.get(_b, {})
-            _drop = [x for x in _inter if _vt.get(x, 0) >= _kthr]
+            _drop = [x for x in _inter if _kr_lo <= _vt.get(x, 0) <= _kr_hi]
             _keep = [x for x in _inter if x not in _drop]
             _keep_all += _keep
             _drop_all += _drop
@@ -8943,7 +8962,7 @@ def render_fx_board_compare():
         _f1, _f2, _f3 = st.columns(3)
         _f1.metric("最终号码数", f"{sum(r['最终数'] for r in _final_rows)} 个")
         _f2.metric("被剔除", f"{len(_drop_all)} 个")
-        _f3.metric("剔除阈值", f"≥{_kthr} 条")
+        _f3.metric("剔除区间", f"{_kr_lo}~{_kr_hi} 次")
         st.markdown("**最终号码（去重）：** " +
                     ("、".join(f"**{x:02d}**" for x in sorted(set(_keep_all)))
                      or "（全部被删光）"))
