@@ -2523,6 +2523,54 @@ def render_multi_analysis(df_data):
         st.caption(f"当前规则｜生肖·尾数·数字合：近{_rn['near']}期一致 / 自身{_rn['self']}行 / "
                    f"普通{_rn['normal']}行　·　门数·段数（{ball_str}）：近{_rm['near']}期一致 / "
                    f"自身{_rm['self']}行 / 普通{_rm['normal']}行　·　相生相克：{_rz['normal']}行")
+        st.divider()
+        st.markdown("##### 🚀 全面核算（1~7 球一次出）")
+        st.caption("一次把 1~7 球 × 全部 29 个属性都算一遍，"
+                   "按同一套死规则筛选，结果汇成一张表（约需 1~3 分钟）。")
+        if st.button("开始全面核算（1~7球）", use_container_width=True,
+                     key="auto_all_go"):
+            _ra, _fa = _scan_build_runner()
+            _tfa = ("升序全套.csv" if selected_file_type == "升序全套"
+                    else "按序全套.csv")
+            _rowsa = load_excel_data(_tfa, None)
+            _ord = "升序" if selected_file_type == "升序全套" else "按序"
+            _tbl, _txts = [], []
+            _prog = st.progress(0.0, text="正在核算…")
+            for _bi, _ball in enumerate([f"第{i}球" for i in range(1, 8)], 1):
+                try:
+                    _t, _s, _in = _auto_run(
+                        _tfa.replace(".csv", ""), _rowsa, _ball, show_attrs,
+                        _ra, _fa, period=selected_period, order=_ord)
+                except Exception as _e:
+                    _t, _s = "", [("（异常）", 0, 0)]
+                _nb = sum(1 for l in _t.splitlines() if l.startswith("========="))
+                _nl = sum(1 for l in _t.splitlines() if l.startswith("触发行："))
+                _keep = sum(x[2] for x in _s)
+                _tbl.append({"球位": _ball, "属性数": _nb, "触发行": _nl,
+                             "达标": _keep,
+                             "达标率": f"{(_keep/_nl*100 if _nl else 0):.0f}%"})
+                if _t:
+                    _txts.append(f"【{_ball}】" + "\n" + _t)
+                _prog.progress(_bi / 7, text=f"{_ball} 完成（{_bi}/7）")
+            _prog.empty()
+            st.session_state["all_balls_text"] = (
+                f"【本次期数】{selected_period}　文件：{_tfa}\n"
+                + "\n".join(_txts))
+            st.session_state["all_balls_tbl"] = _tbl
+            st.success(f"完成：{sum(x['属性数'] for x in _tbl)} 个属性块、"
+                       f"{sum(x['触发行'] for x in _tbl)} 条触发行、"
+                       f"达标 {sum(x['达标'] for x in _tbl)} 条")
+
+        if st.session_state.get("all_balls_tbl"):
+            import pandas as _pdz
+            _d = _pdz.DataFrame(st.session_state["all_balls_tbl"])
+            st.dataframe(_d, use_container_width=True, hide_index=True)
+            st.download_button(
+                "📥 下载全面核算结果（TXT）",
+                str(st.session_state.get("all_balls_text") or "").encode("utf-8-sig"),
+                file_name=f"全面核算_{selected_period}_{selected_file_type}.txt",
+                mime="text/plain", key="all_balls_dl")
+
         if st.button("开始全自动核算", type="primary", use_container_width=True,
                      key="auto_go"):
             with st.spinner("正在核算并筛选…"):
