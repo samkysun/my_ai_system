@@ -8409,6 +8409,14 @@ def render_kill_page():
                 s2.metric(f"{_tbl}整期 {_KILL_NB} 球全对", f"{res['both'] / n * 100:.2f}%",
                           help=f"随机基线 {_b6 * 100:.2f}%（{_b1 * 100:.2f}% 的 6 次方）")
                 s3.metric("平均删号/期", f"{res['removed']:.2f} 个")
+                # 每球命中率小表
+                _per_ball = pd.DataFrame([
+                    {"球位": f"第{i + 1}球",
+                     "杀对率": f"{res['ball_ok'][i] / n * 100:.2f}%",
+                     "杀对期数": res["ball_ok"][i], "回测期数": n}
+                    for i in range(_KILL_NB)])
+                st.markdown(f"##### 分球位命中率（{_tp} · {_tbl} · 窗口 {_W}）")
+                st.dataframe(_per_ball, use_container_width=True, hide_index=True)
                 _dd = pd.DataFrame(res["detail"])
                 _cols = [c for c in _dd.columns if c.endswith("球")]
                 try:
