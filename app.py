@@ -8945,11 +8945,24 @@ def render_fx_board_compare():
         st.info("看板里还没有「杀号参考」的推送条目（含「杀：属性 类」），"
                 "先去杀号页推 7 条即可。")
     else:
-        _kballs = st.multiselect("参与剔除的球位（只算勾选球位的杀号）",
-                                 list(range(1, _KILL_NB + 1)),
-                                 default=list(range(1, _KILL_NB + 1)),
-                                 format_func=lambda b: f"第{b}球",
-                                 key="fxb_kballs")
+        # ② 选的是哪个球，就默认只算那个球的杀号（逐球配套）
+        _ball_tgt = 0
+        for _src_i in (_ib, _ia):
+            _mb = re.search(r"第\s*(\d)\s*球",
+                            (str(items[_src_i].get("title") or "") + " "
+                             + str(items[_src_i].get("text") or "")[:150]))
+            if _mb:
+                _ball_tgt = int(_mb.group(1))
+                break
+        _kballs = st.multiselect(
+            "参与剔除的球位（默认跟随 ② 的球位）",
+            list(range(1, _KILL_NB + 1)),
+            default=([_ball_tgt] if 1 <= _ball_tgt <= _KILL_NB
+                     else list(range(1, _KILL_NB + 1))),
+            format_func=lambda b: f"第{b}球", key="fxb_kballs")
+        if _ball_tgt:
+            st.caption(f"② 选的是 **第{_ball_tgt}球** → ③ 只统计**第{_ball_tgt}球**的杀号参考"
+                       f"（可手动改球位）")
         with st.expander("（可选）限定参与剔除的杀号条目", expanded=False):
             _ksel = st.multiselect("杀号条目", _kitems_p or _kitems,
                                    default=(_kitems_real or _kitems_p or _kitems),
