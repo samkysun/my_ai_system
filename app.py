@@ -8861,17 +8861,25 @@ def render_fx_board_compare():
     st.markdown("---")
     st.markdown("### ③ 杀号参考重叠剔除")
     st.caption("把「杀号参考」推送的杀号按球位累计：某个号被越多条杀号覆盖就越该删，"
-               "再从上面的交集里删掉这些号，得到最终号码。")
+               "再从上面的交集里删掉这些号，得到最终号码。"
+               "**交集里只要被 ≥2 条属性杀到，就一律剔除**（多条属性杀 = 开不了）。")
     _kitems = [i for i, e in enumerate(items)
                if _parse_kill_notes(str(e.get("text") or ""))]
+    _kitems_real = [i for i in _kitems
+                    if str(items[i].get("source") or "").startswith("杀号参考")]
     _final_rows = []
     if not _kitems:
         st.info("看板里还没有「杀号参考」的推送条目（含「杀：属性 类」），"
                 "先去杀号页推 7 条即可。")
     else:
         _ksel = st.multiselect("参与剔除的杀号条目", _kitems,
-                               default=_kitems, format_func=_lab, key="fxb_ksrc")
-        _kthr = st.slider("删除被 ≥N 条杀号覆盖的号", 1, 6, 2, key="fxb_kthr")
+                               default=(_kitems_real or _kitems),
+                               format_func=_lab, key="fxb_ksrc")
+        st.caption(f"已选 {len(_ksel or [])} 条（其中标注「杀号参考」来源的 "
+                   f"{len([i for i in (_ksel or []) if i in _kitems_real])} 条）；"
+                   "只有这些条目里真实计算出来的杀号参与统计。")
+        _kthr = st.slider("删除被 ≥N 条杀号覆盖的号（默认 2 = 多条属性杀）",
+                          1, 6, 2, key="fxb_kthr")
         _amap2 = _load_attr_map() or {}
         _kvotes, _kdetail = {}, {}
         for _i in (_ksel or []):
