@@ -8857,6 +8857,58 @@ def render_fx_board_compare():
     _n2.metric("平均每球", f"{sum(r['交集数'] for r in rows) / max(1, len(rows)):.1f} 个")
     _n3.metric("涉及球位", f"{len(rows)} 个")
 
+    # ---------- ③ 杀号参考重叠剔除 ----------
+    st.markdown("---")
+    st.markdown("### ③ 杀号参考重叠剔除")
+    st.caption("把「杀号参考」推送的杀号按球位累计：某个号被越多条杀号覆盖就越该删，"
+               "再从上面的交集里删掉这些号，得到最终号码。")
+    _kitems = [i for i, e in enumerate(items)
+               if _parse_kill_notes(str(e.get("text") or ""))]
+    _final_rows = []
+    if not _kitems:
+        st.info("看板里还没有「杀号参考」的推送条目（含「杀：属性 类」），"
+                "先去杀号页推 7 条即可。")
+    else:
+        _ksel = st.multiselect("参与剔除的杀号条目", _kitems,
+                               default=_kitems, format_func=_lab, key="fxb_ksrc")
+        _kthr = st.slider("删除被 ≥N 条杀号覆盖的号", 1, 6, 2, key="fxb_kthr")
+        _amap2 = _load_attr_map() or {}
+        _kvotes = {}
+        for _i in (_ksel or []):
+            for _b, _a, _v in _parse_kill_notes(str(items[_i].get("text") or "")):
+                _it = _kill_val_to_item(_a, _v)
+                for _x in kill_to_numbers(_it, _amap2):
+                    _d = _kvotes.setdefault(_b, {})
+                    _d[int(_x)] = _d.get(int(_x), 0) + 1
+        _keep_all, _drop_all = [], []
+        for r in rows:
+            _b = int(str(r["球位"]).replace("第", "").replace("球", ""))
+            _inter = ([] if r["交集"] in ("（空）",) else
+                      [int(x) for x in str(r["交集"]).split("、") if x.strip().isdigit()])
+            _vt = _kvotes.get(_b, {})
+            _drop = [x for x in _inter if _vt.get(x, 0) >= _kthr]
+            _keep = [x for x in _inter if x not in _drop]
+            _keep_all += _keep
+            _drop_all += _drop
+            _final_rows.append({
+                "球位": r["球位"],
+                "交集": r["交集"],
+                "被删（覆盖数）": "、".join(f"{x:02d}({_vt.get(x, 0)})" for x in _drop)
+                                or "—",
+                "最终号码": "、".join(f"{x:02d}" for x in _keep) or "（空）",
+                "最终数": len(_keep),
+            })
+        st.dataframe(pd.DataFrame(_final_rows), use_container_width=True,
+                     hide_index=True)
+        _f1, _f2, _f3 = st.columns(3)
+        _f1.metric("最终号码数", f"{sum(r['最终数'] for r in _final_rows)} 个")
+        _f2.metric("被剔除", f"{len(_drop_all)} 个")
+        _f3.metric("剔除阈值", f"≥{_kthr} 条")
+        st.markdown("**最终号码（去重）：** " +
+                    ("、".join(f"**{x:02d}**" for x in sorted(set(_keep_all)))
+                     or "（全部被删光）"))
+        _rows = _final_rows
+
     _txt = [f"【频率×融合 看板对比交集】",
             f"① {_lab(_ia)}",
             f"② {_lab(_ib)}", ""]
@@ -8864,7 +8916,15 @@ def render_fx_board_compare():
         _txt.append(f"{r['球位']}：① {r['①号码']}")
         _txt.append(f"        ② {r['②号码']}")
         _txt.append(f"        交集 {r['交集']}")
-    _txt += ["", "推荐：" + "、".join(f"{x:02d}" for x in sorted(set(inter_all)))]
+    if _final_rows:
+        _txt.append("")
+        _txt.append("杀号重叠剔除后：")
+        for r in _final_rows:
+            _txt.append(f"{r['球位']}：最终 {r['最终号码']}"
+                        f"（删 {r['被删（覆盖数）']}）")
+        _txt += ["", "推荐：" + "、".join(f"{x:02d}" for x in sorted(set(_keep_all)))]
+    else:
+        _txt += ["", "推荐：" + "、".join(f"{x:02d}" for x in sorted(set(inter_all)))]
     _txt = "\n".join(_txt)
     _p1, _p2, _p3 = st.columns(3)
     with _p1:
@@ -8874,11 +8934,14 @@ def render_fx_board_compare():
              f"② {_lab(_ib)}",
              "① 全局号：" + "、".join(f"{x:02d}" for x in sorted(ga)),
              "② " + ("按球位：" + "；".join(
-                 f"第{k}球 " + "、".join(f"{x:02d}" for x in sorted(v))
+                 f"第{k}球 " + "、".join(f"{x:02d}" for x in v)
                  for k, v in sorted(bb.items())) if bb else
                  "全局号：" + "、".join(f"{x:02d}" for x in sorted(gb))),
-             "交集（去重）：" + ("、".join(f"{x:02d}" for x in sorted(set(inter_all))) or "无")],
-            pd.DataFrame(rows))
+             "交集（去重）：" + ("、".join(f"{x:02d}" for x in sorted(set(inter_all))) or "无")]
+            + (["杀号重叠剔除后最终号码（去重）：" +
+                ("、".join(f"{x:02d}" for x in sorted(set(_keep_all))) or "无")]
+               if _final_rows else []),
+            pd.DataFrame(_final_rows if _final_rows else rows))
         st.download_button("🖨 打印（HTML）", _bhtml.encode("utf-8"),
                            file_name=f"对比交集_{datetime.now():%m%d_%H%M}.html",
                            mime="text/html", key="fxb_print")
