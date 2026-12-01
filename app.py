@@ -7611,7 +7611,7 @@ def _kill_backtest(tp, per, seq, ks, pools, idxs, i1, i2, W, kk, amap):
         key = (b, ks[t]) if tp == "生肖" else (b, 0)
         m = pm_cache.get(key)
         if m is None:
-            m = _kill_pool_map(tp, pools[b], ks[t], amap)
+            m = _kill_pool_map(tp, pools[b + 1], ks[t], amap)
             pm_cache[key] = m
         return m
 
