@@ -2964,7 +2964,11 @@ def render_multi_analysis(df_data):
             if st.button("开始校验", use_container_width=True, key="multi_verify_btn"):
                 with st.spinner("正在逐行核对…"):
                     try:
-                        _rows = load_excel_data(target_file, None)
+                        # 不依赖上方分支的局部变量，按当前文件判定后重新读取
+                        _sf_v = str(st.session_state.get("current_file") or "")
+                        _tf_v = ("按序全套.csv" if "按序" in _sf_v
+                                 else "升序全套.csv")
+                        _rows = load_excel_data(_tf_v, None)
                         _stats, _probs = _verify_report(clean_text, _rows)
                     except Exception as e:
                         st.error(f"校验失败：{type(e).__name__}: {e}")
