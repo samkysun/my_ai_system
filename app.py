@@ -1236,9 +1236,27 @@ def _multi_ai_ui():
                                 index=0, key="multi_dom")
         with _s2:
             _merge_sel = st.multiselect(
-                "辅助球位（可多选，并入主导一起算）", _labels, default=[],
-                key="multi_merge")
+                "辅助球位（可多选，并入主导一起算；升序/按序都在这里）",
+                _labels, default=[], key="multi_merge")
         _merge = [k for k in _merge_sel if k != _dom]
+        # ---- 直接按「看板文件」并入（不限球位，任意条目都可选）----
+        _file_opts = [f"{i + 1}. {e.get('source', '')}｜{e.get('title', '')}"
+                      for i, e in enumerate(_items)] if _items else []
+        _file_sel = st.multiselect(
+            "📄 并入汇总看板条目（任意文件，可多选；内容并入主导球位一起算）",
+            _file_opts, default=[], key="multi_files",
+            help="这里列的是汇总看板里的全部条目（深度联动/属性融合/杀号参考…），"
+                 "不限于升序属性报告")
+        _extra_blocks = []
+        for _x in _file_sel:
+            try:
+                _extra_blocks += _parse_multi_blocks(
+                    _items[int(_x.split(".")[0]) - 1].get("text") or "")
+            except Exception:
+                pass
+        if _extra_blocks:
+            st.caption(f"已额外并入 {len(_file_sel)} 个文件、"
+                       f"{len(_extra_blocks)} 个属性块")
         _dlo, _dhi = _range_of(_dom)
         if _merge:
             st.info(f"主导 {_dom}（区间 {_dlo}~{_dhi}）＋ 辅助 "
@@ -1315,8 +1333,9 @@ def _multi_ai_ui():
                     _render_kill_group(k, _kg, _amap, bounds=_bd)
 
         with _t2:
-            if not _merge:
-                st.info("在上方「辅助球位」里勾选球位后，这里显示合并结果")
+            if not _merge and not _extra_blocks:
+                st.info("在上方「辅助球位」里勾选球位、或在「📄 并入汇总看板条目」"
+                        "里选文件后，这里显示合并结果")
             elif not _amap:
                 st.info("缺少属性对照表")
             else:
@@ -1327,6 +1346,8 @@ def _multi_ai_ui():
                     _m = re.match(r"(升序|按序)第?(\d)球", _k)
                     if _m:
                         _mb += _ev_for(_m.group(1), _m.group(2))
+                if _extra_blocks:
+                    _mb += _extra_blocks
                 with st.expander("＋ 合并：" + " + ".join(_allk) +
                                  f"（区间 {_dlo}~{_dhi}）", expanded=True):
                     _dm = re.match(r"(升序|按序)第?(\d)球", _dom)
