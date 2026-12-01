@@ -1664,7 +1664,8 @@ def _load_excel_cached(file_path, sheet_name=None, _sha=None):
         _sha = str(info.get("sha", ""))[:16]
         _cf = None
         if _cdir:
-            _key = _hl.md5(f"{file_path}|{sheet_name}|{_sha}".encode()).hexdigest()
+            # v2：按 sha 取 blob 后内容与 sha 严格对应；v1 的旧缓存可能被 CDN 脏内容污染，弃用
+            _key = _hl.md5(f"v2|{file_path}|{sheet_name}|{_sha}".encode()).hexdigest()
             _cf = os.path.join(_cdir, _key + ".pkl")
             if os.path.exists(_cf):
                 try:
