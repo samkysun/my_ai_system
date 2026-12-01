@@ -678,6 +678,47 @@ _WX_CHARS = set("金木水火土")
 _ZODIAC = set("鼠牛虎兔龙蛇马羊猴鸡狗猪")
 
 
+def _kill_val_to_item(attr, v):
+    """把「杀：属性 值」还原成 kill_to_numbers 认识的条件写法"""
+    a = (attr or "").strip()
+    v = (v or "").strip()
+    if not v:
+        return ""
+    if a in ("生肖", "生肖五行"):
+        return v if v.endswith("肖") else v + "肖"
+    if a == "数字五行":
+        return v if v.endswith("号") else v + "号"
+    if a in ("尾数", "尾五行"):
+        return v if v.endswith("尾") else v + "尾"
+    return v
+
+
+def _parse_kill_notes(txt):
+    """解析「杀号参考」推送条目里的一行一条杀号：
+       第3球 逐条杀：
+         杀：生肖 龙
+    返回 [(球位, 属性, 值)]
+    """
+    out = []
+    cur = 0
+    for ln in str(txt or "").splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        mb = re.match(r"^第(\d)球\s*逐条杀", s)
+        if mb:
+            cur = int(mb.group(1))
+            continue
+        mb2 = re.match(r"^【[^】]*第(\d)球", s)
+        if mb2:
+            cur = int(mb2.group(1))
+            continue
+        m = re.match(r"^杀[：:]\s*(\S+)\s+(.+)$", s)
+        if m:
+            out.append((cur, m.group(1).strip(), m.group(2).strip()))
+    return out
+
+
 def kill_to_numbers(item, amap):
     """把一个杀号条件翻译成号码列表"""
     it = (item or "").strip()
@@ -6816,10 +6857,17 @@ def _pipeline_fuse_kill():
                               format_func=_lab, key="pipe_aux")
 
     _def_corr = [i for i in _def_aux if i not in (_aux or [])]
+    # 「杀号参考」推送的条目（含「杀：属性 类」）默认归到佐证
+    _note_items = [i for i, e in enumerate(items)
+                   if _parse_kill_notes(_txt(e))
+                   and (_bdom == 0 or _ball_of(e) in (0, _bdom))]
+    _def_corr = sorted(set(_def_corr) | set(_note_items))
     _corr = st.multiselect("佐证：加强杀号的分析报告（可多选，与辅助一起巩固结果）",
                            list(range(len(items))),
                            default=_def_corr,
-                           format_func=_lab, key="pipe_corr")
+                           format_func=_lab, key="pipe_corr",
+                           help="① 含【基准行排列】+触发行的核算报告；"
+                                "② 杀号参考推来的「杀：属性 类」条目（默认已勾选）")
 
     ball = _bdom or 1
     lo, hi = _range_of(f"第{ball}球")
@@ -6879,13 +6927,28 @@ def _pipeline_fuse_kill():
     killed_vals = []          # (属性组, 杀值, 次数, 来源条目)
     rules = {}
     _all_blocks = []
+    _n_note_rules = 0
     _src_list = ([("辅助", i) for i in (_aux or [])]
                  + [("佐证", i) for i in (_corr or [])])
     for _tag, i in _src_list:
-        if "基准行排列" not in _txt(items[i]):
+        _ti = _txt(items[i])
+        # ① 杀号参考推来的条目：一行一条「杀：属性 类」
+        _notes = _parse_kill_notes(_ti)
+        if _notes:
+            for _nb, _na, _nv in _notes:
+                if _nb and _nb != ball:
+                    continue
+                _item = _kill_val_to_item(_na, _nv)
+                if not _item:
+                    continue
+                killed_vals.append((_na, _item, 1, f"{_tag}｜" + _lab(i)))
+                _n_note_rules += 1
+            continue
+        # ② 触发行核算报告
+        if "基准行排列" not in _ti:
             continue
         try:
-            blocks = _parse_multi_blocks(_txt(items[i]))
+            blocks = _parse_multi_blocks(_ti)
             _all_blocks.extend(blocks)
             for g, v, n, d in kill_summary(blocks):
                 killed_vals.append((g, v, n, f"{_tag}｜" + _lab(i)))
@@ -6940,6 +7003,9 @@ def _pipeline_fuse_kill():
     m5.metric("佐证规则", f"{_n_corr} 条")
     m3.metric("被杀", f"{len(removed)} 个")
     m4.metric("剩余", f"{len(remain)} 个")
+    if _n_note_rules:
+        st.caption(f"🧩 已从「杀号参考」推来的条目识别出 **{_n_note_rules}** 条「杀：属性 类」"
+                   f"（只取第 {ball} 球那部分，与主导球位对齐）")
 
     if killed_vals:
         with st.expander(f"📋 采用的杀号规则（{len(killed_vals)} 条）", expanded=False):
