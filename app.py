@@ -8868,6 +8868,9 @@ def render_fx_board_compare():
                         ["全部", 5, 8, 10, 12, 15, 20, 25, 30], index=0,
                         key="fxb_cut")
     _ncut = None if _cut == "全部" else int(_cut)
+    _use_freq = st.checkbox(
+        "① 频率全局号参与取交集（默认不参与：它是 1~7 球共用的，对各球没有区分意义，"
+        "只作参考展示）", value=False, key="fxb_usefreq")
 
     st.markdown(f"### ① 频率：全局 {len(ga)} 个号")
     st.markdown("　".join(f"**{x:02d}**" for x in sorted(ga)) or "（未解析到）")
@@ -8902,7 +8905,7 @@ def render_fx_board_compare():
         if _ncut is not None:
             sb = sb[:_ncut]
         _sset = set(sa)
-        inter = [x for x in sb if x in _sset]
+        inter = [x for x in sb if (x in _sset or not _use_freq)]
         inter_all += inter
         rows.append({
             "球位": f"第{b}球",
@@ -8911,9 +8914,14 @@ def render_fx_board_compare():
             "交集": "、".join(f"{x:02d}" for x in inter) or "（空）",
             "交集数": len(inter),
         })
-    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    _df_show = pd.DataFrame(rows)
+    if not _use_freq:
+        _df_show = _df_show.rename(columns={"交集": "融合号（未交频率）",
+                                            "交集数": "号数"})
+    st.dataframe(_df_show, use_container_width=True, hide_index=True)
     _n1, _n2, _n3 = st.columns(3)
-    _n1.metric("交集总号数", f"{sum(r['交集数'] for r in rows)} 个")
+    _n1.metric("交集总号数" if _use_freq else "候选总号数",
+               f"{sum(r['交集数'] for r in rows)} 个")
     _n2.metric("平均每球", f"{sum(r['交集数'] for r in rows) / max(1, len(rows)):.1f} 个")
     _n3.metric("涉及球位", f"{len(rows)} 个")
 
