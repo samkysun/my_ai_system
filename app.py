@@ -7193,6 +7193,26 @@ def render_freq_page():
                       "8个": "、".join(f"{v:02d}" for v in order[:8]),
                       "10个": "、".join(f"{v:02d}" for v in order[:10])})
 
+    st.markdown("---")
+    st.markdown("### 🎯 全局选号（不分球位，只求命中 3~4 个）")
+    _gN = st.selectbox("选几个不同号码", [20, 22, 25, 28, 30, 39],
+                       index=2, key="fq_global")
+    _gc = _Cf(x[1][b] for x in _tail for b in range(7))
+    _gpick = sorted(range(1, 50), key=lambda v: (-_gc.get(v, 0), v))[:_gN]
+    from math import comb as _cb
+    _tt = _cb(49, 7)
+    _p3 = sum(_cb(_gN, k) * _cb(49 - _gN, 7 - k) / _tt
+              for k in range(3, 8)) * 100
+    _p4 = sum(_cb(_gN, k) * _cb(49 - _gN, 7 - k) / _tt
+              for k in range(4, 8)) * 100
+    st.success(f"{_gN} 个号：" + "、".join(f"{v:02d}" for v in _gpick))
+    _m1, _m2, _m3 = st.columns(3)
+    _m1.metric("中≥3 个（理论）", f"{_p3:.1f}%")
+    _m2.metric("中≥4 个（理论）", f"{_p4:.1f}%")
+    _m3.metric("平均命中", f"{7*_gN/49:.2f}")
+    st.caption("理论值为纯概率（选 N 个号 vs 开 7 个）；"
+               "号码按近 N 期热度排序，只决定选哪些号。")
+
     # 5 个窗口的共识（每个窗口各取前 5，统计出现次数）
     _WINS = [100, 200, 300, 500, 1000]
     _cons = {}
