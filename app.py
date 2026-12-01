@@ -7993,7 +7993,8 @@ def _kill_auto_matrix(tps, seq, ks, pools, t, W, kk, amap, kidx, act=None):
     所有杀号一律写成「杀：属性 类」，方便全自动智能核算逐条识别
     act 给定时，格子后面带 ✅/❌ 并多一列「本期命中」"""
     nb = _KILL_NB
-    per_ball = {b: {"attrs": {}, "nums": set()} for b in range(1, nb + 1)}
+    per_ball = {b: {"attrs": {}, "nums": set(), "cov": Counter()}
+                for b in range(1, nb + 1)}
     rows, longs = [], []
     for tp in tps:
         row = {"属性": tp}
@@ -8008,6 +8009,8 @@ def _kill_auto_matrix(tps, seq, ks, pools, t, W, kk, amap, kidx, act=None):
             nums = [x for p in picked for x in p[3]]
             per_ball[b]["attrs"][tp] = labels
             per_ball[b]["nums"].update(nums)
+            for _n in nums:
+                per_ball[b]["cov"][int(_n)] += 1        # 累计杀号次数
             cell = f"杀：{labels}（{len(nums)}）" if labels else "—"
             if act is not None:
                 ok = act[b - 1] not in nums
@@ -8033,6 +8036,9 @@ def _kill_auto_matrix(tps, seq, ks, pools, t, W, kk, amap, kidx, act=None):
         d = {"球位": f"第{b}球", "号码池": f"{lo}~{hi}",
              "各属性杀类": "；".join(f"杀：{tp} {v}"
                                     for tp, v in per_ball[b]["attrs"].items() if v),
+             "累计杀号次数": "、".join(
+                 f"{n:02d}({c})" for n, c in
+                 sorted(per_ball[b]["cov"].items(), key=lambda kv: (-kv[1], kv[0]))),
              "杀号并集": "、".join(f"{x:02d}" for x in nums),
              "删除个数": len(nums), "剩余个数": len(left),
              "剩余号": "、".join(f"{x:02d}" for x in left)}
@@ -8051,6 +8057,8 @@ def _kill_auto_txt(pick, tbl, tp_n, W, kk, brows, longs=None):
         L.append(f"{r['球位']}（{tbl}池 {r['号码池']}）："
                  f"删 {r['删除个数']} 个，剩 {r['剩余个数']} 个")
         L.append(f"    各属性杀类：{r['各属性杀类']}")
+        if r.get("累计杀号次数"):
+            L.append(f"    累计杀号次数：{r['累计杀号次数']}")
         L.append(f"    杀号并集：{r['杀号并集']}")
         L.append(f"    剩余号：{r['剩余号']}")
         if "实际号" in r:
@@ -8089,7 +8097,7 @@ def _kill_auto_ball_body(pick, tbl, b, r, longs=None, act_num=None):
            f"号码池：{r['号码池']}",
            f"第{b}球：杀({'；'.join(pairs)}) | 杀号: {r['杀号并集']}"
            f"（共 {r['删除个数']} 个）",
-           f"覆盖次数：{cov_s or '无'}"]
+           f"累计杀号次数：{cov_s or '无'}"]
     if act_num is not None:
         out.append(f"本期实际开出该球：{int(act_num):02d}（已误杀，不计入上面清单）")
     out.append("")
@@ -9163,15 +9171,15 @@ def render_fx_board_compare():
         for _b in sorted(_kvotes):
             for _n, _c in sorted(_kvotes[_b].items(), key=lambda kv: (-kv[1], kv[0])):
                 _cov_rows.append({"球位": f"第{_b}球", "号码": f"{_n:02d}",
-                                  "被杀次数": _c,
+                                  "累计杀号次数": _c,
                                   "被哪些杀号覆盖": "、".join(
                                       _kdetail.get((_b, _n), [])[:8])})
-        with st.expander(f"📊 各号码「实际被杀几次」统计（{len(_cov_rows)} 个号，"
+        with st.expander(f"📊 各号码「累计杀号次数」统计（{len(_cov_rows)} 个号，"
                          f"按次数从高到低）", expanded=True):
             if _cov_rows:
                 st.dataframe(pd.DataFrame(_cov_rows), use_container_width=True,
                              hide_index=True, height=min(420, 40 + 22 * len(_cov_rows)))
-                st.caption("被杀次数 = 这个号码被几条真实杀号命中；"
+                st.caption("累计杀号次数 = 这个号码被几条真实杀号命中；"
                            "次数越高越该剔除（也越容易「开不出」）。")
             else:
                 st.info("当前球位没有任何号码被杀号覆盖")
@@ -9203,7 +9211,7 @@ def render_fx_board_compare():
             _final_rows.append({
                 "球位": r["球位"],
                 "交集": r["交集"],
-                "各号命中条数": "、".join(f"{x:02d}({_vt.get(x, 0)})"
+                "累计杀号次数(交集内)": "、".join(f"{x:02d}({_vt.get(x, 0)})"
                                     for x in _inter) or "—",
                 "重叠≥2条": "、".join(f"{x:02d}({_vt[x]})" for x in _ge2) or "—",
                 "重叠≥6条": "、".join(f"{x:02d}({_vt[x]})" for x in _ge6) or "—",
