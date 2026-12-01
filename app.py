@@ -8869,8 +8869,8 @@ def render_fx_board_compare():
                         key="fxb_cut")
     _ncut = None if _cut == "全部" else int(_cut)
     _use_freq = st.checkbox(
-        "① 频率全局号参与取交集（默认不参与：它是 1~7 球共用的，对各球没有区分意义，"
-        "只作参考展示）", value=False, key="fxb_usefreq")
+        "① 频率全局号参与取交集（默认参与 = 融合号 ∩ 频率39号；取消则只看融合号）",
+        value=True, key="fxb_usefreq")
 
     st.markdown(f"### ① 频率：全局 {len(ga)} 个号")
     st.markdown("　".join(f"**{x:02d}**" for x in sorted(ga)) or "（未解析到）")
