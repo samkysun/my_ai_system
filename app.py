@@ -7748,7 +7748,7 @@ def render_kill_page():
                      "池内号码": "、".join(f"{x:02d}" for x in sorted(nums)),
                      "删除个数": len(nums), "结果": status})
 
-    _dfk = _pd.DataFrame(rows)
+    _dfk = pd.DataFrame(rows)
 
     def _hl_ok(v):
         if "✅" in str(v):
@@ -7802,7 +7802,7 @@ def render_kill_page():
                 s2.metric("整期 6 球全对", f"{res['both'] / n * 100:.2f}%",
                           help="随机基线 59.50%（杀 1 肖）")
                 s3.metric("平均删号/期", f"{res['removed']:.2f} 个")
-                _dd = _pd.DataFrame(res["detail"])
+                _dd = pd.DataFrame(res["detail"])
                 _cols = [c for c in _dd.columns if c.startswith("第")]
                 try:
                     _sty = _dd.style.map(
