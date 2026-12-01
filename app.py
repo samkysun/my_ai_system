@@ -8547,10 +8547,10 @@ def render_fx_page():
     """🎯 频率 × 融合 交集"""
     import lab_page
     st.title("🎯 频率 × 融合 交集（按球位取交集）")
-    st.caption("左边：频率预测（该球位近 W 期出现最多的 N 个号）；"
-               "右边：属性融合（18 个属性各自拿最近几期的属性序列去历史里找同序列，"
+    st.caption("左边：频率预测的**全局号码**（不分球位，近 W 期出现最多的 N 个）；"
+               "右边：属性融合**按球位**（18 个属性各自拿最近几期的属性序列去历史里找同序列，"
                "统计下一期开出的号，按被推荐次数投票取 M 个）；"
-               "最后按球位取**交集**。")
+               "最后每球「全局频率号 ∩ 该球融合号」。")
 
     loader = {"load_excel_data": load_excel_data}
     try:
@@ -8569,13 +8569,17 @@ def render_fx_page():
 
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        _W = st.selectbox("频率窗口（期）", [100, 150, 300, 500], index=1, key="fx_w")
+        _W = st.selectbox("频率窗口（期）", [100, 200, 300, 500, 1000],
+                          index=2, key="fx_w")
     with c2:
-        _fn = st.selectbox("频率取几个号", [5, 8, 10, 12], index=1, key="fx_fn")
+        _fn = st.selectbox("频率取几个号（全局）", [20, 22, 25, 28, 30, 39],
+                           index=5, key="fx_fn",
+                           help="建议 39：频率预测的全局取号上限，几乎覆盖全部可有号，"
+                                "交集就主要由融合侧决定")
     with c3:
         _d = st.selectbox("融合联动行数", [1, 2, 3], index=0, key="fx_d")
     with c4:
-        _fm = st.selectbox("融合取几个号", [5, 8, 10, 12], index=1, key="fx_fm")
+        _fm = st.selectbox("融合每球取几个号", [5, 8, 10, 12], index=1, key="fx_fm")
 
     _balls = st.multiselect("球位（默认全部 1~6 球；第7球=特码）",
                             [1, 2, 3, 4, 5, 6, 7], default=[1, 2, 3, 4, 5, 6],
