@@ -8851,19 +8851,6 @@ def render_fx_board_compare():
                            index=len(items) - 1, format_func=_lab,
                            key="fxb_b")
 
-    if not st.button("🔀 对比取交集", type="primary", key="fxb_go"):
-        with st.expander("📄 两条原文（先确认推送内容对不对）", expanded=False):
-            st.text_area("①", value=str(items[_ia].get("text") or ""), height=160,
-                         key="fxb_ta")
-            st.text_area("②", value=str(items[_ib].get("text") or ""), height=160,
-                         key="fxb_tb")
-        return
-
-    pa = _fx_parse_entry(items[_ia].get("text"), items[_ia].get("title", ""))
-    pb = _fx_parse_entry(items[_ib].get("text"), items[_ib].get("title", ""))
-    ga, gb = pa["global"], pb["global"]
-    ba, bb = pa["balls"], pb["balls"]
-
     _cut = st.selectbox("② 取前 N 个（顺序=推送时的推荐排名）",
                         ["全部", 5, 8, 10, 12, 15, 20, 25, 30], index=0,
                         key="fxb_cut")
@@ -8871,6 +8858,45 @@ def render_fx_board_compare():
     _use_freq = st.checkbox(
         "① 频率全局号参与取交集（默认参与 = 融合号 ∩ 频率39号；取消则只看融合号）",
         value=True, key="fxb_usefreq")
+    _sig = (_ia, _ib, _cut, bool(_use_freq))
+
+    if st.button("🔀 对比取交集", type="primary", key="fxb_go"):
+        _pa = _fx_parse_entry(items[_ia].get("text"), items[_ia].get("title", ""))
+        _pb = _fx_parse_entry(items[_ib].get("text"), items[_ib].get("title", ""))
+        _ga, _gb = _pa["global"], _pb["global"]
+        _ba, _bb = _pa["balls"], _pb["balls"]
+        _rows, _inter_all = [], []
+        for _b in sorted(set(_ba) | set(_bb)):
+            _sa = _ba.get(_b, _ga)
+            _sb = _bb.get(_b, _gb)
+            if _ncut is not None:
+                _sb = _sb[:_ncut]
+            _ss = set(_sa)
+            _inter = [x for x in _sb if (x in _ss or not _use_freq)]
+            _inter_all += _inter
+            _rows.append({
+                "球位": f"第{_b}球",
+                "①号码": "、".join(f"{x:02d}" for x in sorted(_sa)) or "（空）",
+                "②号码": "、".join(f"{x:02d}" for x in _sb) or "（空）",
+                "交集": "、".join(f"{x:02d}" for x in _inter) or "（空）",
+                "交集数": len(_inter)})
+        st.session_state["fxb_res"] = {"sig": _sig, "pa": _pa, "pb": _pb,
+                                       "rows": _rows, "inter": _inter_all}
+    _res = st.session_state.get("fxb_res")
+    if not _res:
+        with st.expander("📄 两条原文（先确认推送内容对不对）", expanded=False):
+            st.text_area("①", value=str(items[_ia].get("text") or ""), height=160,
+                         key="fxb_ta")
+            st.text_area("②", value=str(items[_ib].get("text") or ""), height=160,
+                         key="fxb_tb")
+        st.info("选好 ①② 后点「🔀 对比取交集」；结果会一直保留，改下面的剔除参数不会消失。")
+        return
+    if _res["sig"] != _sig:
+        st.info("①② / 取前N / 是否交频率 已改动，下面还是旧结果；请重新点「🔀 对比取交集」。")
+    pa, pb = _res["pa"], _res["pb"]
+    ga, gb = pa["global"], pb["global"]
+    ba, bb = pa["balls"], pb["balls"]
+    rows, inter_all = _res["rows"], _res["inter"]
 
     st.markdown(f"### ① 频率：全局 {len(ga)} 个号")
     st.markdown("　".join(f"**{x:02d}**" for x in sorted(ga)) or "（未解析到）")
@@ -8890,31 +8916,12 @@ def render_fx_board_compare():
         _lst = gb if _ncut is None else gb[:_ncut]
         st.markdown("　" + "、".join(f"**{x:02d}**" for x in _lst))
 
-    balls = sorted(set(ba) | set(bb))
+    balls = sorted({int(str(r["球位"]).replace("第", "").replace("球", ""))
+                    for r in rows})
     if not balls:
-        if ga and gb:
-            st.success("两边都只有全局号，交集：" +
-                       "、".join(f"{x:02d}" for x in sorted(set(ga) & set(gb))))
-        else:
-            st.warning("没有解析到号码：请确认推送正文里有「推荐：…」或「第N球：…」")
+        st.warning("没有解析到号码：请确认推送正文里有「推荐：…」或「第N球：…」")
         return
 
-    rows, inter_all = [], []
-    for b in balls:
-        sa = ba.get(b, ga)
-        sb = bb.get(b, gb)
-        if _ncut is not None:
-            sb = sb[:_ncut]
-        _sset = set(sa)
-        inter = [x for x in sb if (x in _sset or not _use_freq)]
-        inter_all += inter
-        rows.append({
-            "球位": f"第{b}球",
-            "①号码": "、".join(f"{x:02d}" for x in sorted(sa)) or "（空）",
-            "②号码": "、".join(f"{x:02d}" for x in sb) or "（空）",
-            "交集": "、".join(f"{x:02d}" for x in inter) or "（空）",
-            "交集数": len(inter),
-        })
     _df_show = pd.DataFrame(rows)
     if not _use_freq:
         _df_show = _df_show.rename(columns={"交集": "融合号（未交频率）",
