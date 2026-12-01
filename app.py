@@ -7759,9 +7759,10 @@ def _kill_auto_ball_body(pick, tbl, b, r, longs=None):
     """单个球位的推送正文（对齐深度联动「按球位分别送」，给全自动智能核算识别用）
     每条杀号都写成「杀：属性 类」，一行一条，便于逐条解析。"""
     attrs = [d["杀"] for d in (longs or []) if d["球位"] == f"第{b}球"]
+    pairs = [a.replace("杀：", "", 1) for a in attrs]
     out = [f"【杀号参考·全自动】{pick} · {tbl} · 第{b}球",
            f"号码池：{r['号码池']}",
-           f"第{b}球：杀({'；'.join(attrs)}) | 杀号: {r['杀号并集']}"
+           f"第{b}球：杀({'；'.join(pairs)}) | 杀号: {r['杀号并集']}"
            f"（共 {r['删除个数']} 个）",
            ""]
     if attrs:
