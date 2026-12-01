@@ -1736,8 +1736,21 @@ def _clear_data_caches(reason=""):
             st.session_state.pop(k, None)
         except Exception:
             pass
+    # 各页面自己算出来的「数据派生缓存」（缓存键里不含数据版本，必须一起清）
+    _derived_prefix = (
+        "_lab_q_", "lab_q_", "deep_linkage_", "all_balls_", "_multi_text",
+        "multi_result_text", "auto_stats", "auto_text", "auto_doc",
+        "synced_df", "calc_data_", "calc_result_preview", "predicted_nums_",
+        "_board_cache", "kp_auto",
+    )
+    for k in list(st.session_state.keys()):
+        ks = str(k)
+        if ks.startswith(_derived_prefix):
+            try:
+                st.session_state.pop(k, None)
+            except Exception:
+                pass
     # 杀号页的全自动结果依赖当期数据，重算一次即可（其余页面结果不动）
-    st.session_state.pop("kp_auto", None)
     if reason and reason != "soft":
         st.session_state["_data_refresh_msg"] = reason
 
@@ -1765,7 +1778,7 @@ def _cloud_head_check():
     if not tok or not rep:
         return False
     now = _t.time()
-    if now - float(st.session_state.get("_cloud_head_ts", 0)) < 300:
+    if now - float(st.session_state.get("_cloud_head_ts", 0)) < 60:
         return False
     st.session_state["_cloud_head_ts"] = now
     try:
