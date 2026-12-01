@@ -7595,7 +7595,7 @@ def _kill_pick(cnt, pmap, kk):
     return items[:kk]
 
 
-def _kill_backtest(tp, per, seq, ks, pools, idxs, i1, i2, W, kk, amap):
+def _kill_backtest(tp, per, seq, ks, pools, idxs, i1, i2, W, kk, amap, tag="升序"):
     """逐期回测（walk-forward，绝不用未来数据）"""
     cnts = [Counter() for _ in range(6)]
     for b in range(6):
@@ -7638,7 +7638,7 @@ def _kill_backtest(tp, per, seq, ks, pools, idxs, i1, i2, W, kk, amap):
             picked = _kill_pick(cnts[b], _pm(b, t), kk)
             nums = {x for _, _, _, ns in picked for x in ns}
             ok = seq[t][b] not in nums
-            row[f"第{b + 1}球"] = "✅" if ok else ""
+            row[f"{tag}第{b + 1}球"] = "✅" if ok else ""
             ball_ok[b] += ok
             removed += len(nums)
             bad += 0 if ok else 1
@@ -7652,17 +7652,25 @@ def _kill_backtest(tp, per, seq, ks, pools, idxs, i1, i2, W, kk, amap):
 
 
 def _kill_txt(tp, table, W, kk, per, rows, nxt_label, t_ok, extra=""):
-    L = [f"杀号参考（{table}）· 属性：{tp} · 窗口 {W} 期 · 每球杀 {kk} 个",
+    _defn = ("升序 = 把每期 7 个号从小到大排序后的第 N 个"
+             if table == "升序" else "按序 = 开奖顺序的第 N 个")
+    _pooltxt = ("1~20 / 3~27 / 8~35 / 14~42 / 20~47 / 30~49"
+                if table == "升序" else "1~49（不设区间）")
+    L = [f"杀号参考 · 球位口径：{table}",
+         f"　　{_defn}",
+         f"属性：{tp}　｜　窗口：{W} 期　｜　每球杀：{kk} 个　｜　号码池：{_pooltxt}",
          f"生成时间：{datetime.now():%Y-%m-%d %H:%M}"]
     if extra:
         L.append(extra)
     L.append("")
     for r in rows:
-        L.append(f"{r['球位']}（{r['号码池']}）：实际 {r['实际号']}　"
-                 f"杀 {r['杀的类']}　次数 {r[f'近{W}期次数']}　"
-                 f"删号 {r['个数']} 个　{r['结果']}")
+        L.append(f"{table}{r['球位']}（{table}池 {r['号码池']}）："
+                 f"实际 {r['实际号']}　杀 {r['杀的类']}　"
+                 f"次数 {r[f'近{W}期次数']}　删号 {r['个数']} 个　{r['结果']}")
         L.append(f"    杀掉号码：{r['杀掉号码']}")
     L.append("")
+    L.append(f"判定口径（{table}）：每个球位独立结算，只看「{table}第 N 球实际开出的号」"
+             f"是否落在「{table}第 N 球杀集」里；某号在别的球位开出不算本球位误杀。")
     L.append("说明：12 肖随机基线 单球 91.67% / 整期全对 59.5%；"
              "实测 单球 93.0% / 整期 65.0%（近 150 期最冷 1 肖）。弱信号，仅作缩池参考。")
     return "\n".join(L)
@@ -7684,9 +7692,14 @@ def render_kill_page():
     ks = _kill_zshifts()
     amap = _load_attr_map() or {}
 
+    _TBL_TXT = {"升序": "升序（7 个号从小到大排序后的第 N 个）",
+                "按序": "按序（开奖顺序的第 N 个）"}
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        _tbl = st.selectbox("比对表", ["升序", "按序"], index=0, key="kp_tbl")
+        _tbl = st.selectbox("球位口径", ["升序", "按序"], index=0, key="kp_tbl",
+                            format_func=lambda v: _TBL_TXT[v],
+                            help="升序：把每期 7 个号排序，第 N 球=第 N 小的号；"
+                                 "按序：开奖时依次开出的第 N 个号。两者第 N 球不是同一个号。")
     with c2:
         _tp = st.selectbox("属性类型", _KILL_TYPES, index=0, key="kp_type")
     with c3:
@@ -7701,10 +7714,18 @@ def render_kill_page():
     if not _idxs:
         st.error("该表没有可用数据")
         return
+    _other = "按序" if _tbl == "升序" else "升序"
+    _pool_desc = ("1~20 / 3~27 / 8~35 / 14~42 / 20~47 / 30~49（收窄池）"
+                  if _tbl == "升序" else "1~49（不设区间）")
+    st.markdown(f"### 🧭 当前口径：**{_TBL_TXT[_tbl]}**")
+    st.caption(f"属性 **{_tp}**　｜　窗口 **{_W} 期**　｜　每球杀 **{_kk}** 个　｜　"
+               f"号码池：{_tbl} {_pool_desc}　｜　"
+               f"下表、回测、打印、保存、推送**全部是「{_tbl}」口径**"
+               f"（不是 {_other}）。")
     _lastp = per[_idxs[-1]]
     _nxt = _lastp[:4] + str(int(_lastp[4:]) + 1).zfill(3)
 
-    _pick = st.selectbox("预测哪一期（可选任意历史期逐期核对）",
+    _pick = st.selectbox(f"预测哪一期（{_tbl}口径，可选任意历史期逐期核对）",
                          [f"{_nxt}（待开奖）"] + [per[i] for i in reversed(_idxs)],
                          index=0, key="kp_period")
     if _pick.endswith("（待开奖）"):
@@ -7746,7 +7767,11 @@ def render_kill_page():
                      "杀掉号码": "、".join(f"{x:02d}" for x in sorted(nums)),
                      "个数": len(nums), "结果": status})
 
-    _dfk = pd.DataFrame(rows)
+    _dfk = pd.DataFrame(rows)[["球位", "号码池", "实际号", "杀的类",
+                               f"近{_W}期次数", "杀掉号码", "个数", "结果"]]
+    _dfk = _dfk.rename(columns={"号码池": f"{_tbl}号码池",
+                                "实际号": f"{_tbl}实际号",
+                                "杀的类": f"杀的类（{_tp}）"})
 
     def _hl_ok(v):
         if "✅" in str(v):
@@ -7762,34 +7787,36 @@ def render_kill_page():
         st.dataframe(_dfk, use_container_width=True, hide_index=True)
 
     if _act is None:
-        st.caption("**结果判定**：待开奖 —— 开奖后回来选这一期即可核对。"
-                   "「杀掉号码」= 本球位被排除的号，不是候选号。")
+        st.caption(f"**结果判定（{_tbl}口径）**：待开奖 —— 开奖后回来选这一期即可核对。"
+                   f"「杀掉号码」= 本球位被排除的号，不是候选号。")
     else:
         _u7 = "、".join(f"{x:02d}" for x in up[_t][:7])
         _d7 = ("、".join(f"{x:02d}" for x in de[_t][:7])
                if min(de[_t][:7]) > 0 else "（无数据）")
-        st.caption(f"**本期实际开出** ｜ 升序：{_u7}　按序：{_d7}　"
-                   f"（特码 {up[_t][6]:02d}）")
-        st.caption("**判定口径**：每个球位**独立结算** —— 只看「本球位实际开出的那个号」"
-                   "是否落在本球位的杀掉号码里。某个号虽然在别的球位开出、且它也在本球位"
-                   "的杀集里，不算本球位误杀（杀号是按球位算的，不是按整期 7 个号算的）。"
-                   "「实际号」列已把该球位的开奖号和它的类别一起标出，可直接对照。")
+        _cur7 = _u7 if _tbl == "升序" else _d7
+        _oth7 = _d7 if _tbl == "升序" else _u7
+        st.markdown(f"**本期实际开出**　▸　**{_tbl}（当前口径）：{_cur7}**　"
+                    f"｜　{_other}：{_oth7}　｜　特码 {up[_t][6]:02d}")
+        st.caption(f"**判定口径（{_tbl}）**：每个球位**独立结算** —— 只把"
+                   f"「{_tbl}第 N 球实际开出的那个号」和「{_tbl}第 N 球的杀掉号码」比。"
+                   f"某个号在别的球位开出、或在{_other}里是另一球，都不影响本球位判定。")
 
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric("合计删号", f"{tot_removed} 个")
+    m1.metric(f"{_tbl}删号合计", f"{tot_removed} 个")
     if _act is None:
         m2.metric("状态", "待开奖")
         m3.metric("回测口径", "整期全对 65.0%")
         m4.metric("随机基线", "59.5%")
     else:
-        m2.metric("误杀球数", f"{killed_actual} 个")
+        m2.metric(f"{_tbl}误杀球数", f"{killed_actual} 个")
         m3.metric("本期结果", "✅ 全对" if killed_actual == 0
                   else f"❌ {killed_actual} 球被误杀")
-        m4.metric("本球位实际号", "、".join(
-            f"{x:02d}" for x in (_act[:6] if _act else [])) + "（6球）")
+        m4.metric(f"{_tbl}第1~6球", "、".join(
+            f"{x:02d}" for x in (_act[:6] if _act else [])))
 
     # ---- 逐期回测 ----
-    with st.expander("📈 逐期回测（按上面的设置，walk-forward）", expanded=False):
+    with st.expander(f"📈 逐期回测（{_tbl}口径 · 按上面的设置 · walk-forward）",
+                     expanded=False):
         _pc = [per[i] for i in _idxs]
         a1, a2 = st.columns(2)
         with a1:
@@ -7804,19 +7831,20 @@ def render_kill_page():
                 _i1, _i2 = _i2, _i1
             with st.spinner("回测中…"):
                 res = _kill_backtest(_tp, per, _seq, ks, _pools, _idxs,
-                                     _i1, _i2, _W, _kk, amap)
+                                     _i1, _i2, _W, _kk, amap, tag=_tbl)
             if not res["n"]:
                 st.warning("有效回测期数为 0，请调整起止期")
             else:
                 n = res["n"]
                 s1, s2, s3 = st.columns(3)
-                s1.metric("单球杀对率", f"{sum(res['ball_ok']) / (n * 6) * 100:.2f}%",
+                s1.metric(f"{_tbl}单球杀对率",
+                          f"{sum(res['ball_ok']) / (n * 6) * 100:.2f}%",
                           help="随机基线 91.67%（杀 1 肖）")
-                s2.metric("整期 6 球全对", f"{res['both'] / n * 100:.2f}%",
+                s2.metric(f"{_tbl}整期 6 球全对", f"{res['both'] / n * 100:.2f}%",
                           help="随机基线 59.50%（杀 1 肖）")
                 s3.metric("平均删号/期", f"{res['removed']:.2f} 个")
                 _dd = pd.DataFrame(res["detail"])
-                _cols = [c for c in _dd.columns if c.startswith("第")]
+                _cols = [c for c in _dd.columns if c.endswith("球")]
                 try:
                     _sty = _dd.style.map(
                         lambda v: ("background-color:#d4f8d4;color:#0a6b2d;"
@@ -7825,8 +7853,9 @@ def render_kill_page():
                     st.dataframe(_sty, use_container_width=True, hide_index=True)
                 except Exception:
                     st.dataframe(_dd, use_container_width=True, hide_index=True)
-                st.caption(f"回测 {n} 期（{_bs} ~ {_be}）｜窗口 {_W}｜每球杀 {_kk} 个｜"
-                           f"逐期 ✅ = 该球杀对（实际号没被删）")
+                st.caption(f"回测口径：**{_tbl}**　｜　{n} 期（{_bs} ~ {_be}）｜"
+                           f"窗口 {_W}｜每球杀 {_kk} 个｜"
+                           f"逐期 ✅ = 该期该球杀对（{_tbl}第 N 球的号没被删）")
 
     # ---- 打印 / 保存 / 推送 ----
     _txt = _kill_txt(_tp, _tbl, _W, _kk, per, rows, _nxt,
@@ -7837,35 +7866,41 @@ def render_kill_page():
         f"<td>{r['杀掉号码']}</td><td>{r['个数']}</td><td>{r['结果']}</td></tr>"
         for r in rows)
     _html = ("<!doctype html><html><head><meta charset='utf-8'>"
-             f"<title>杀号参考 {_pick}</title><style>"
+             f"<title>杀号参考 {_tbl} {_pick}</title><style>"
              "body{font-family:'Microsoft YaHei',sans-serif;margin:14px;}"
              "h2{margin:0 0 6px;font-size:18px;}"
+             ".tag{display:inline-block;padding:2px 8px;border-radius:4px;"
+             "background:#1f2937;color:#fff;font-size:13px;margin-bottom:6px;}"
              "table{border-collapse:collapse;width:100%;margin-top:8px;}"
              "td,th{border:1px solid #888;padding:5px 8px;font-size:13px;}"
              "th{background:#eee;}@media print{@page{size:A4;margin:10mm;}}"
              "</style></head><body>"
+             f"<div class='tag'>球位口径：{_TBL_TXT[_tbl]}</div>"
              f"<h2>杀号参考 · {_pick}　（{_tbl}｜{_tp}｜窗口 {_W}｜每球 {_kk} 个）</h2>"
              "<div style='font-size:12.5px;'>12 肖随机基线：单球 91.67% / 整期 59.5%；"
              "实测：93.0% / 65.0%</div>"
-             "<table><tr><th>球位</th><th>号码池</th><th>实际号</th><th>杀的类</th>"
+             f"<table><tr><th>球位</th><th>{_tbl}号码池</th><th>{_tbl}实际号</th>"
+             f"<th>杀的类（{_tp}）</th>"
              "<th>近期次数</th><th>杀掉号码</th><th>个数</th><th>结果</th></tr>"
              + _table_html + "</table>"
-             "<div style='font-size:12px;margin-top:8px;'>判定口径：每个球位独立结算，"
-             "只看本球位实际开出的号是否落在本球位杀集里；某号在别处开出不算本球位误杀。"
-             "</div></body></html>")
+             f"<div style='font-size:12px;margin-top:8px;'>判定口径（{_tbl}）：每个球位独立结算，"
+             f"只看「{_tbl}第 N 球实际开出的号」是否落在「{_tbl}第 N 球杀集」里；"
+             f"某号在别的球位开出、或在{_other}里属于别的球，都不影响本球位判定。</div>"
+             "</body></html>")
+    _fname_base = f"杀号参考_{_tbl}_{_pick.replace('（待开奖）', '')}"
     b1, b2, b3 = st.columns(3)
     with b1:
-        st.download_button("🖨 打印（HTML）", _html.encode("utf-8"),
-                           file_name=f"杀号参考_{_pick.replace('（待开奖）', '')}.html",
+        st.download_button(f"🖨 打印（{_tbl}·HTML）", _html.encode("utf-8"),
+                           file_name=f"{_fname_base}.html",
                            mime="text/html", key="kp_print")
     with b2:
-        st.download_button("💾 保存（TXT）", _txt.encode("utf-8-sig"),
-                           file_name=f"杀号参考_{_pick.replace('（待开奖）', '')}.txt",
+        st.download_button(f"💾 保存（{_tbl}·TXT）", _txt.encode("utf-8-sig"),
+                           file_name=f"{_fname_base}.txt",
                            mime="text/plain", key="kp_save")
     with b3:
-        if st.button("📨 推送看板", key="kp_push"):
+        if st.button(f"📨 推送看板（{_tbl}）", key="kp_push"):
             try:
-                _board_add("杀号参考", f"{_pick} {_tp}", _txt)
+                _board_add("杀号参考", f"{_pick} {_tbl} {_tp}", _txt)
                 st.success("已推送到汇总看板")
             except Exception as e:
                 st.error(f"推送失败：{e}")
