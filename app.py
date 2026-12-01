@@ -7207,19 +7207,29 @@ def render_freq_page():
                 f"{v:02d}({n})" for v, n in lovec))
 
     # ===== 回测 =====
-    with st.expander("📈 回测这套方法（命中率）", expanded=False):
-        st.caption("按同一窗口滚动：每期只用「当期之前」的频率排序，"
+    with st.expander("📈 回测这套方法（按起止期）", expanded=False):
+        st.caption("选择回测的起止期：每期只用「当期之前」的频率排序，"
                    "再看该期实际开出是否落在前 5/8/10 个里。")
-        _btn = st.selectbox("回测期数", [100, 200, 300, 500],
-                            index=1, key="fq_bt_n")
+        _pers = [x[0] for x in _seq]
+        _c1b, _c2b = st.columns(2)
+        with _c1b:
+            _bs = st.selectbox("回测起始期", _pers,
+                               index=max(0, len(_pers) - 201), key="fq_bt_s")
+        with _c2b:
+            _be = st.selectbox("回测结束期", _pers,
+                               index=max(0, len(_pers) - 2), key="fq_bt_e")
         if st.button("▶ 开始回测", key="fq_bt_go"):
-            _all = _seq
+            _i1 = _pers.index(_bs) if _bs in _pers else 0
+            _i2 = _pers.index(_be) if _be in _pers else len(_pers) - 2
+            if _i1 > _i2:
+                _i1, _i2 = _i2, _i1
+            _lo = max(_i1, int(_W))
             _hits = {b: {5: 0, 8: 0, 10: 0} for b in range(1, 7)}
+            _detail = []
             _cnt = 0
-            _start = max(len(_all) - int(_btn), int(_W) + 1)
             with st.spinner("回测中…"):
-                for i in range(_start, len(_all) - 1):
-                    win = _all[max(0, i - int(_W)):i]
+                for i in range(_lo, min(_i2, len(_seq) - 1) + 1):
+                    win = _seq[max(0, i - int(_W)):i]
                     if len(win) < 20:
                         continue
                     _cnt += 1
@@ -7228,10 +7238,16 @@ def render_freq_page():
                         c = _Cf(x[1][b - 1] for x in win)
                         order = sorted(range(lo, hi + 1),
                                        key=lambda v: (-c.get(v, 0), v))
-                        act = _all[i][1][b - 1]
+                        act = _seq[i][1][b - 1]
                         for N in (5, 8, 10):
                             if act in order[:N]:
                                 _hits[b][N] += 1
+                        _detail.append({"期号": _seq[i][0],
+                                        "球位": f"第{b}球",
+                                        "实开": f"{act:02d}",
+                                        "前5": "✅" if act in order[:5] else "",
+                                        "前8": "✅" if act in order[:8] else "",
+                                        "前10": "✅" if act in order[:10] else ""})
             if _cnt:
                 import pandas as _pdb
                 _rowsb = [{"球位": f"第{b}球",
@@ -7241,7 +7257,25 @@ def render_freq_page():
                           for b in range(1, 7)]
                 st.dataframe(_pdb.DataFrame(_rowsb),
                              use_container_width=True, hide_index=True)
-                st.caption(f"回测 {_cnt} 期｜窗口 {_W} 期")
+                st.caption(f"回测 {_cnt} 期（{_pers[_lo]} ~ "
+                           f"{_pers[min(_i2, len(_pers)-1)]}）｜窗口 {_W} 期")
+
+                st.markdown("##### 🎯 明细（✅ = 该档中奖，已高亮）")
+                _dd = _pdb.DataFrame(_detail[-60:])
+                try:
+                    _sty = _dd.style.map(
+                        lambda v: ("background-color:#d4f8d4;color:#0a6b2d;"
+                                   "font-weight:bold" if v == "✅" else ""),
+                        subset=["前5", "前8", "前10"])
+                    st.dataframe(_sty, use_container_width=True, hide_index=True)
+                except Exception:
+                    st.dataframe(_dd, use_container_width=True, hide_index=True)
+                _sum5 = sum(1 for d in _detail if d["前5"] == "✅")
+                _sum8 = sum(1 for d in _detail if d["前8"] == "✅")
+                st.caption(f"明细共 {len(_detail)} 条：前5中 {_sum5} 次、"
+                           f"前8中 {_sum8} 次（按球位×期）")
+            else:
+                st.warning("有效回测期数为 0，请调整起止期")
 
     # 打印 / 保存
     _txt = f"频率预测　窗口 {_W} 期　{_tail[0][0]} ~ {_tail[-1][0]}\n\n"
