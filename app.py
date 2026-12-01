@@ -7194,6 +7194,30 @@ def render_freq_page():
                       "10个": "、".join(f"{v:02d}" for v in order[:10])})
 
     st.markdown("---")
+    st.markdown("### 📅 单期预测（可选任意一期）")
+    _pv = [x[0] for x in _seq]
+    _c1o, _c2o = st.columns(2)
+    with _c1o:
+        _one = st.selectbox("预测哪一期", _pv, index=len(_pv) - 1, key="fq_one")
+    with _c2o:
+        _No = st.selectbox("选几个号", [20, 22, 25, 28, 30, 39], index=2,
+                           key="fq_one_n")
+    if _one:
+        _io = _pv.index(_one)
+        _win = _seq[max(0, _io - int(_W)):_io]
+        _co = _Cf(x[1][b] for x in _win for b in range(7))
+        _po = sorted(range(1, 50), key=lambda v: (-_co.get(v, 0), v))[:_No]
+        st.success(f"{_one} 期 · {_No} 个号：" + "、".join(f"{v:02d}" for v in _po))
+        _act = set(_seq[_io][1])
+        _hit = len(set(_po) & _act)
+        _inter = sorted(set(_po) & _act)
+        st.info(f"该期实际开出：" + "、".join(f"{v:02d}" for v in sorted(_act))
+                + f"　→　命中 {_hit} 个"
+                + ("　✅ 达标(≥3)" if _hit >= 3 else "　❌ 未达标"))
+        st.markdown(f"**命中的号码：**" +
+                    ("、".join(f"**{v:02d}**" for v in _inter) or "无"))
+
+    st.markdown("---")
     st.markdown("### 🎯 全局选号（不分球位，只求命中 3~4 个）")
     _gN = st.selectbox("选几个不同号码", [20, 22, 25, 28, 30, 39],
                        index=2, key="fq_global")
