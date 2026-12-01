@@ -2961,6 +2961,16 @@ def render_multi_analysis(df_data):
             st.caption("把报告里的每条触发行拉回原始 CSV 逐条核对：值是否真的相等、"
                        "生克是否真的成立、上下值是否真实、匹配串是否由真实数据拼接。"
                        "**只读，不会修改任何数据。**")
+            _vsrc = st.radio("校验哪一份",
+                             ["当前分析报告", "全自动核算结果"],
+                             horizontal=True, key="multi_verify_src")
+            _vtext = ""
+            if _vsrc == "当前分析报告":
+                _vtext = clean_text
+            else:
+                _vtext = str(st.session_state.get("auto_text") or "")
+                if not _vtext.strip():
+                    st.info("还没有全自动核算结果：请先到「全自动核算」跑一次")
             if st.button("开始校验", use_container_width=True, key="multi_verify_btn"):
                 with st.spinner("正在逐行核对…"):
                     try:
@@ -2969,7 +2979,7 @@ def render_multi_analysis(df_data):
                         _tf_v = ("按序全套.csv" if "按序" in _sf_v
                                  else "升序全套.csv")
                         _rows = load_excel_data(_tf_v, None)
-                        _stats, _probs = _verify_report(clean_text, _rows)
+                        _stats, _probs = _verify_report(_vtext, _rows)
                     except Exception as e:
                         st.error(f"校验失败：{type(e).__name__}: {e}")
                         _stats, _probs = [], []
