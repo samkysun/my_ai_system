@@ -1668,7 +1668,7 @@ def _data_sig():
         p = f if os.path.isabs(f) else os.path.join(os.getcwd(), f)
         try:
             st_ = os.stat(p)
-            out.append(f"{f}:{int(st_.st_mtime)}:{st_.st_size}")
+            out.append(f"{f}:{st_.st_mtime_ns}:{st_.st_size}")
         except Exception:
             out.append(f"{f}:-")
     return "|".join(out)
