@@ -8945,13 +8945,19 @@ def render_fx_board_compare():
         st.info("看板里还没有「杀号参考」的推送条目（含「杀：属性 类」），"
                 "先去杀号页推 7 条即可。")
     else:
-        _ksel = st.multiselect("参与剔除的杀号条目", _kitems_p or _kitems,
-                               default=(_kitems_real or _kitems_p or _kitems),
-                               format_func=_lab, key="fxb_ksrc")
-        st.caption(f"目标期 **{_tgt_p or '（未识别）'}**　｜　已选 {len(_ksel or [])} 条"
-                   f"（其中「杀号参考」来源 "
-                   f"{len([i for i in (_ksel or []) if i in _kitems_real])} 条）；"
-                   "规则按 (球位, 属性, 杀值) 去重，重复推送不会重复计数。")
+        _kballs = st.multiselect("参与剔除的球位（只算勾选球位的杀号）",
+                                 list(range(1, _KILL_NB + 1)),
+                                 default=list(range(1, _KILL_NB + 1)),
+                                 format_func=lambda b: f"第{b}球",
+                                 key="fxb_kballs")
+        with st.expander("（可选）限定参与剔除的杀号条目", expanded=False):
+            _ksel = st.multiselect("杀号条目", _kitems_p or _kitems,
+                                   default=(_kitems_real or _kitems_p or _kitems),
+                                   format_func=_lab, key="fxb_ksrc")
+            st.caption(f"目标期 **{_tgt_p or '（未识别）'}**　｜　"
+                       "规则按 (球位, 属性, 杀值) 去重，重复推送不重复计数。")
+        if not _ksel:
+            _ksel = _kitems_real or _kitems_p or _kitems
         _kr = st.slider("删除「号码被几条杀号命中」落在该区间的号"
                         "（实测误删：≥9 约 1.9%，≥10 约 0.7%，≥12 约 0%）",
                         1, 17, (9, 17), key="fxb_krange")
@@ -9006,6 +9012,8 @@ def render_fx_board_compare():
         _seen_rule = set()
         for _i in (_ksel or []):
             for _b, _a, _v in _parse_kill_notes(str(items[_i].get("text") or "")):
+                if _kballs and int(_b) not in _kballs:
+                    continue
                 _rk = (_b, _a, _v)
                 if _rk in _seen_rule:      # 同一条杀号重复推送 → 只算一次
                     continue
@@ -9019,6 +9027,8 @@ def render_fx_board_compare():
         _keep_all, _drop_all, _detail_rows = [], [], []
         for r in rows:
             _b = int(str(r["球位"]).replace("第", "").replace("球", ""))
+            if _kballs and _b not in _kballs:
+                continue
             _inter = ([] if r["交集"] in ("（空）",) else
                       [int(x) for x in str(r["交集"]).split("、") if x.strip().isdigit()])
             _vt = _kvotes.get(_b, {})
