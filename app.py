@@ -8478,6 +8478,183 @@ def render_kill_page():
             "并加进 `_KILL_TYPES` 即可出现在下拉里。")
 
 
+# ==========================================
+# 🎯 频率 × 融合 交集页
+#   左侧：频率预测（该球位近 W 期出现最多）
+#   右侧：属性融合（18 个属性各自联动历史 → 投票）
+#   结果：两个号码集合的交集（按球位）
+# ==========================================
+_FX_RANGES = {1: (1, 20), 2: (3, 27), 3: (8, 35),
+              4: (14, 42), 5: (20, 47), 6: (30, 49), 7: (1, 49)}
+_FX_ATTRS = ["生肖", "尾数", "3模", "数字合", "四宝", "物象", "方位",
+             "数字五行", "尾五行", "生肖五行", "颜色肖", "阴阳天地",
+             "福禄寿", "大小肖", "波色", "波单双", "门数", "段数"]
+
+
+def _fx_matrices(data, b, amap, zodiac, zattrs):
+    """该球位 18 个属性的逐期取值（一次算好，避免重复调用）"""
+    import lab_page
+    return {a: [lab_page._attr_of(d, int(b), a, zodiac, zattrs, amap)
+                for d in data] for a in _FX_ATTRS}
+
+
+def _fx_freq_picks(data, W, topn):
+    """频率侧：不分球位，全部 7 个球一起数，取近 W 期出现最多的 topn 个号（全局）"""
+    from collections import Counter as _C
+    tail = data[-int(W):]
+    cnt = _C()
+    for r in tail:
+        for x in r[1]:
+            cnt[x] += 1
+    pool = list(range(1, 50))
+    return sorted(pool, key=lambda v: (-cnt.get(v, 0), v))[:int(topn)], cnt
+
+
+def _fx_fuse_picks(data, b, depth, topm, mats, per_attr_k=3):
+    """属性融合：每个属性用最近 depth 期的属性序列去历史里找同样的序列，
+    看它下一期开出什么号；每个属性贡献前 per_attr_k 个号，按被推荐次数投票。"""
+    from collections import Counter as _C
+    n = len(data)
+    d = max(1, int(depth))
+    lo, hi = _FX_RANGES.get(int(b), (1, 49))
+    if n < d + 60:
+        return [], {}, {}
+    votes, hits_cnt, per_attr = _C(), _C(), {}
+    for a in _FX_ATTRS:
+        seq = mats[a]
+        win = seq[n - d:n]
+        if not all(win):
+            continue
+        nums = []
+        for i in range(d, n):
+            if seq[i - d:i] == win:
+                v = data[i][1][int(b) - 1]
+                if lo <= v <= hi:
+                    nums.append(v)
+        if not nums:
+            continue
+        c = _C(nums)
+        per_attr[a] = c
+        for num, cnt in c.most_common(per_attr_k):
+            votes[num] += 1
+            hits_cnt[num] += cnt
+    order = [x for x, _ in sorted(votes.items(),
+                                 key=lambda kv: (-kv[1], -hits_cnt[kv[0]], kv[0]))]
+    return order[:int(topm)], votes, per_attr
+
+
+def render_fx_page():
+    """🎯 频率 × 融合 交集"""
+    import lab_page
+    st.title("🎯 频率 × 融合 交集（按球位取交集）")
+    st.caption("左边：频率预测（该球位近 W 期出现最多的 N 个号）；"
+               "右边：属性融合（18 个属性各自拿最近几期的属性序列去历史里找同序列，"
+               "统计下一期开出的号，按被推荐次数投票取 M 个）；"
+               "最后按球位取**交集**。")
+
+    loader = {"load_excel_data": load_excel_data}
+    try:
+        data = lab_page._load_index6(loader) or []
+        amap = lab_page._load_attr_map(loader) or {}
+        # _load_zodiac 返回 [[期号, 肖1..肖7], ...]；_attr_of 要的是 {期号: [肖...]}
+        zodiac = {r[0]: list(r[1:8])
+                  for r in (lab_page._load_zodiac(loader) or [])}
+        zattrs = lab_page._load_zodiac_attrs(loader) or {}
+    except Exception as _e:
+        st.error(f"读取数据失败：{_e}")
+        return
+    if not data:
+        st.error("没读到 _index.csv")
+        return
+
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        _W = st.selectbox("频率窗口（期）", [100, 150, 300, 500], index=1, key="fx_w")
+    with c2:
+        _fn = st.selectbox("频率取几个号", [5, 8, 10, 12], index=1, key="fx_fn")
+    with c3:
+        _d = st.selectbox("融合联动行数", [1, 2, 3], index=0, key="fx_d")
+    with c4:
+        _fm = st.selectbox("融合取几个号", [5, 8, 10, 12], index=1, key="fx_fm")
+
+    _balls = st.multiselect("球位（默认全部 1~6 球；第7球=特码）",
+                            [1, 2, 3, 4, 5, 6, 7], default=[1, 2, 3, 4, 5, 6],
+                            key="fx_balls")
+    _cur_period = data[-1][0]
+    st.caption(f"数据最新期：**{_cur_period}**（共 {len(data)} 期）")
+
+    if st.button("🚀 计算交集", type="primary", key="fx_go"):
+        rows, allinter = [], []
+        _fpick, _fcnt = _fx_freq_picks(data, _W, _fn)     # 全局频率号（不分球位）
+        _fset = set(_fpick)
+        _prog = st.progress(0.0)
+        for _i, b in enumerate(sorted(_balls)):
+            mats = _fx_matrices(data, b, amap, zodiac, zattrs)
+            fuse, votes, _pa = _fx_fuse_picks(data, b, _d, _fm, mats)
+            inter = [x for x in fuse if x in _fset]
+            allinter += inter
+            rows.append({
+                "球位": f"第{b}球",
+                "号码池": f"{_FX_RANGES.get(b, (1, 49))[0]}~{_FX_RANGES.get(b, (1, 49))[1]}",
+                f"融合号（{_fm}个）": "、".join(f"{x:02d}" for x in fuse),
+                "交集（频率∩融合）": "、".join(f"{x:02d}" for x in inter) or "（空）",
+                "交集数": len(inter),
+            })
+            _prog.progress((_i + 1) / max(1, len(_balls)),
+                           text=f"第{b}球 完成（{_i + 1}/{len(_balls)}）")
+        _prog.empty()
+        st.session_state["fx_rows"] = rows
+        st.session_state["fx_inter"] = allinter
+        st.session_state["fx_freq"] = _fpick
+        st.session_state["fx_cfg"] = (_W, _fn, _d, _fm, tuple(sorted(_balls)),
+                                      _cur_period)
+
+    _rows = st.session_state.get("fx_rows")
+    if _rows:
+        _cfg = st.session_state.get("fx_cfg") or ()
+        if _cfg and _cfg[:2] != (_W, _fn):
+            st.info("参数已改动，下面是上次的结果；重新点「🚀 计算交集」即可。")
+        _fp = st.session_state.get("fx_freq") or []
+        st.success(f"频率侧（全局，{_W} 期取 {len(_fp)} 个号）："
+                   + "、".join(f"{x:02d}" for x in _fp))
+        _dfx = pd.DataFrame(_rows)
+        st.dataframe(_dfx, use_container_width=True, hide_index=True)
+        m1, m2, m3 = st.columns(3)
+        m1.metric("交集总号数", f"{sum(r['交集数'] for r in _rows)} 个")
+        m2.metric("平均每球交集",
+                  f"{sum(r['交集数'] for r in _rows) / max(1, len(_rows)):.1f} 个")
+        m3.metric("基准期", str(_cfg[5]) if len(_cfg) > 5 else "—")
+
+        _inter = st.session_state.get("fx_inter") or []
+        st.markdown("**交集号码（按球位去重）：** " +
+                    ("、".join(f"**{x:02d}**" for x in sorted(set(_inter))) or "（无）"))
+        _ptxt = [f"{_cur_period} 期之后 · 频率×融合交集",
+                 f"频率：全局（不分球位）{_W} 期取 {_fn} 个　｜　"
+                 f"融合：按球位，联动 {_d} 行取 {_fm} 个", "",
+                 "频率号（全局）：" + "、".join(f"{x:02d}" for x in _fp), ""]
+        for r in _rows:
+            _ptxt.append(f"{r['球位']}（{r['号码池']}）")
+            _ptxt.append(f"    融合号：{r[f'融合号（{_fm}个）']}")
+            _ptxt.append(f"    交集：{r['交集（频率∩融合）']}")
+        _ptxt += ["", "推荐：" + "、".join(f"{x:02d}" for x in sorted(set(_inter)))]
+        _ptxt = "\n".join(_ptxt)
+
+        _a, _b2, _c2 = st.columns(3)
+        with _a:
+            st.download_button("💾 保存（TXT）", _ptxt.encode("utf-8-sig"),
+                               file_name=f"频率x融合交集_{_cur_period}.txt",
+                               mime="text/plain", key="fx_save")
+        with _b2:
+            if st.button("📨 推送看板", key="fx_push"):
+                try:
+                    _board_add("频率×融合交集", f"{_cur_period} 之后", _ptxt)
+                    st.success("已推送（正文含「推荐：…」，可直接当全自动智能分析的主导）")
+                except Exception as e:
+                    st.error(f"推送失败：{e}")
+        with _c2:
+            st.caption("交集可能很少（甚至为空），这是正常的：两边都推荐才保留。")
+
+
 def render_auto_ai_page():
     """独立页面：全自动智能分析（带自己的看板）"""
     st.title("🤖 全自动智能分析")
@@ -8502,7 +8679,7 @@ _ALL_PAGES = [
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🔬 研究中心", "🎡 轮盘系统",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
-    "🔢 频率预测", "🎯 杀号参考",
+    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集",
 ]
 
 
@@ -8552,6 +8729,7 @@ _PAGE_KEY_PREFIX = {
     "🎯 8码复式": ("c8_",),
     "🎡 轮盘系统": ("rou_",),
     "🎯 杀号参考": ("kp_",),
+    "🎯 频率×融合交集": ("fx_",),
 }
 
 
@@ -8808,6 +8986,8 @@ def main_app():
         render_freq_page()
     elif page == "🎯 杀号参考":
         render_kill_page()
+    elif page == "🎯 频率×融合交集":
+        render_fx_page()
     elif page == "🎯 三码组合池":
         if render_combo2 is None:
             st.error("缺少 combo2_page.py，请与 app.py 一起上传")
