@@ -7992,6 +7992,35 @@ def render_kill_page():
                    f"{len(_auto.get('longs', []))} 条。")
         st.dataframe(pd.DataFrame(_auto.get("longs", [])),
                      use_container_width=True, hide_index=True)
+        st.markdown(f"#### ④ 按球位分拆明细（每球一张表，可单独推送）")
+        st.caption("每个球位单独一张杀号明细：属性 / 杀：属性 类 / 删号数 / 号码 / 次数，"
+                   "可以只推某一个球到看板。")
+        _longs_all = _auto.get("longs", [])
+        _tabs = st.tabs([f"第{b}球" for b in range(1, _KILL_NB + 1)])
+        for _i, _tb in enumerate(_tabs, start=1):
+            with _tb:
+                _sub = [d for d in _longs_all if d["球位"] == f"第{_i}球"]
+                _rr = next((x for x in _auto["brows"]
+                            if x["球位"] == f"第{_i}球"), None)
+                if not _sub:
+                    st.info(f"第{_i}球：该设置下没有杀到任何类")
+                    continue
+                st.dataframe(pd.DataFrame(_sub)[["属性", "杀", "删号数", "号码", "次数"]],
+                             use_container_width=True, hide_index=True)
+                if _rr is not None:
+                    st.caption(f"杀号并集 {_rr['删除个数']} 个：{_rr['杀号并集']}")
+                    st.caption(f"剩余 {_rr['剩余个数']} 个：{_rr['剩余号']}")
+                if st.button(f"📨 单独推送 第{_i}球 到看板",
+                             key=f"kp_auto_push_b{_i}", use_container_width=True):
+                    try:
+                        _board_add("杀号参考·单球",
+                                   f"{_auto['period']} {_auto['tbl']} 第{_i}球",
+                                   _kill_auto_ball_body(_auto["period"], _auto["tbl"],
+                                                        _i, _rr, _longs_all))
+                        st.success(f"已推送 第{_i}球 到看板（来源：杀号参考·单球）")
+                    except Exception as e:
+                        st.error(f"推送失败：{e}")
+
         _x1, _x2, _x3 = st.columns(3)
         _x1.metric("合计杀号", f"{int(_bd['删除个数'].sum())} 个")
         _x2.metric("平均每球删除", f"{_bd['删除个数'].mean():.1f} 个")
