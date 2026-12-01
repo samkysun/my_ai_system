@@ -1521,9 +1521,13 @@ def load_real_data():
                                                "Accept": "application/vnd.github.v3+json"},
                                  timeout=30)
                 if r.status_code == 200:
-                    _du = r.json().get("download_url")
+                    _js = r.json()
+                    _du = _js.get("download_url")
+                    _sha0 = str(_js.get("sha") or "")
                     if _du:
-                        _bin = requests.get(_du, timeout=60).content
+                        if _sha0:
+                            _du = _du + ("&" if "?" in _du else "?") + "v=" + _sha0
+                        _bin = requests.get(_du, timeout=120).content
                         df_raw = pd.read_excel(io.BytesIO(_bin), sheet_name=_sheet, header=None)
                         try:
                             with open(_disk, "wb") as _f:
@@ -1540,8 +1544,9 @@ def load_real_data():
         if df_raw is None:
             try:
                 _raw = (f"https://raw.githubusercontent.com/{repo}/main/"
-                        f"{urllib.parse.quote(file_name)}")
-                _bin = requests.get(_raw, timeout=60).content
+                        f"{urllib.parse.quote(file_name)}"
+                        f"?v={int(time.time())}")
+                _bin = requests.get(_raw, timeout=120).content
                 df_raw = pd.read_excel(io.BytesIO(_bin), sheet_name=_sheet, header=None)
                 try:
                     with open(_disk, "wb") as _f:
@@ -1646,7 +1651,10 @@ def _load_excel_cached(file_path, sheet_name=None):
                         return _pk.load(f)
                 except Exception:
                     pass
-        rows = parse_content(requests.get(info["download_url"], timeout=180).content)
+        _dl = info["download_url"] or ""
+        if _sha and _dl:
+            _dl = _dl + ("&" if "?" in _dl else "?") + "v=" + _sha
+        rows = parse_content(requests.get(_dl, timeout=180).content)
         if _cf and rows:
             try:
                 with open(_cf, "wb") as f:
@@ -1678,6 +1686,7 @@ def _data_sig():
 _KEEP_SESSION = {
     "logged_in", "username", "_data_sig", "_perm_cache", "_last_cache_clear",
     "ai_board", "_data_refresh_msg", "reset_version", "_force_refresh",
+    "_cloud_head", "_cloud_head_ts",
 }
 
 
@@ -1715,6 +1724,42 @@ def _check_data_fresh():
         return False
     _clear_data_caches(f"检测到数据文件已更新（{datetime.now():%H:%M:%S}），已自动刷新")
     return True
+
+
+def _cloud_head_check():
+    """每 5 分钟查一次云端 main 的 commit sha；变了就失效数据缓存。
+    只读版本号，开销极小，不影响任何缓存 TTL。"""
+    import time as _t
+    try:
+        tok = st.secrets.get("GITHUB_TOKEN")
+        rep = st.secrets.get("GITHUB_REPO")
+    except Exception:
+        return False
+    if not tok or not rep:
+        return False
+    now = _t.time()
+    if now - float(st.session_state.get("_cloud_head_ts", 0)) < 300:
+        return False
+    st.session_state["_cloud_head_ts"] = now
+    try:
+        r = requests.get(
+            f"https://api.github.com/repos/{rep}/git/ref/heads/main",
+            headers={"Authorization": f"Bearer {tok}",
+                     "Accept": "application/vnd.github.v3+json"},
+            timeout=6)
+        if r.status_code != 200:
+            return False
+        sha = (r.json().get("object") or {}).get("sha") or ""
+    except Exception:
+        return False
+    if not sha:
+        return False
+    old = st.session_state.get("_cloud_head")
+    st.session_state["_cloud_head"] = sha
+    if old and old != sha:
+        _clear_data_caches(f"云端已更新（{sha[:7]}），数据缓存已刷新")
+        return True
+    return False
 
 
 def load_excel_data(file_path, sheet_name=None):
@@ -5774,7 +5819,8 @@ def render_admin_panel():
                                     st.success("✅ 全套属性表已自动更新")
                                 except Exception as _e_fs:
                                     st.warning(f"全套属性表自动更新失败：{_e_fs}")
-                                st.cache_data.clear()
+                                _clear_data_caches(
+                                    "✅ 新数据已保存到云端：所有页面的数据缓存已刷新")
                             else:
                                 if not s1: st.error(f"❌ 升序文件同步失败: {m1}")
                                 if not s2: st.error(f"❌ 按序文件同步失败: {m2}")
@@ -5801,7 +5847,7 @@ def render_admin_panel():
                         st.info(f"索引：{_r1[1]}｜生肖：{_r2[1]}")
                     except Exception as _e_bb:
                         st.warning(f"后续同步异常：{_e_bb}")
-                    st.cache_data.clear()
+                    _clear_data_caches("✅ 批量同步完成：数据缓存已刷新")
 
     with tab3:
         st.markdown("### ☁️ 云端数据流转控制台")
@@ -5869,14 +5915,15 @@ def render_admin_panel():
 
                             if res.status_code in [200, 201]:
                                 st.success("✅ 总数据表已完美更新！")
-                                load_real_data.clear()
+                                _clear_data_caches("✅ 总数据表已更新，数据缓存已刷新")
                             else: st.error(f"❌ 推送失败: {res.text}")
                         except Exception as e: st.error(f"异常: {e}")
 
         with col_sync2:
             if st.button("🚀 一键计算属性并同步全套表", use_container_width=True, type="secondary"):
                 _sync_full_suite(token, repo)
-                st.success("✅ 全套表已更新")
+                _clear_data_caches("soft")
+                st.success("✅ 全套表已更新（数据缓存已刷新）")
     # --- 标签 4：AI 对话助手 ---
     with tab4:
         if render_ai_chat:
@@ -8458,7 +8505,7 @@ def _auto_ensure_index(df_data):
         if latest_main and latest_main > latest_idx:
             ok1, m1 = _rebuild_index_csv(tok, rep)
             ok2, m2 = _sync_zodiac_table(tok, rep)
-            st.cache_data.clear()
+            _clear_data_caches("soft")
             st.session_state["_auto_idx_msg"] = f"{m1}｜生肖{m2}"
     except Exception:
         pass
@@ -8511,6 +8558,7 @@ def main_app():
         if st.session_state.pop("_force_refresh", False):
             _clear_data_caches("已手动刷新：所有页面缓存已清空")
         _data_changed = _check_data_fresh()
+        _cloud_head_check()
     except Exception:
         _data_changed = False
 
