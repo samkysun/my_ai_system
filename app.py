@@ -7754,8 +7754,8 @@ def _kill_auto_ball_body(pick, tbl, b, r):
     return "\n".join(out)
 
 
-
-
+def _kill_txt(tp, table, W, kk, per, rows, nxt_label, t_ok, extra="",
+              cls_n=12, base1=None, base6=None):
     _defn = ("升序 = 把每期 7 个号从小到大排序后的第 N 个"
              if table == "升序" else "按序 = 开奖顺序的第 N 个")
     _pooltxt = ("1~20 / 3~27 / 8~35 / 14~42 / 20~47 / 30~49"
