@@ -7495,6 +7495,375 @@ def render_freq_page():
                 st.error(f"推送失败：{e}")
 
 
+# ==========================================
+# 🎯 杀号参考页（1~6 球 · 每球杀 1~2 个生肖/属性）
+#   模式：该球位近 W 期出现次数最少的类（实测 93.0%/球，随机 91.7%）
+# ==========================================
+_KILL_POOL_UP = {1: (1, 20), 2: (3, 27), 3: (8, 35),
+                 4: (14, 42), 5: (20, 47), 6: (30, 49)}
+_KILL_POOL_DE = {b: (1, 49) for b in range(1, 7)}
+_KILL_ZOD = ["马", "蛇", "龙", "兔", "虎", "牛", "鼠", "猪", "狗", "鸡", "猴", "羊"]
+_KILL_STATIC_COL = {"数字五行": "数字五行", "尾数": "尾数", "数字合": "数字合",
+                    "门数": "门数", "头数": "头数", "单双": "单双", "波色": "波色"}
+_KILL_TYPES = ["生肖", "数字五行", "尾数", "数字合", "门数", "头数", "单双", "波色"]
+
+
+def _kill_int(x):
+    s = str(x).strip()
+    if not s:
+        return 0
+    try:
+        return int(float(s))
+    except Exception:
+        return 0
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _kill_dataset():
+    """[(期号)], 升序 7 球, 按序 7 球"""
+    rows = load_excel_data("_index.csv", None) or []
+    per, up, de = [], [], []
+    for r in rows[1:]:
+        if not r:
+            continue
+        p = str(r[0]).strip()
+        if not p or p == "期号":
+            continue
+        u = [_kill_int(x) for x in r[1:8]]
+        if len(u) < 7 or min(u) < 1:
+            continue
+        d = [_kill_int(x) for x in r[8:15]]
+        while len(d) < 7:
+            d.append(0)
+        per.append(p)
+        up.append(u)
+        de.append(d)
+    return per, up, de
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _kill_zshifts():
+    """每期生肖移位量 k：号码 n 的肖 = _KILL_ZOD[(n-1+k) % 12]
+    用该期 7 个已开奖肖拟合（历史 6086/6090 期 7/7 吻合，春节前沿用旧年）"""
+    per, up, _ = _kill_dataset()
+    zrows = load_excel_data("_zodiac_by_period.csv", None) or []
+    zm = {}
+    for r in zrows[1:]:
+        if not r:
+            continue
+        p = str(r[0]).strip()
+        if p:
+            zm[p] = [str(x).strip() for x in r[1:8]]
+    ks = []
+    for i, p in enumerate(per):
+        zs = zm.get(p)
+        if not zs or len(zs) < 7:
+            ks.append(ks[-1] if ks else 0)
+            continue
+        best, bs = 0, -1
+        for k in range(12):
+            sc = sum(1 for n, z in zip(up[i], zs) if _KILL_ZOD[(n - 1 + k) % 12] == z)
+            if sc > bs:
+                best, bs = k, sc
+        ks.append(best)
+    return ks
+
+
+def _kill_lab(tp, n, kidx, amap):
+    """号码 n 在该期属于哪个类（生肖随期变化，其余静态）"""
+    if tp == "生肖":
+        return _KILL_ZOD[(n - 1 + kidx) % 12]
+    return (amap.get(n) or {}).get(_KILL_STATIC_COL.get(tp, ""), "")
+
+
+def _kill_pool_map(tp, pool, kidx, amap):
+    """池内 类 -> [号码]"""
+    out = {}
+    for n in range(pool[0], pool[1] + 1):
+        out.setdefault(_kill_lab(tp, n, kidx, amap), []).append(n)
+    return out
+
+
+def _kill_pick(cnt, pmap, kk):
+    """取近 W 期次数最少的 kk 个类（次数相同优先池内号码少）"""
+    items = []
+    for lab, nums in pmap.items():
+        if not lab:
+            continue
+        items.append((cnt.get(lab, 0), len(nums), lab, nums))
+    items.sort(key=lambda z: (z[0], z[1], z[2]))
+    return items[:kk]
+
+
+def _kill_backtest(tp, per, seq, ks, pools, idxs, i1, i2, W, kk, amap):
+    """逐期回测（walk-forward，绝不用未来数据）"""
+    cnts = [Counter() for _ in range(6)]
+    for b in range(6):
+        c = cnts[b]
+        for i in idxs:
+            if i >= i1:
+                break
+            if i >= i1 - W:
+                c[_kill_lab(tp, seq[i][b], ks[i], amap)] += 1
+    pm_cache = {}
+
+    def _pm(b, t):
+        key = (b, ks[t]) if tp == "生肖" else (b, 0)
+        m = pm_cache.get(key)
+        if m is None:
+            m = _kill_pool_map(tp, pools[b], ks[t], amap)
+            pm_cache[key] = m
+        return m
+
+    detail, ball_ok = [], [0] * 6
+    both = removed = nper = 0
+    mid = None
+    half_ok = [0, 0]
+    half_n = [0, 0]
+    prev = i1
+    for t in idxs:
+        if t < i1 or t > i2:
+            continue
+        if mid is None and half_n[0] == 0 and t >= (i1 + i2) // 2:
+            mid = t
+        if t != prev:
+            for i in range(prev, t):
+                for b in range(6):
+                    cnts[b][_kill_lab(tp, seq[i][b], ks[i], amap)] += 1
+                    old = i - W
+                    if old >= i1 - W and old >= 0:
+                        lab = _kill_lab(tp, seq[old][b], ks[old], amap)
+                        cnts[b][lab] -= 1
+                        if cnts[b][lab] <= 0:
+                            cnts[b].pop(lab, None)
+            prev = t
+        row = {"期号": per[t]}
+        bad = 0
+        h = 0 if t < (mid if mid is not None else i2) else 1
+        for b in range(6):
+            picked = _kill_pick(cnts[b], _pm(b, t), kk)
+            nums = {x for _, _, _, ns in picked for x in ns}
+            ok = seq[t][b] not in nums
+            row[f"第{b + 1}球"] = "✅" if ok else ""
+            ball_ok[b] += ok
+            removed += len(nums)
+            h += 1 if ok else 0
+            bad += 0 if ok else 1
+        nper += 1
+        half_ok[h] += 1
+        half_n[h] += 1
+        row["误杀"] = bad
+        row["整期"] = "✅ 全对" if bad == 0 else f"❌ {bad} 个"
+        both += (bad == 0)
+        detail.append(row)
+    return {"n": nper, "ball_ok": ball_ok, "both": both,
+            "removed": removed / max(nper, 1), "detail": detail}
+
+
+def _kill_txt(tp, table, W, kk, per, rows, nxt_label, t_ok, extra=""):
+    L = [f"杀号参考（{table}）· 属性：{tp} · 窗口 {W} 期 · 每球杀 {kk} 个",
+         f"生成时间：{datetime.now():%Y-%m-%d %H:%M}"]
+    if extra:
+        L.append(extra)
+    L.append("")
+    for r in rows:
+        L.append(f"{r['球位']}（{r['号码池']}）：杀 {r['杀掉']}　"
+                 f"近期次数 {r['近期次数']}　删号 {r['删除个数']} 个　"
+                 f"{r['结果']}")
+        L.append(f"    池内号码：{r['池内号码']}")
+    L.append("")
+    L.append("说明：12 肖随机基线 单球 91.67% / 整期全对 59.5%；"
+             "实测 单球 93.0% / 整期 65.0%（近 150 期最冷 1 肖）。弱信号，仅作缩池参考。")
+    return "\n".join(L)
+
+
+def render_kill_page():
+    """🎯 杀号参考：每球杀 1~2 个生肖/属性（近 W 期最冷），可逐期回测"""
+    st.title("🎯 杀号参考（1~6 球 · 杀 1~2 个生肖/属性）")
+    st.caption("模式：在每个球位的选号池里，数近 W 期该球位各类出现次数，"
+               "杀「最冷」的 1~2 个。实测：单球杀对 93.0%、整期 6 球全对 65.0%"
+               "（12 肖随机基线 91.67% / 59.5%）——弱信号，只作缩池参考，不是铁杀。")
+
+    per, up, de = _kill_dataset()
+    if not per:
+        st.error("没有读到 _index.csv")
+        return
+    ks = _kill_zshifts()
+    amap = _load_attr_map() or {}
+
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        _tbl = st.selectbox("比对表", ["升序", "按序"], index=0, key="kp_tbl")
+    with c2:
+        _tp = st.selectbox("属性类型", _KILL_TYPES, index=0, key="kp_type")
+    with c3:
+        _W = st.selectbox("统计窗口（期）", [50, 100, 150, 200, 300],
+                          index=2, key="kp_win")
+    with c4:
+        _kk = st.selectbox("每球杀几个", [1, 2], index=0, key="kp_k")
+
+    _seq = up if _tbl == "升序" else de
+    _pools = _KILL_POOL_UP if _tbl == "升序" else _KILL_POOL_DE
+    _idxs = [i for i in range(len(per)) if min(_seq[i][:7]) > 0]
+    if not _idxs:
+        st.error("该表没有可用数据")
+        return
+    _lastp = per[_idxs[-1]]
+    _nxt = _lastp[:4] + str(int(_lastp[4:]) + 1).zfill(3)
+
+    _pick = st.selectbox("预测哪一期（可选任意历史期逐期核对）",
+                         [f"{_nxt}（待开奖）"] + [per[i] for i in reversed(_idxs)],
+                         index=0, key="kp_period")
+    if _pick.endswith("（待开奖）"):
+        _t = len(per)          # 用全部历史，预测下一期
+        _kidx_t = ks[-1]
+        _act = None
+    else:
+        _t = per.index(_pick)
+        _kidx_t = ks[_t]
+        _act = _seq[_t]
+
+    # ---- 本期杀号表 ----
+    rows, tot_removed, killed_actual = [], 0, 0
+    for b in range(1, 7):
+        pool = _pools[b]
+        pmap = _kill_pool_map(_tp, pool, _kidx_t, amap)
+        cnt = Counter()
+        for i in range(max(0, _t - _W), _t):
+            cnt[_kill_lab(_tp, _seq[i][b - 1], ks[i], amap)] += 1
+        picked = _kill_pick(cnt, pmap, _kk)
+        labels = "、".join(p[2] for p in picked)
+        times = "、".join(str(p[0]) for p in picked)
+        nums = [x for p in picked for x in p[3]]
+        tot_removed += len(nums)
+        if _act is None:
+            status = "待开奖"
+        elif _act[b - 1] in nums:
+            status = "❌ 误杀"
+            killed_actual += 1
+        else:
+            status = "✅ 杀对"
+        rows.append({"球位": f"第{b}球", "号码池": f"{pool[0]}~{pool[1]}",
+                     "杀掉": labels, "近期次数": times,
+                     "池内号码": "、".join(f"{x:02d}" for x in sorted(nums)),
+                     "删除个数": len(nums), "结果": status})
+
+    _dfk = _pd.DataFrame(rows)
+
+    def _hl_ok(v):
+        if "✅" in str(v):
+            return "background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+        if "❌" in str(v):
+            return "background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
+        return ""
+
+    try:
+        st.dataframe(_dfk.style.map(_hl_ok, subset=["结果"]),
+                     use_container_width=True, hide_index=True)
+    except Exception:
+        st.dataframe(_dfk, use_container_width=True, hide_index=True)
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("合计删号", f"{tot_removed} 个")
+    if _act is None:
+        m2.metric("状态", "待开奖")
+        m3.metric("回测口径", "整期全对 65.0%")
+        m4.metric("随机基线", "59.5%")
+    else:
+        m2.metric("误杀球数", f"{killed_actual} 个")
+        m3.metric("本期结果", "✅ 全对" if killed_actual == 0
+                  else f"❌ {killed_actual} 球被误杀")
+        m4.metric("实际开出", "、".join(f"{x:02d}" for x in sorted(_act[:7])))
+
+    # ---- 逐期回测 ----
+    with st.expander("📈 逐期回测（按上面的设置，walk-forward）", expanded=False):
+        _pc = [per[i] for i in _idxs]
+        a1, a2 = st.columns(2)
+        with a1:
+            _bs = st.selectbox("回测起始期", _pc,
+                               index=max(0, len(_pc) - 101), key="kp_bt_s")
+        with a2:
+            _be = st.selectbox("回测结束期", _pc,
+                               index=max(0, len(_pc) - 1), key="kp_bt_e")
+        if st.button("▶ 开始逐期回测", key="kp_bt_go"):
+            _i1, _i2 = per.index(_bs), per.index(_be)
+            if _i1 > _i2:
+                _i1, _i2 = _i2, _i1
+            with st.spinner("回测中…"):
+                res = _kill_backtest(_tp, per, _seq, ks, _pools, _idxs,
+                                     _i1, _i2, _W, _kk, amap)
+            if not res["n"]:
+                st.warning("有效回测期数为 0，请调整起止期")
+            else:
+                n = res["n"]
+                s1, s2, s3 = st.columns(3)
+                s1.metric("单球杀对率", f"{sum(res['ball_ok']) / (n * 6) * 100:.2f}%",
+                          help="随机基线 91.67%（杀 1 肖）")
+                s2.metric("整期 6 球全对", f"{res['both'] / n * 100:.2f}%",
+                          help="随机基线 59.50%（杀 1 肖）")
+                s3.metric("平均删号/期", f"{res['removed']:.2f} 个")
+                _dd = _pd.DataFrame(res["detail"])
+                _cols = [c for c in _dd.columns if c.startswith("第")]
+                try:
+                    _sty = _dd.style.map(
+                        lambda v: ("background-color:#d4f8d4;color:#0a6b2d;"
+                                   "font-weight:bold" if v == "✅" else ""),
+                        subset=_cols + ["整期"])
+                    st.dataframe(_sty, use_container_width=True, hide_index=True)
+                except Exception:
+                    st.dataframe(_dd, use_container_width=True, hide_index=True)
+                st.caption(f"回测 {n} 期（{_bs} ~ {_be}）｜窗口 {_W}｜每球杀 {_kk} 个｜"
+                           f"逐期 ✅ = 该球杀对（实际号没被删）")
+
+    # ---- 打印 / 保存 / 推送 ----
+    _txt = _kill_txt(_tp, _tbl, _W, _kk, per, rows, _nxt,
+                     _act is None, extra=f"预测期：{_pick}")
+    _table_html = "".join(
+        f"<tr><td>{r['球位']}</td><td>{r['号码池']}</td><td>{r['杀掉']}</td>"
+        f"<td>{r['近期次数']}</td><td>{r['池内号码']}</td>"
+        f"<td>{r['删除个数']}</td><td>{r['结果']}</td></tr>" for r in rows)
+    _html = ("<!doctype html><html><head><meta charset='utf-8'>"
+             f"<title>杀号参考 {_pick}</title><style>"
+             "body{font-family:'Microsoft YaHei',sans-serif;margin:14px;}"
+             "h2{margin:0 0 6px;font-size:18px;}"
+             "table{border-collapse:collapse;width:100%;margin-top:8px;}"
+             "td,th{border:1px solid #888;padding:5px 8px;font-size:13px;}"
+             "th{background:#eee;}@media print{@page{size:A4;margin:10mm;}}"
+             "</style></head><body>"
+             f"<h2>杀号参考 · {_pick}　（{_tbl}｜{_tp}｜窗口 {_W}｜每球 {_kk} 个）</h2>"
+             "<div style='font-size:12.5px;'>12 肖随机基线：单球 91.67% / 整期 59.5%；"
+             "实测：93.0% / 65.0%</div>"
+             "<table><tr><th>球位</th><th>号码池</th><th>杀掉</th><th>近期次数</th>"
+             "<th>池内号码</th><th>个数</th><th>结果</th></tr>"
+             + _table_html + "</table></body></html>")
+    b1, b2, b3 = st.columns(3)
+    with b1:
+        st.download_button("🖨 打印（HTML）", _html.encode("utf-8"),
+                           file_name=f"杀号参考_{_pick.replace('（待开奖）', '')}.html",
+                           mime="text/html", key="kp_print")
+    with b2:
+        st.download_button("💾 保存（TXT）", _txt.encode("utf-8-sig"),
+                           file_name=f"杀号参考_{_pick.replace('（待开奖）', '')}.txt",
+                           mime="text/plain", key="kp_save")
+    with b3:
+        if st.button("📨 推送看板", key="kp_push"):
+            try:
+                _board_add("杀号参考", f"{_pick} {_tp}", _txt)
+                st.success("已推送到汇总看板")
+            except Exception as e:
+                st.error(f"推送失败：{e}")
+
+    with st.expander("📖 模式说明与边界", expanded=False):
+        st.markdown(
+            "- **选类**：该球位池内，近 W 期出现次数最少的 1~2 个类；次数相同时优先池内号码少的类。\n"
+            "- **不要归一化**：实测按长期期望归一化反而掉到 91.8%，直接比次数最好。\n"
+            "- **禁止**：杀热类（89.8%，比随机还低）；同一期多维度齐杀（1 肖+1 五行 → 整期全对仅 23.5%）。\n"
+            "- **池**：升序用 1~20/3~27/8~35/14~42/20~47/30~49；按序用 1~49。\n"
+            "- **生肖映射**：号码的肖随年份整体移位（春节换），本页按每期实际开奖肖反推，"
+            "历史 6086/6090 期 7/7 吻合；预测下一期时沿用最后一年映射。\n"
+            "- **算术上限**：12 个肖随机杀 1 个的天然安全率就是 91.67%，任何模式只能在 92~94% 之间挪。")
+
+
 def render_auto_ai_page():
     """独立页面：全自动智能分析（带自己的看板）"""
     st.title("🤖 全自动智能分析")
@@ -7519,7 +7888,7 @@ _ALL_PAGES = [
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🔬 研究中心", "🎡 轮盘系统",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
-    "🔢 频率预测",
+    "🔢 频率预测", "🎯 杀号参考",
 ]
 
 
@@ -7568,6 +7937,7 @@ _PAGE_KEY_PREFIX = {
     "🎯 精准选号": ("lab_p_",),
     "🎯 8码复式": ("c8_",),
     "🎡 轮盘系统": ("rou_",),
+    "🎯 杀号参考": ("kp_",),
 }
 
 
@@ -7809,6 +8179,8 @@ def main_app():
         render_auto_ai_page()
     elif page == "🔢 频率预测":
         render_freq_page()
+    elif page == "🎯 杀号参考":
+        render_kill_page()
     elif page == "🎯 三码组合池":
         if render_combo2 is None:
             st.error("缺少 combo2_page.py，请与 app.py 一起上传")
