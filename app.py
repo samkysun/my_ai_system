@@ -7206,6 +7206,43 @@ def render_freq_page():
             st.markdown(f"**第{b}球（{lo}~{hi}）**：" + "　".join(
                 f"{v:02d}({n})" for v, n in lovec))
 
+    # ===== 回测 =====
+    with st.expander("📈 回测这套方法（命中率）", expanded=False):
+        st.caption("按同一窗口滚动：每期只用「当期之前」的频率排序，"
+                   "再看该期实际开出是否落在前 5/8/10 个里。")
+        _btn = st.selectbox("回测期数", [100, 200, 300, 500],
+                            index=1, key="fq_bt_n")
+        if st.button("▶ 开始回测", key="fq_bt_go"):
+            _all = _seq
+            _hits = {b: {5: 0, 8: 0, 10: 0} for b in range(1, 7)}
+            _cnt = 0
+            _start = max(len(_all) - int(_btn), int(_W) + 1)
+            with st.spinner("回测中…"):
+                for i in range(_start, len(_all) - 1):
+                    win = _all[max(0, i - int(_W)):i]
+                    if len(win) < 20:
+                        continue
+                    _cnt += 1
+                    for b in range(1, 7):
+                        lo, hi = _P[b]
+                        c = _Cf(x[1][b - 1] for x in win)
+                        order = sorted(range(lo, hi + 1),
+                                       key=lambda v: (-c.get(v, 0), v))
+                        act = _all[i][1][b - 1]
+                        for N in (5, 8, 10):
+                            if act in order[:N]:
+                                _hits[b][N] += 1
+            if _cnt:
+                import pandas as _pdb
+                _rowsb = [{"球位": f"第{b}球",
+                           "取5个": f"{_hits[b][5]/_cnt*100:.1f}%",
+                           "取8个": f"{_hits[b][8]/_cnt*100:.1f}%",
+                           "取10个": f"{_hits[b][10]/_cnt*100:.1f}%"}
+                          for b in range(1, 7)]
+                st.dataframe(_pdb.DataFrame(_rowsb),
+                             use_container_width=True, hide_index=True)
+                st.caption(f"回测 {_cnt} 期｜窗口 {_W} 期")
+
     # 打印 / 保存
     _txt = f"频率预测　窗口 {_W} 期　{_tail[0][0]} ~ {_tail[-1][0]}\n\n"
     for d in _data:
