@@ -7496,12 +7496,13 @@ def render_freq_page():
 
 
 # ==========================================
-# 🎯 杀号参考页（1~6 球 · 每球杀 1~2 个生肖/属性）
+# 🎯 杀号参考页（1~7 球 · 每球杀 1~2 个生肖/属性）
 #   模式：该球位近 W 期出现次数最少的类（实测 93.0%/球，随机 91.7%）
 # ==========================================
+_KILL_NB = 7                                   # 1~6 球 + 第7球（特码）
 _KILL_POOL_UP = {1: (1, 20), 2: (3, 27), 3: (8, 35),
-                 4: (14, 42), 5: (20, 47), 6: (30, 49)}
-_KILL_POOL_DE = {b: (1, 49) for b in range(1, 7)}
+                 4: (14, 42), 5: (20, 47), 6: (30, 49), 7: (1, 49)}
+_KILL_POOL_DE = {b: (1, 49) for b in range(1, _KILL_NB + 1)}
 _KILL_ZOD = ["马", "蛇", "龙", "兔", "虎", "牛", "鼠", "猪", "狗", "鸡", "猴", "羊"]
 # 属性类型 -> _attr_map.csv 的列名（生肖是动态的，单独处理）
 _KILL_STATIC_COL = {
@@ -7620,8 +7621,9 @@ def _kill_pick(cnt, pmap, kk):
 
 def _kill_backtest(tp, per, seq, ks, pools, idxs, i1, i2, W, kk, amap, tag="升序"):
     """逐期回测（walk-forward，绝不用未来数据）"""
-    cnts = [Counter() for _ in range(6)]
-    for b in range(6):
+    NB = _KILL_NB
+    cnts = [Counter() for _ in range(NB)]
+    for b in range(NB):
         c = cnts[b]
         for i in idxs:
             if i >= i1:
@@ -7638,7 +7640,7 @@ def _kill_backtest(tp, per, seq, ks, pools, idxs, i1, i2, W, kk, amap, tag="升�
             pm_cache[key] = m
         return m
 
-    detail, ball_ok = [], [0] * 6
+    detail, ball_ok = [], [0] * NB
     both = removed = nper = 0
     prev = i1
     for t in idxs:
@@ -7646,7 +7648,7 @@ def _kill_backtest(tp, per, seq, ks, pools, idxs, i1, i2, W, kk, amap, tag="升�
             continue
         if t != prev:
             for i in range(prev, t):
-                for b in range(6):
+                for b in range(NB):
                     cnts[b][_kill_lab(tp, seq[i][b], ks[i], amap)] += 1
                     old = i - W
                     if old >= i1 - W and old >= 0:
@@ -7657,7 +7659,7 @@ def _kill_backtest(tp, per, seq, ks, pools, idxs, i1, i2, W, kk, amap, tag="升�
             prev = t
         row = {"期号": per[t]}
         bad = 0
-        for b in range(6):
+        for b in range(NB):
             picked = _kill_pick(cnts[b], _pm(b, t), kk)
             nums = {x for _, _, _, ns in picked for x in ns}
             ok = seq[t][b] not in nums
@@ -7674,8 +7676,86 @@ def _kill_backtest(tp, per, seq, ks, pools, idxs, i1, i2, W, kk, amap, tag="升�
             "removed": removed / max(nper, 1), "detail": detail}
 
 
-def _kill_txt(tp, table, W, kk, per, rows, nxt_label, t_ok, extra="",
-              cls_n=12, base1=None, base6=None):
+def _kill_auto_matrix(tps, seq, ks, pools, t, W, kk, amap, kidx, act=None):
+    """全属性 × 全部球位跑一遍
+    返回 (属性×球位矩阵行, 各球分拆行)
+    act 给定时，格子后面带 ✅/❌ 并多一列「本期命中」"""
+    nb = _KILL_NB
+    per_ball = {b: {"attrs": {}, "nums": set()} for b in range(1, nb + 1)}
+    rows = []
+    for tp in tps:
+        row = {"属性": tp}
+        hit = 0
+        for b in range(1, nb + 1):
+            pmap = _kill_pool_map(tp, pools[b], kidx, amap)
+            cnt = Counter()
+            for i in range(max(0, t - W), t):
+                cnt[_kill_lab(tp, seq[i][b - 1], ks[i], amap)] += 1
+            picked = _kill_pick(cnt, pmap, kk)
+            labels = "、".join(p[2] for p in picked)
+            nums = [x for p in picked for x in p[3]]
+            per_ball[b]["attrs"][tp] = labels
+            per_ball[b]["nums"].update(nums)
+            cell = f"{labels}（{len(nums)}）" if labels else "—"
+            if act is not None:
+                ok = act[b - 1] not in nums
+                cell += "✅" if ok else "❌"
+                hit += ok
+            row[f"第{b}球"] = cell
+        if act is not None:
+            row["本期命中"] = f"{hit}/{nb}"
+        rows.append(row)
+    balls = []
+    for b in range(1, nb + 1):
+        lo, hi = pools[b]
+        nums = sorted(per_ball[b]["nums"])
+        left = [n for n in range(lo, hi + 1) if n not in per_ball[b]["nums"]]
+        d = {"球位": f"第{b}球", "号码池": f"{lo}~{hi}",
+             "各属性杀类": "；".join(f"{tp}:{v}" for tp, v in per_ball[b]["attrs"].items() if v),
+             "杀号并集": "、".join(f"{x:02d}" for x in nums),
+             "删除个数": len(nums), "剩余个数": len(left),
+             "剩余号": "、".join(f"{x:02d}" for x in left)}
+        if act is not None:
+            d["实际号"] = f"{act[b - 1]:02d}"
+            d["并集是否误杀"] = "❌ 是" if act[b - 1] in per_ball[b]["nums"] else "✅ 否"
+        balls.append(d)
+    return rows, balls
+
+
+def _kill_auto_txt(pick, tbl, tp_n, W, kk, brows):
+    L = [f"【{pick} · {tbl} · 全自动杀号】",
+         f"{tp_n} 个属性 × {_KILL_NB} 个球位 × 每球杀 {kk} 个　窗口 {W} 期",
+         f"生成时间：{datetime.now():%Y-%m-%d %H:%M}", ""]
+    for r in brows:
+        L.append(f"{r['球位']}（{tbl}池 {r['号码池']}）："
+                 f"删 {r['删除个数']} 个，剩 {r['剩余个数']} 个")
+        L.append(f"    杀号并集：{r['杀号并集']}")
+        L.append(f"    各属性杀类：{r['各属性杀类']}")
+        L.append(f"    剩余号：{r['剩余号']}")
+        if "实际号" in r:
+            L.append(f"    实际开出 {r['实际号']}　{r['并集是否误杀']}")
+        L.append("")
+    L.append("提醒：并集是多个属性叠加，通常会杀掉大部分号，不能直接当删除清单；"
+             "真正可用的是单个属性各自的杀号。")
+    return "\n".join(L)
+
+
+def _kill_auto_ball_body(pick, tbl, b, r):
+    """单个球位的推送正文（对齐深度联动「按球位分别送」的写法）"""
+    out = [f"【杀号参考·全自动】{pick} · {tbl} · 第{b}球",
+           f"号码池：{r['号码池']}",
+           f"第{b}球：杀({r['杀号并集']}) | 共 {r['删除个数']} 个",
+           "",
+           f"各属性杀类：{r['各属性杀类']}",
+           f"杀号并集：{r['杀号并集']}",
+           f"剩余号：{r['剩余号']}（共 {r['剩余个数']} 个）"]
+    if "实际号" in r:
+        out.append(f"实际开出：{r['实际号']}　{r['并集是否误杀']}")
+    return "\n".join(out)
+
+
+
+
     _defn = ("升序 = 把每期 7 个号从小到大排序后的第 N 个"
              if table == "升序" else "按序 = 开奖顺序的第 N 个")
     _pooltxt = ("1~20 / 3~27 / 8~35 / 14~42 / 20~47 / 30~49"
@@ -7696,19 +7776,19 @@ def _kill_txt(tp, table, W, kk, per, rows, nxt_label, t_ok, extra="",
     L.append(f"判定口径（{table}）：每个球位独立结算，只看「{table}第 N 球实际开出的号」"
              f"是否落在「{table}第 N 球杀集」里；某号在别的球位开出不算本球位误杀。")
     if base1 is None:
-        base1, base6 = 1 - kk / cls_n, (1 - kk / cls_n) ** 6
+        base1, base6 = 1 - kk / cls_n, (1 - kk / cls_n) ** _KILL_NB
     L.append(f"随机基线（{tp} 共 {cls_n} 类）：单球 {base1 * 100:.1f}% / "
-             f"整期全对 {base6 * 100:.1f}%"
-             + ("；生肖实测 单球 93.0% / 整期 65.0%" if tp == "生肖" else ""))
+             f"整期 {_KILL_NB} 球全对 {base6 * 100:.1f}%"
+             + ("；生肖 1~6 球实测 93.0% / 65.0%" if tp == "生肖" else ""))
     L.append("说明：弱信号，仅作缩池参考，不是铁杀。")
     return "\n".join(L)
 
 
 def render_kill_page():
     """🎯 杀号参考：每球杀 1~2 个生肖/属性（近 W 期最冷），可逐期回测"""
-    st.title("🎯 杀号参考（1~6 球 · 杀 1~2 个生肖/属性）")
+    st.title("🎯 杀号参考（1~7 球 · 杀 1~2 个生肖/属性）")
     st.caption("模式：在每个球位的选号池里，数近 W 期该球位各类出现次数，"
-               "杀「最冷」的 1~2 个。实测：单球杀对 93.0%、整期 6 球全对 65.0%"
+               "杀「最冷」的 1~2 个。实测（1~6 球）：单球杀对 93.0%、整期 6 球全对 65.0%"
                "（12 肖随机基线 91.67% / 59.5%）——弱信号，只作缩池参考，不是铁杀。")
     st.caption("⚠️ 球位口径：**升序**=从小到大排序后的第 N 个；**按序**=开奖顺序的第 N 个，"
                "两者「第 N 球」不是同一个号。每个球位独立结算。")
@@ -7752,9 +7832,9 @@ def render_kill_page():
                f"（不是 {_other}）。")
     _C = _kill_class_count(_tp, amap)
     _b1 = 1 - _kk / _C
-    _b6 = _b1 ** 6
+    _b6 = _b1 ** _KILL_NB
     st.caption(f"该属性共 **{_C}** 类 → 随机杀 {_kk} 个的理论命中："
-               f"单球 **{_b1 * 100:.1f}%**、整期 6 球全对 **{_b6 * 100:.1f}%**"
+               f"单球 **{_b1 * 100:.1f}%**、整期 {_KILL_NB} 球全对 **{_b6 * 100:.1f}%**"
                + ("（生肖另有实测：93.0% / 65.0%）" if _tp == "生肖" else ""))
     if _C <= 3:
         st.warning(f"「{_tp}」只有 {_C} 类：杀 {_kk} 个就等于删掉约 "
@@ -7777,7 +7857,7 @@ def render_kill_page():
 
     # ---- 本期杀号表 ----
     rows, tot_removed, killed_actual = [], 0, 0
-    for b in range(1, 7):
+    for b in range(1, _KILL_NB + 1):
         pool = _pools[b]
         pmap = _kill_pool_map(_tp, pool, _kidx_t, amap)
         cnt = Counter()
@@ -7844,8 +7924,87 @@ def render_kill_page():
     m2.metric("误杀球数", "—" if _act is None else f"{killed_actual} 个")
     m3.metric("本期结果", "待开奖" if _act is None else
               ("✅ 全对" if killed_actual == 0 else f"❌ {killed_actual} 球被误杀"))
-    m4.metric(f"{_tbl}第1~6球", "—" if _act is None else
-              "、".join(f"{x:02d}" for x in _act[:6]))
+    m4.metric(f"{_tbl}第1~{_KILL_NB}球", "—" if _act is None else
+              "、".join(f"{x:02d}" for x in _act[:_KILL_NB]))
+
+    # ---- 全自动核算（全部属性 × 全部球位） ----
+    st.markdown("---")
+    st.markdown(f"### 🚀 全自动核算（{len(_KILL_TYPES)} 个属性 × {_KILL_NB} 个球位）")
+    st.caption("点一下把所有属性在 7 个球位上都算一遍：① 属性 × 球位结果表 ② 按球位合并的"
+               "杀号 / 剩余号 ③ 按球位分别推送到「全自动智能分析」看板。"
+               "用的是上面选的球位口径 / 窗口 / 每球杀几个。")
+    _cg1, _cg2 = st.columns([1, 2])
+    with _cg1:
+        _auto_go = st.button("🚀 全自动核算", key="kp_auto_go", type="primary",
+                             use_container_width=True)
+    with _cg2:
+        st.caption(f"当前设置：{_tbl}｜窗口 {_W} 期｜每球杀 {_kk} 个｜"
+                   f"属性 {len(_KILL_TYPES)} 个")
+    if _auto_go:
+        with st.spinner("全自动核算中…"):
+            _mrows, _brows = _kill_auto_matrix(_KILL_TYPES, _seq, ks, _pools, _t,
+                                              _W, _kk, amap, _kidx_t, _act)
+        st.session_state["kp_auto"] = {
+            "period": _pick, "tbl": _tbl, "W": _W, "kk": _kk,
+            "mrows": _mrows, "brows": _brows,
+            "ts": datetime.now().strftime("%H:%M:%S")}
+    _auto = st.session_state.get("kp_auto")
+    if _auto:
+        if (_auto["period"], _auto["tbl"], _auto["W"], _auto["kk"]) != \
+                (_pick, _tbl, _W, _kk):
+            st.info("上面的设置已经改动，下面是旧结果；请重新点「🚀 全自动核算」。")
+        _md = pd.DataFrame(_auto["mrows"])
+        st.markdown("#### ① 各属性 × 各球位 杀号结果表")
+        _mcols = [c for c in _md.columns if c.startswith("第")]
+        try:
+            st.dataframe(_md.style.map(_hl_ok, subset=_mcols),
+                         use_container_width=True, hide_index=True)
+        except Exception:
+            st.dataframe(_md, use_container_width=True, hide_index=True)
+        st.markdown("#### ② 分拆各球号（各属性杀号合并到球位）")
+        _bd = pd.DataFrame(_auto["brows"])
+        st.dataframe(_bd, use_container_width=True, hide_index=True)
+        _x1, _x2, _x3 = st.columns(3)
+        _x1.metric("合计杀号", f"{int(_bd['删除个数'].sum())} 个")
+        _x2.metric("平均每球删除", f"{_bd['删除个数'].mean():.1f} 个")
+        _x3.metric("核算时间", _auto.get("ts", "—"))
+        st.caption("⚠️ 「杀号并集」是把 17 个属性叠在一起，通常会杀掉大部分号码（接近全杀），"
+                   "不能直接当删除清单；能实际用的是上表里**单个属性**那一行的杀号。")
+        _atxt = _kill_auto_txt(_auto["period"], _auto["tbl"], len(_KILL_TYPES),
+                               _auto["W"], _auto["kk"], _auto["brows"])
+        _p1, _p2, _p3 = st.columns(3)
+        with _p1:
+            st.download_button(f"💾 保存全自动结果（{_auto['tbl']}·TXT）",
+                               _atxt.encode("utf-8-sig"),
+                               file_name=f"全自动杀号_{_auto['tbl']}_"
+                                         f"{str(_auto['period']).replace('（待开奖）', '')}.txt",
+                               mime="text/plain", key="kp_auto_save")
+        with _p2:
+            if st.button("📌 整份送看板", key="kp_auto_push_all",
+                         use_container_width=True):
+                try:
+                    _board_add("杀号参考·全自动",
+                               f"{_auto['period']} {_auto['tbl']} 全属性", _atxt)
+                    st.success("已送 1 条到「全自动智能分析」看板")
+                except Exception as e:
+                    st.error(f"推送失败：{e}")
+        with _p3:
+            if st.button(f"📤 按球位分别送（{_KILL_NB} 条）", key="kp_auto_push_each",
+                         use_container_width=True,
+                         help="每个球位一条，和「深度联动 → 按球位分别送」一样，"
+                              "送到「全自动智能分析」页的看板"):
+                try:
+                    _nk = 0
+                    for _r in _auto["brows"]:
+                        _bb = int(str(_r["球位"]).replace("第", "").replace("球", ""))
+                        _board_add("杀号参考·全自动",
+                                   f"{_auto['period']} {_auto['tbl']} 第{_bb}球",
+                                   _kill_auto_ball_body(_auto["period"], _auto["tbl"],
+                                                        _bb, _r))
+                        _nk += 1
+                    st.success(f"已按球位送出 {_nk} 条到「全自动智能分析」看板")
+                except Exception as e:
+                    st.error(f"推送失败：{e}")
 
     # ---- 逐期回测 ----
     with st.expander(f"📈 逐期回测（{_tbl}口径 · 按上面的设置 · walk-forward）",
@@ -7871,9 +8030,9 @@ def render_kill_page():
                 n = res["n"]
                 s1, s2, s3 = st.columns(3)
                 s1.metric(f"{_tbl}单球杀对率",
-                          f"{sum(res['ball_ok']) / (n * 6) * 100:.2f}%",
+                          f"{sum(res['ball_ok']) / (n * _KILL_NB) * 100:.2f}%",
                           help=f"随机基线 {_b1 * 100:.2f}%（{_tp} 共 {_C} 类，杀 {_kk} 个）")
-                s2.metric(f"{_tbl}整期 6 球全对", f"{res['both'] / n * 100:.2f}%",
+                s2.metric(f"{_tbl}整期 {_KILL_NB} 球全对", f"{res['both'] / n * 100:.2f}%",
                           help=f"随机基线 {_b6 * 100:.2f}%（{_b1 * 100:.2f}% 的 6 次方）")
                 s3.metric("平均删号/期", f"{res['removed']:.2f} 个")
                 _dd = pd.DataFrame(res["detail"])
