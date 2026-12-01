@@ -8667,10 +8667,11 @@ def render_fx_page():
 
 
 def _fx_parse_entry(txt):
-    """从一条看板条目里解析号码：
-       返回 {"global": set(), "balls": {1: set(), ...}}
-       支持：推荐：/选号：/号码：/最终号码： → 全局号
-             第N球…：01、02           → 该球号
+    """从看板条目解析号码
+    返回 {"global": set(), "balls": {1: set(), ...}}
+    · 「第N球」标题行会把后续号码归到该球（融合页是「期号 … 第3球」+「推荐：…」两行）
+    · 没有球位标题时归到 global（频率页的全局号）
+    · 杀号/实际 行不计入
     """
     import re as _re
     out = {"global": set(), "balls": {}}
@@ -8682,20 +8683,26 @@ def _fx_parse_entry(txt):
         mb = _re.search(r"第\s*(\d)\s*球", s)
         if mb:
             cur = int(mb.group(1))
+            out["balls"].setdefault(cur, set())
             seg = s[mb.end():]
         else:
             seg = s
+        if _re.match(r"^(杀号|实际|该期|命中|剩余)", seg):
+            continue
+        if not (_re.match(r"^(推荐|选号|号码|最终号码|交集|结果|\d+\s*个号)", seg)
+                or (mb and _re.search(r"\d", seg))):
+            continue
         nums = [int(x) for x in _re.findall(r"(?<!\d)(\d{1,2})(?!\d)", seg)]
         nums = [x for x in nums if 1 <= x <= 49]
         if not nums:
             continue
-        if mb and ("、" in seg or "，" in seg or len(nums) >= 2 or
-                   seg.strip(" ：:")[:2].isdigit()):
-            out["balls"].setdefault(cur, set()).update(nums)
-        elif _re.match(r"^(推荐|选号|号码|最终号码|交集|结果)", s):
+        if cur:
+            out["balls"][cur].update(nums)
+        else:
             out["global"].update(nums)
-        elif not mb:
-            out["global"].update(nums)
+    if not out["global"]:
+        for v in out["balls"].values():
+            out["global"] |= v
     return out
 
 
