@@ -9185,6 +9185,34 @@ def render_fx_board_compare():
                            "次数越高越该剔除（也越容易「开不出」）。")
             else:
                 st.info("当前球位没有任何号码被杀号覆盖")
+        # 跨全部球位：每个号码总共被杀几次
+        _inter_nums = set()
+        for _r in rows:
+            if _r["交集"] not in ("（空）",):
+                for _x in str(_r["交集"]).split("、"):
+                    if _x.strip().isdigit():
+                        _inter_nums.add(int(_x))
+        _tot = {}
+        for _b, _d in _kvotes.items():
+            for _n, _c in _d.items():
+                _tot.setdefault(_n, {})[_b] = _c
+        _tot_rows = [{"号码": f"{_n:02d}",
+                      "总计被杀次数": sum(_vv.values()),
+                      "各球明细": "、".join(f"第{_b}球{_c}次"
+                                       for _b, _c in sorted(_vv.items())),
+                      "在交集里": "✔" if _n in _inter_nums else ""}
+                     for _n, _vv in sorted(_tot.items(),
+                                           key=lambda kv: (-sum(kv[1].values()), kv[0]))]
+        with st.expander(f"📈 数字总计被杀次数（跨 {len(_kvotes)} 个球位，"
+                         f"{len(_tot_rows)} 个号）", expanded=True):
+            if _tot_rows:
+                st.dataframe(pd.DataFrame(_tot_rows), use_container_width=True,
+                             hide_index=True,
+                             height=min(430, 40 + 22 * len(_tot_rows)))
+                st.caption("「总计被杀次数」= 这个号码在所有球位里被真实杀号命中的次数之和；"
+                           "「在交集里」打 ✔ 的是当前交集中的号。")
+            else:
+                st.info("没有统计到杀号")
         _keep_all, _drop_all, _detail_rows = [], [], []
         for r in rows:
             _b = int(str(r["球位"]).replace("第", "").replace("球", ""))
