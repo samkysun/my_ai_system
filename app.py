@@ -8553,6 +8553,13 @@ def render_fx_page():
                "最后每球「全局频率号 ∩ 该球融合号」。")
 
     loader = {"load_excel_data": load_excel_data}
+    _mode = st.radio("数据来源", ["直接计算（频率 + 融合）", "看板两条结果对比"],
+                     horizontal=True, key="fx_mode")
+    if _mode == "看板两条结果对比":
+        st.caption("先在「🔢 频率预测」和「🧬 属性融合」各自算好并推送看板，"
+                   "这里选这两条，按球位对比取交集。")
+        render_fx_board_compare()
+        return
     try:
         data = lab_page._load_index6(loader) or []
         amap = lab_page._load_attr_map(loader) or {}
@@ -8657,6 +8664,129 @@ def render_fx_page():
                     st.error(f"推送失败：{e}")
         with _c2:
             st.caption("交集可能很少（甚至为空），这是正常的：两边都推荐才保留。")
+
+
+def _fx_parse_entry(txt):
+    """从一条看板条目里解析号码：
+       返回 {"global": set(), "balls": {1: set(), ...}}
+       支持：推荐：/选号：/号码：/最终号码： → 全局号
+             第N球…：01、02           → 该球号
+    """
+    import re as _re
+    out = {"global": set(), "balls": {}}
+    cur = 0
+    for ln in str(txt or "").splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        mb = _re.search(r"第\s*(\d)\s*球", s)
+        if mb:
+            cur = int(mb.group(1))
+            seg = s[mb.end():]
+        else:
+            seg = s
+        nums = [int(x) for x in _re.findall(r"(?<!\d)(\d{1,2})(?!\d)", seg)]
+        nums = [x for x in nums if 1 <= x <= 49]
+        if not nums:
+            continue
+        if mb and ("、" in seg or "，" in seg or len(nums) >= 2 or
+                   seg.strip(" ：:")[:2].isdigit()):
+            out["balls"].setdefault(cur, set()).update(nums)
+        elif _re.match(r"^(推荐|选号|号码|最终号码|交集|结果)", s):
+            out["global"].update(nums)
+        elif not mb:
+            out["global"].update(nums)
+    return out
+
+
+def render_fx_board_compare():
+    """看板两条结果对比取交集"""
+    items = _board_sync_load() or []
+    if not items:
+        st.info("看板为空：请先到「🔢 频率预测」和「🧬 属性融合」各算一次并推送看板。")
+        return
+
+    def _lab(i):
+        e = items[i]
+        return f"{e.get('source', '?')}｜{e.get('title', '未命名')}"
+
+    _c1, _c2 = st.columns(2)
+    with _c1:
+        _ia = st.selectbox("① 频率（通常是全局号码）", list(range(len(items))),
+                           index=len(items) - 1, format_func=_lab,
+                           key="fxb_a")
+    with _c2:
+        _ib = st.selectbox("② 融合（按球位）", list(range(len(items))),
+                           index=len(items) - 1, format_func=_lab,
+                           key="fxb_b")
+
+    if not st.button("🔀 对比取交集", type="primary", key="fxb_go"):
+        with st.expander("📄 两条原文（先确认推送内容对不对）", expanded=False):
+            st.text_area("①", value=str(items[_ia].get("text") or ""), height=160,
+                         key="fxb_ta")
+            st.text_area("②", value=str(items[_ib].get("text") or ""), height=160,
+                         key="fxb_tb")
+        return
+
+    pa = _fx_parse_entry(items[_ia].get("text"))
+    pb = _fx_parse_entry(items[_ib].get("text"))
+    ga, gb = pa["global"], pb["global"]
+    ba, bb = pa["balls"], pb["balls"]
+
+    st.markdown(f"**① 全局号 {len(ga)} 个**：" +
+                ("、".join(f"{x:02d}" for x in sorted(ga)) or "（未解析到）"))
+    st.markdown(f"**② 全局号 {len(gb)} 个**：" +
+                ("、".join(f"{x:02d}" for x in sorted(gb)) or "（未解析到）"))
+
+    balls = sorted(set(ba) | set(bb))
+    if not balls:
+        if ga and gb:
+            st.success("两边都只有全局号，交集：" +
+                       "、".join(f"{x:02d}" for x in sorted(ga & gb)))
+        else:
+            st.warning("没有解析到号码：请确认推送正文里有「推荐：…」或「第N球：…」")
+        return
+
+    rows, inter_all = [], []
+    for b in balls:
+        sa = ba.get(b, ga)          # 该球没有单独号码时用它的全局号
+        sb = bb.get(b, gb)
+        inter = sorted(sa & sb)
+        inter_all += inter
+        rows.append({
+            "球位": f"第{b}球",
+            "①号码": "、".join(f"{x:02d}" for x in sorted(sa)) or "（空）",
+            "②号码": "、".join(f"{x:02d}" for x in sorted(sb)) or "（空）",
+            "交集": "、".join(f"{x:02d}" for x in inter) or "（空）",
+            "交集数": len(inter),
+        })
+    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    _n1, _n2, _n3 = st.columns(3)
+    _n1.metric("交集总号数", f"{sum(r['交集数'] for r in rows)} 个")
+    _n2.metric("平均每球", f"{sum(r['交集数'] for r in rows) / max(1, len(rows)):.1f} 个")
+    _n3.metric("涉及球位", f"{len(rows)} 个")
+
+    _txt = [f"【频率×融合 看板对比交集】",
+            f"① {_lab(_ia)}",
+            f"② {_lab(_ib)}", ""]
+    for r in rows:
+        _txt.append(f"{r['球位']}：① {r['①号码']}")
+        _txt.append(f"        ② {r['②号码']}")
+        _txt.append(f"        交集 {r['交集']}")
+    _txt += ["", "推荐：" + "、".join(f"{x:02d}" for x in sorted(set(inter_all)))]
+    _txt = "\n".join(_txt)
+    _p1, _p2 = st.columns(2)
+    with _p1:
+        st.download_button("💾 保存（TXT）", _txt.encode("utf-8-sig"),
+                           file_name=f"对比交集_{datetime.now():%m%d_%H%M}.txt",
+                           mime="text/plain", key="fxb_save")
+    with _p2:
+        if st.button("📨 推送看板", key="fxb_push"):
+            try:
+                _board_add("频率×融合交集", f"对比 {datetime.now():%m%d_%H%M}", _txt)
+                st.success("已推送（正文含「推荐：…」，可当主导）")
+            except Exception as e:
+                st.error(f"推送失败：{e}")
 
 
 def render_auto_ai_page():
