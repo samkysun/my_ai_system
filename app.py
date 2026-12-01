@@ -7006,6 +7006,84 @@ def _pipeline_fuse_kill():
                 st.error(f"推送失败：{e}")
 
 
+def _verify_any_report():
+    """通用校验：任何报告文本都能拉回原始 CSV 逐行核对"""
+    import pandas as _pd
+
+    st.markdown("---")
+    st.markdown("## 🔍 报告校验（多种来源都能校验）")
+    st.caption("把报告里的每条触发行拉回原始 CSV 核对：值是否相等、生克是否成立、"
+               "匹配串是否由真实数据拼接。只读，不改数据。")
+
+    src_opt = st.radio(
+        "校验哪一份？",
+        ["全自动核算结果", "多维分析当前报告", "汇总看板里的条目"],
+        horizontal=True, key="vf_src")
+
+    text = ""
+    if src_opt == "全自动核算结果":
+        text = st.session_state.get("auto_text") or ""
+        if not text:
+            st.info("还没有全自动核算结果：请先到「多维分析 → 全自动核算」跑一次")
+    elif src_opt == "多维分析当前报告":
+        text = st.session_state.get("multi_result_text") or ""
+        if not text:
+            st.info("多维分析还没有报告：请先执行一次分析")
+    else:
+        items = _board_sync_load() or []
+        reps = [e for e in items if "触发行" in str(e.get("text") or "")]
+        if not reps:
+            st.info("看板里没有可校验的报告（需要含「触发行」）")
+        else:
+            lab = [str(e.get("title") or "未命名") for e in reps]
+            pick = st.selectbox("选择看板条目", list(range(len(reps))),
+                                format_func=lambda i: lab[i], key="vf_pick")
+            text = str(reps[pick].get("text") or "")
+
+    c1, c2 = st.columns([1, 2])
+    with c1:
+        f_opt = st.selectbox("比对哪个数据文件", ["升序全套.csv", "按序全套.csv"],
+                             key="vf_file")
+    with c2:
+        if st.button("▶ 开始校验", use_container_width=True, key="vf_btn"):
+            pass
+
+    if not st.session_state.get("vf_btn"):
+        return
+    if not text.strip():
+        st.warning("没有可校验的报告内容")
+        return
+
+    with st.spinner("正在逐行核对…"):
+        try:
+            rows = load_excel_data(f_opt, None)
+            stats, probs = _verify_report(text, rows)
+        except Exception as e:
+            st.error(f"校验失败：{type(e).__name__}: {e}")
+            return
+
+    if not stats:
+        st.warning("报告里没有解析到可校验的触发行")
+        return
+
+    df = _pd.DataFrame([{"属性": a, "基准球": b, "触发行": n, "核对通过": k,
+                         "基准行单元格": n_t,
+                         "状态": "全部通过" if (n == k and t_b == 0)
+                                 else f"异常 {n - k + t_b} 处"}
+                        for a, b, n, k, n_t, t_b in stats])
+    st.dataframe(df, use_container_width=True, hide_index=True)
+    tot = sum(x[2] for x in stats)
+    ok = sum(x[3] for x in stats)
+    if probs:
+        st.error(f"共 {tot} 条触发行，通过 {ok} 条，发现 {len(probs)} 处问题")
+        st.dataframe(_pd.DataFrame(
+            [{"属性": a, "球位": b, "行号": c, "问题": d}
+             for a, b, c, d in probs]),
+            use_container_width=True, hide_index=True)
+    else:
+        st.success(f"✅ 共 {tot} 条触发行全部核对通过，未发现假匹配")
+
+
 def render_auto_ai_page():
     """独立页面：全自动智能分析（带自己的看板）"""
     st.title("🤖 全自动智能分析")
@@ -7015,6 +7093,7 @@ def render_auto_ai_page():
     _multi_ai_ui()
     _board_ai_ui()
     _pipeline_fuse_kill()
+    _verify_any_report()
 
 
 
