@@ -8668,15 +8668,22 @@ def render_fx_page():
             st.caption("交集可能很少（甚至为空），这是正常的：两边都推荐才保留。")
 
 
-def _fx_parse_entry(txt):
+def _fx_parse_entry(txt, title=""):
     """从看板条目解析号码
-    返回 {"global": set(), "balls": {1: set(), ...}}
-    · 「第N球」标题行会把后续号码归到该球（融合页是「期号 … 第3球」+「推荐：…」两行）
-    · 没有球位标题时归到 global（频率页的全局号）
-    · 杀号/实际 行不计入
+    返回 {"global": set(), "balls": {1: set(), ...}, "src": "…"}
+    优先级：只认「推荐：…」行；没有推荐行时才退回「第N球…」/「号码：…」行。
+    「杀号 / 实际 / 剩余 / 命中」行一律跳过。
     """
     import re as _re
-    out = {"global": set(), "balls": {}}
+
+    def nums_of(seg):
+        seg = _re.sub(r"[（(]?\s*\d+\s*个号\s*[）)]?", " ", seg)
+        seg = _re.sub(r"共\s*\d+\s*个", " ", seg)
+        v = [int(x) for x in _re.findall(r"(?<!\d)(\d{1,2})(?!\d)", seg)]
+        return {x for x in v if 1 <= x <= 49}
+
+    rec, glob_rec = {}, set()      # 推荐行
+    oth, glob_oth = {}, set()      # 球位/号码行
     cur = 0
     for ln in str(txt or "").splitlines():
         s = ln.strip()
@@ -8685,23 +8692,37 @@ def _fx_parse_entry(txt):
         mb = _re.search(r"第\s*(\d)\s*球", s)
         if mb:
             cur = int(mb.group(1))
-            out["balls"].setdefault(cur, set())
-            seg = s[mb.end():]
-        else:
-            seg = s
-        if _re.match(r"^(杀号|实际|该期|命中|剩余)", seg):
+        if _re.match(r"^(杀号|实际|该期|命中|剩余|号码池)", s):
             continue
-        if not (_re.match(r"^(推荐|选号|号码|最终号码|交集|结果|\d+\s*个号)", seg)
-                or (mb and _re.search(r"\d", seg))):
+        if _re.match(r"^推荐", s):
+            v = nums_of(s)
+            if cur:
+                rec.setdefault(cur, set()).update(v)
+            else:
+                glob_rec |= v
             continue
-        nums = [int(x) for x in _re.findall(r"(?<!\d)(\d{1,2})(?!\d)", seg)]
-        nums = [x for x in nums if 1 <= x <= 49]
-        if not nums:
-            continue
-        if cur:
-            out["balls"][cur].update(nums)
-        else:
-            out["global"].update(nums)
+        if _re.match(r"^(选号|号码|最终号码|结果|\d+\s*个号)", s) or \
+                (mb and _re.search(r"\d", s)):
+            v = nums_of(s)
+            if cur:
+                oth.setdefault(cur, set()).update(v)
+            else:
+                glob_oth |= v
+
+    mt = _re.search(r"第\s*(\d)\s*球", title or "")
+    tball = int(mt.group(1)) if mt else 0
+    if rec or glob_rec:
+        if glob_rec and not rec:
+            rec = {tball: set(glob_rec)} if tball else {}
+            if not tball:
+                return {"global": glob_rec, "balls": {}, "src": "推荐行"}
+        out = {"balls": rec, "global": set(glob_rec), "src": "推荐行"}
+        if tball and tball in rec:
+            out["global"] |= rec[tball]
+    else:
+        out = {"balls": oth, "global": set(glob_oth), "src": "球位/号码行"}
+        if tball and tball in oth:
+            out["global"] |= oth[tball]
     if not out["global"]:
         for v in out["balls"].values():
             out["global"] |= v
@@ -8737,24 +8758,24 @@ def render_fx_board_compare():
                          key="fxb_tb")
         return
 
-    pa = _fx_parse_entry(items[_ia].get("text"))
-    pb = _fx_parse_entry(items[_ib].get("text"))
+    pa = _fx_parse_entry(items[_ia].get("text"), items[_ia].get("title", ""))
+    pb = _fx_parse_entry(items[_ib].get("text"), items[_ib].get("title", ""))
     ga, gb = pa["global"], pb["global"]
     ba, bb = pa["balls"], pb["balls"]
 
-    st.markdown(f"**① 全局号（不分球位）{len(ga)} 个**：" +
-                ("、".join(f"{x:02d}" for x in sorted(ga)) or "（未解析到）"))
+    st.markdown(f"### ① 频率：全局 {len(ga)} 个号")
+    st.markdown("　".join(f"**{x:02d}**" for x in sorted(ga)) or "（未解析到）")
     if ba:
         st.caption("① 里还带按球位：" +
                    "　".join(f"第{k}球 {len(v)} 个" for k in sorted(ba)))
+    st.markdown("### ② 融合：" +
+                (f"按球位（{len(bb)} 个球）" if bb else f"全局 {len(gb)} 个号"))
     if bb:
-        st.markdown("**② 按球位**：" +
-                    "　".join(f"第{k}球 {len(v)} 个" for k in sorted(bb)))
-        if len(bb) == 1:
-            st.caption(f"② 只覆盖第{list(bb)[0]}球（属性融合是按球位算的）")
+        for _k in sorted(bb):
+            st.markdown(f"　**第{_k}球**：" +
+                        "、".join(f"{x:02d}" for x in sorted(bb[_k])))
     else:
-        st.markdown(f"**② 全局号 {len(gb)} 个**：" +
-                    ("、".join(f"{x:02d}" for x in sorted(gb)) or "（未解析到）"))
+        st.markdown("　".join(f"**{x:02d}**" for x in sorted(gb)) or "（未解析到）")
 
     balls = sorted(set(ba) | set(bb))
     if not balls:
@@ -8805,6 +8826,16 @@ def render_fx_board_compare():
                 st.success("已推送（正文含「推荐：…」，可当主导）")
             except Exception as e:
                 st.error(f"推送失败：{e}")
+
+    with st.expander("📄 原文与解析结果核对（号码不对时看这里）", expanded=False):
+        st.caption(f"① 解析方式：{pa.get('src')}　解析到全局 {len(ga)} 个"
+                   f"、按球位 {len(ba)} 个球")
+        st.text_area("① 原文", value=str(items[_ia].get("text") or ""),
+                     height=150, key="fxb_raw_a")
+        st.caption(f"② 解析方式：{pb.get('src')}　解析到全局 {len(gb)} 个"
+                   f"、按球位 {len(bb)} 个球")
+        st.text_area("② 原文", value=str(items[_ib].get("text") or ""),
+                     height=150, key="fxb_raw_b")
 
 
 def render_auto_ai_page():
