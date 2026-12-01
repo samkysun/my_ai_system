@@ -1657,6 +1657,71 @@ def _load_excel_cached(file_path, sheet_name=None):
     except Exception:
         return []
 
+_DATA_WATCH = ("_index.csv", "升序全套.csv", "按序全套.csv",
+               "_zodiac_by_period.csv", "_attr_map.csv", "总数据.xlsx")
+
+
+def _data_sig():
+    """数据文件指纹（mtime+size）：任何一个数据文件被替换就变"""
+    out = []
+    for f in _DATA_WATCH:
+        p = f if os.path.isabs(f) else os.path.join(os.getcwd(), f)
+        try:
+            st_ = os.stat(p)
+            out.append(f"{f}:{int(st_.st_mtime)}:{st_.st_size}")
+        except Exception:
+            out.append(f"{f}:-")
+    return "|".join(out)
+
+
+# 刷新时要保留的 session 键（登录态、权限、看板、指纹）
+_KEEP_SESSION = {
+    "logged_in", "username", "_data_sig", "_perm_cache", "_last_cache_clear",
+    "ai_board", "_data_refresh_msg", "reset_version", "_force_refresh",
+}
+
+
+def _clear_data_caches(reason=""):
+    """数据变了 → 全站失效：st.cache_data + session 业务缓存 + 磁盘源缓存
+    保留：登录态、权限缓存、看板、指纹等；其余（各页面的计算结果、下拉选择）
+    全部清掉，下一次渲染按新数据重算。"""
+    try:
+        st.cache_data.clear()
+    except Exception:
+        pass
+    for k in list(st.session_state.keys()):
+        ks = str(k)
+        if ks in _KEEP_SESSION:
+            continue
+        if ks.startswith(("_st", "FormSubmitter", "$$")):
+            continue
+        try:
+            st.session_state.pop(k, None)
+        except Exception:
+            pass
+    # 删掉 6 小时的磁盘源缓存，强制重新拉最新 xlsx
+    try:
+        _dk = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "_src_cache.xlsx")
+        if os.path.exists(_dk) and reason != "soft":
+            os.remove(_dk)
+    except Exception:
+        pass
+    if reason and reason != "soft":
+        st.session_state["_data_refresh_msg"] = reason
+
+
+def _check_data_fresh():
+    """每次 rerun 检查数据文件指纹，变了就自动清缓存（新数据立刻生效）"""
+    sig = _data_sig()
+    old = st.session_state.get("_data_sig")
+    st.session_state["_data_sig"] = sig
+    if old is None or old == sig:
+        return False
+    _clear_data_caches(f"检测到数据文件已更新（{datetime.now():%H:%M:%S}），已自动刷新")
+    return True
+
+
 def load_excel_data(file_path, sheet_name=None):
     """对外入口：session_state 直读，避免 st.cache_data 每次深拷贝大表"""
     import time as _t
@@ -8446,6 +8511,14 @@ def main_app():
     except Exception:
         pass
 
+    # 数据文件指纹变化 → 自动清所有层级的缓存（新数据录入后无需任何操作）
+    try:
+        if st.session_state.pop("_force_refresh", False):
+            _clear_data_caches("已手动刷新：所有页面缓存已清空")
+        _data_changed = _check_data_fresh()
+    except Exception:
+        _data_changed = False
+
     df_data = load_real_data()
     try:
         _auto_ensure_index(df_data)
@@ -8464,9 +8537,13 @@ def main_app():
     with st.sidebar:
         st.markdown("欢迎来到AI精算中心")
         st.write(f"👤 **{current_user}**")
+        _ref_msg = st.session_state.pop("_data_refresh_msg", None)
+        if _ref_msg:
+            st.success(_ref_msg)
         if st.button("🔄 刷新数据", use_container_width=True,
-                     key="refresh_data_btn"):
-            st.cache_data.clear()
+                     key="refresh_data_btn",
+                     help="清空所有页面的缓存，强制按最新数据重算"):
+            st.session_state["_force_refresh"] = True
             st.rerun()
         if st.button("退出登录", use_container_width=True):
             st.session_state.logged_in = False
