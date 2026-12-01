@@ -8742,10 +8742,19 @@ def render_fx_board_compare():
     ga, gb = pa["global"], pb["global"]
     ba, bb = pa["balls"], pb["balls"]
 
-    st.markdown(f"**① 全局号 {len(ga)} 个**：" +
+    st.markdown(f"**① 全局号（不分球位）{len(ga)} 个**：" +
                 ("、".join(f"{x:02d}" for x in sorted(ga)) or "（未解析到）"))
-    st.markdown(f"**② 全局号 {len(gb)} 个**：" +
-                ("、".join(f"{x:02d}" for x in sorted(gb)) or "（未解析到）"))
+    if ba:
+        st.caption("① 里还带按球位：" +
+                   "　".join(f"第{k}球 {len(v)} 个" for k in sorted(ba)))
+    if bb:
+        st.markdown("**② 按球位**：" +
+                    "　".join(f"第{k}球 {len(v)} 个" for k in sorted(bb)))
+        if len(bb) == 1:
+            st.caption(f"② 只覆盖第{list(bb)[0]}球（属性融合是按球位算的）")
+    else:
+        st.markdown(f"**② 全局号 {len(gb)} 个**：" +
+                    ("、".join(f"{x:02d}" for x in sorted(gb)) or "（未解析到）"))
 
     balls = sorted(set(ba) | set(bb))
     if not balls:
