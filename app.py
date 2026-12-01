@@ -9064,22 +9064,35 @@ def render_fx_board_compare():
                 st.dataframe(pd.DataFrame(_cum), use_container_width=True,
                              hide_index=True)
         _amap2 = _load_attr_map() or {}
-        _kvotes, _kdetail = {}, {}
+        _kvotes, _kdetail, _krule = {}, {}, []
         _seen_rule = set()
         for _i in (_ksel or []):
             for _b, _a, _v in _parse_kill_notes(str(items[_i].get("text") or "")):
-                if _kballs and int(_b) not in _kballs:
-                    continue
                 _rk = (_b, _a, _v)
                 if _rk in _seen_rule:      # 同一条杀号重复推送 → 只算一次
                     continue
                 _seen_rule.add(_rk)
                 _it = _kill_val_to_item(_a, _v)
                 _av = f"{_a} {_v}"
-                for _x in kill_to_numbers(_it, _amap2):
-                    _d = _kvotes.setdefault(_b, {})
-                    _d[int(_x)] = _d.get(int(_x), 0) + 1
-                    _kdetail.setdefault((int(_b), int(_x)), []).append(_av)
+                _nums = sorted(int(x) for x in kill_to_numbers(_it, _amap2))
+                _krule.append({"球位": f"第{int(_b)}球", "属性": _a, "杀": _v,
+                               "命中号码": "、".join(f"{x:02d}" for x in _nums),
+                               "删号数": len(_nums)})
+                if _kballs and int(_b) not in _kballs:
+                    continue                    # 明细全部记录，只有剔除受球位限制
+                for x in _nums:
+                    _d = _kvotes.setdefault(int(_b), {})
+                    _d[int(x)] = _d.get(int(x), 0) + 1
+                    _kdetail.setdefault((int(_b), int(x)), []).append(_av)
+        with st.expander(f"🔍 这些球位到底杀了什么（共 {len(_krule)} 条杀号规则，"
+                         f"来自看板）", expanded=True):
+            if _krule:
+                st.dataframe(pd.DataFrame(_krule), use_container_width=True,
+                             hide_index=True)
+                st.caption("每行 = 一条真实杀号；「命中号码」就是被这条杀到的号，"
+                           "多个属性命中同一个号就是重叠。")
+            else:
+                st.info("没有解析到杀号规则")
         _keep_all, _drop_all, _detail_rows = [], [], []
         for r in rows:
             _b = int(str(r["球位"]).replace("第", "").replace("球", ""))
