@@ -785,6 +785,78 @@ def kill_summary(blocks):
     return out
 
 
+# =====================================================================
+# 必杀死规则（用户定死，不可修改）
+#   行数达到门槛 -> 必杀；相生相克系列按 15 行；任何属性「近7期一致」-> 必杀
+#   必杀号码永不作备用、永不复活
+# =====================================================================
+_MUST_KILL_ROWS = {
+    "生肖": 6, "尾数": 6, "数字合": 8,
+    "颜色肖": 12, "波色": 12,
+    "物象": 10, "四宝": 10,
+    "3模": 12, "大小肖": 12, "波单双": 7,
+    "阴阳天地": 10, "尾五行": 8,
+}
+_MUST_KILL_SHENGKE_ROWS = 15      # 相生相克系列
+_MUST_KILL_NEAR = "近7期"          # 出现即必杀
+
+
+def _must_kill_flags(blocks):
+    """返回 (必杀集合{(组,值)}, 明细 {键: {maxn, hot}})"""
+    from collections import defaultdict
+
+    info = defaultdict(lambda: {"maxn": 0, "hot": False, "sk": False})
+    for b in blocks:
+        grp = _attr_group(b["attr"])
+        attr = str(b["attr"])
+        is_sk = ("相生" in attr) or ("相克" in attr)
+        for tg in b["triggers"]:
+            items, from_paren = _kill_items(grp, tg.get("up", ""),
+                                            tg.get("kill", ""))
+            for it in items:
+                if not it:
+                    continue
+                if from_paren:
+                    g2 = ("生肖" if it.endswith("肖")
+                          else ("数字五行" if it.endswith("号") else grp))
+                else:
+                    g2 = grp
+                key = (g2, it)
+                d = info[key]
+                d["maxn"] = max(d["maxn"], int(tg.get("n") or 0))
+                if is_sk:
+                    d["sk"] = True
+                txt = str(tg.get("match", "")) + str(tg.get("row", ""))
+                if tg.get("hot") or (_MUST_KILL_NEAR in txt):
+                    d["hot"] = True
+
+    must = set()
+    for key, d in info.items():
+        g = key[0]
+        if d["sk"]:
+            if d["maxn"] >= _MUST_KILL_SHENGKE_ROWS:
+                must.add(key)
+        elif g in _MUST_KILL_ROWS and d["maxn"] >= _MUST_KILL_ROWS[g]:
+            must.add(key)
+        if d["hot"]:
+            must.add(key)
+    return must, dict(info)
+
+
+def _must_kill_numbers(blocks, amap):
+    """必杀规则命中的号码集合"""
+    must, _info = _must_kill_flags(blocks)
+    out = set()
+    for g, v in must:
+        try:
+            for x in kill_to_numbers(v, amap):
+                out.add(int(x))
+        except Exception:
+            continue
+    return out
+
+
+
 # 三种取值区间（由历史+理论分布核定）
 _UP_RANGE_HARD = {1: (1, 44), 2: (2, 45), 3: (3, 46), 4: (4, 47),
                   5: (5, 48), 6: (6, 49), 7: (1, 49)}
@@ -841,12 +913,21 @@ def _render_kill_group(label, blocks, amap, range_label=None, bounds=None):
 
     down_ref = set()   # 「下」不参与任何判断
 
+    _must_set, _must_info = _must_kill_flags(blocks)
+
+    def _is_must(g, v):
+        if (g, v) in _must_set:
+            return True
+        return False
+
     rows_k = []
     for g, v, n, d in ks:
         conflict = False
         conf = "高" if n >= 2 else "中"
         rows_k.append({"属性": g, "杀值": v, "上杀次数": n,
-                       "可信度": conf, "来自": "；".join(d)})
+                       "可信度": conf,
+                       "必杀": "⚡必杀" if _is_must(g, v) else "",
+                       "来自": "；".join(d)})
     st.dataframe(pd.DataFrame(rows_k), use_container_width=True, hide_index=True)
 
     if not amap:
@@ -888,14 +969,23 @@ def _render_kill_group(label, blocks, amap, range_label=None, bounds=None):
     keep_nums = [n for n in range(_lo, _hi + 1) if n not in kill_set]
     thr_used = 1
     if len(kill_set) >= _span:
+        _must_nums = set()
+        for g0, v0 in _must_set:
+            try:
+                for x in kill_to_numbers(v0, amap):
+                    _must_nums.add(int(x))
+            except Exception:
+                continue
         for thr in range(2, max(3, max(num_kill.values()) + 1)):
-            cand = [n for n in range(_lo, _hi + 1) if num_kill.get(n, 0) < thr]
+            cand = [n for n in range(_lo, _hi + 1)
+                    if num_kill.get(n, 0) < thr and n not in _must_nums]
             if cand:
                 keep_nums = cand
                 thr_used = thr
                 st.info(f"本区间（{_lo}~{_hi}）的 {_span} 个号全被杀光了 → "
                         f"自动放宽：只杀出现 {thr} 次及以上的，"
-                        f"保留 {len(cand)} 个号码")
+                        f"保留 {len(cand)} 个号码"
+                        f"（⚡必杀号码不参与放宽）")
                 break
     kill_final = [n for n in kill_set if n not in keep_nums]
 
@@ -6713,6 +6803,7 @@ def _pipeline_fuse_kill():
 
     killed_vals = []          # (属性组, 杀值, 次数, 来源条目)
     rules = {}
+    _all_blocks = []
     _src_list = ([("辅助", i) for i in (_aux or [])]
                  + [("佐证", i) for i in (_corr or [])])
     for _tag, i in _src_list:
@@ -6720,10 +6811,23 @@ def _pipeline_fuse_kill():
             continue
         try:
             blocks = _parse_multi_blocks(_txt(items[i]))
+            _all_blocks.extend(blocks)
             for g, v, n, d in kill_summary(blocks):
                 killed_vals.append((g, v, n, f"{_tag}｜" + _lab(i)))
             for k, v in _collect_rules(blocks, _tag).items():
                 rules.setdefault(k, []).extend(v)
+        except Exception:
+            continue
+
+    # ⚡必杀判定（死规则）：门槛行数 / 相生相克 15 行 / 近7期一致
+    _must_set, _must_info = (_must_kill_flags(_all_blocks)
+                             if "_must_kill_flags" in globals() else (set(), {}))
+    _must_nums = set()
+    for _g0, _v0 in _must_set:
+        try:
+            for _x0 in kill_to_numbers(_v0, amap):
+                if lo <= int(_x0) <= hi:
+                    _must_nums.add(int(_x0))
         except Exception:
             continue
 
@@ -6747,8 +6851,9 @@ def _pipeline_fuse_kill():
     if removed and (not remain or len(remain) < 1):
         _bk_n = st.number_input("全杀后备用号码个数（按被杀次数最少回补）",
                                 1, 15, 5, 1, key="pipe_backup_n")
+        _bk_pool = [x for x in removed if x not in _must_nums]
         _backup = sorted(
-            removed,
+            _bk_pool,
             key=lambda x: (len(kill_by_num.get(x, [])), -votes.get(x, 0), x)
         )[:int(_bk_n)]
 
@@ -6775,6 +6880,13 @@ def _pipeline_fuse_kill():
         f"{x}({votes.get(x, 0)})" for x in remain) or "无"))
     if removed:
         st.error("被删除的号码：" + "、".join(str(x) for x in removed))
+
+    if _must_nums:
+        st.error("⚡ 必杀号码（这些永不作备用）："
+                 + "、".join(f"{x:02d}" for x in sorted(_must_nums)))
+
+    if not remain and removed and not _backup:
+        st.error("⚠️ 全部被杀了，且剩下的都是⚡必杀号码 → 本期不提供备用号码")
 
     if _backup:
         st.warning("⚠️ 全部被杀了：按「被杀次数最少」回补备用号码 → "
@@ -6805,6 +6917,7 @@ def _pipeline_fuse_kill():
                 _reason_rows.append({"号码": f"{x:02d}",
                                      "票数": votes.get(x, 0),
                                      "被杀因素数": len(_facs),
+                                     "必杀": "⚡" if x in _must_nums else "",
                                      "杀它的原因 / 条件 / 规则": "；".join(_parts)
                                      or "（区间边界规则）"})
             st.dataframe(pd.DataFrame(_reason_rows), use_container_width=True,
