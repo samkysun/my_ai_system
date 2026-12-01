@@ -1697,10 +1697,12 @@ def _clear_data_caches(reason=""):
     · 只清 session 里的文件级缓存 _dx_cache::*
     · 其余页面的计算结果、下拉选择、TTL 缓存一律保留
     """
-    for fn in (load_real_data, _load_excel_cached, _load_attr_map,
-               _periods_of_file, _kill_dataset, _kill_zshifts):
+    for _nm in ("load_real_data", "_load_excel_cached", "_load_attr_map",
+                "_periods_of_file", "_kill_dataset", "_kill_zshifts"):
         try:
-            fn.clear()
+            _fn = globals().get(_nm)
+            if _fn is not None and hasattr(_fn, "clear"):
+                _fn.clear()          # @st.cache_data 包装过的才有 .clear()
         except Exception:
             pass
     for k in [k for k in list(st.session_state.keys())
@@ -2637,7 +2639,7 @@ def render_multi_analysis(df_data):
     with row2_col4:
         st.write(""); st.write("")
         if st.button("☁️刷新云端数据", use_container_width=True, type="secondary"):
-            load_excel_data.clear()
+            _clear_data_caches("☁️ 云端数据缓存已清空")
             st.toast("✅ 缓存已清空！")
             st.rerun()
 
@@ -5654,7 +5656,7 @@ def _sync_full_suite(token, repo):
 
                 if s1 and s2:
                     st.success(f"✅ 极速同步成功！\n升序：{m1}\n按序：{m2}")
-                    load_excel_data.clear()
+                    _clear_data_caches("soft")
                 else:
                     if not s1: st.error(f"❌ 升序失败: {m1}")
                     if not s2: st.error(f"❌ 按序失败: {m2}")
