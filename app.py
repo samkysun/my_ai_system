@@ -9014,12 +9014,22 @@ def render_fx_board_compare():
                        "规则按 (球位, 属性, 杀值) 去重，重复推送不重复计数。")
         if not _ksel:
             _ksel = _kitems_real or _kitems_p or _kitems
-        _kr = st.slider("删除「号码被几条杀号命中」落在该区间的号"
-                        "（实测误删：≥9 约 1.9%，≥10 约 0.7%，≥12 约 0%）",
-                        1, 17, (9, 17), key="fxb_krange")
-        _kr_lo, _kr_hi = int(_kr[0]), int(_kr[1])
-        st.caption(f"当前：覆盖次数 **{_kr_lo}~{_kr_hi}** 的号码一律剔除；"
-                   f"区间外的号保留。数值越大越安全（删得也越少）。")
+        _kmode = st.radio("剔除方式", ["按覆盖次数区间", "删除重叠最多的前 N 个"],
+                          horizontal=True, key="fxb_kmode")
+        if _kmode == "按覆盖次数区间":
+            _kr = st.slider("删除「号码被几条杀号命中」落在该区间的号"
+                            "（实测误删：≥9 约 1.9%，≥10 约 0.7%，≥12 约 0%）",
+                            1, 17, (9, 17), key="fxb_krange")
+            _kr_lo, _kr_hi = int(_kr[0]), int(_kr[1])
+            _kN = 0
+            st.caption(f"当前：覆盖次数 **{_kr_lo}~{_kr_hi}** 的号一律剔除；"
+                       f"区间外的号保留。数值越大越安全（删得也越少）。")
+        else:
+            _kN = int(st.number_input("删除重叠最多的前几个号（只删被 ≥2 条命中的）",
+                                      1, 10, 3, 1, key="fxb_ktop"))
+            _kr_lo = _kr_hi = 0
+            st.caption("按「被几条杀号命中」从高到低排序，删前 N 个；"
+                       "交集号没人被 ≥2 条命中时不会删任何号。")
         # ---- 安全性实测（抽样）----
         _sc1, _sc2 = st.columns([1, 3])
         with _sc1:
@@ -9036,7 +9046,7 @@ def render_fx_board_compare():
                                            _tl, 150, 1)
             st.session_state["fxb_safe"] = (dict(_act), _n, "杀号参考17属性/窗口150/每球1")
         _safe = st.session_state.get("fxb_safe")
-        if _safe:
+        if _safe and _kmode == "按覆盖次数区间":
             _act, _n, _cfg2 = _safe
             _risk_in = sum(v for k, v in _act.items() if _kr_lo <= k <= _kr_hi) / max(1, _n)
             with _sc2:
@@ -9101,7 +9111,11 @@ def render_fx_board_compare():
             _inter = ([] if r["交集"] in ("（空）",) else
                       [int(x) for x in str(r["交集"]).split("、") if x.strip().isdigit()])
             _vt = _kvotes.get(_b, {})
-            _drop = [x for x in _inter if _kr_lo <= _vt.get(x, 0) <= _kr_hi]
+            if _kmode == "按覆盖次数区间":
+                _drop = [x for x in _inter if _kr_lo <= _vt.get(x, 0) <= _kr_hi]
+            else:
+                _cand = sorted(_inter, key=lambda x: (-_vt.get(x, 0), x))
+                _drop = [x for x in _cand[:int(_kN)] if _vt.get(x, 0) >= 2]
             _keep = [x for x in _inter if x not in _drop]
             _keep_all += _keep
             _drop_all += _drop
