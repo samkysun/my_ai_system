@@ -105,7 +105,18 @@ SUPABASE_KEY = st.secrets.get("SUPABASE_KEY", "")
 
 @st.cache_resource
 def _make_client(url, key):
-    return create_client(url, key)
+    """建 Supabase 客户端：必须设超时，否则网络抖动会无限期挂住页面"""
+    try:
+        from supabase import ClientOptions
+        return create_client(url, key, options=ClientOptions(
+            postgrest_client_timeout=10, function_client_timeout=10,
+            storage_client_timeout=10))
+    except Exception:
+        pass
+    try:
+        return create_client(url, key)
+    except Exception:
+        return None
 
 
 def get_supabase_client():
@@ -1827,7 +1838,7 @@ def _cloud_sha_cached(file_path):
             f"{urllib.parse.quote(file_path)}",
             headers={"Authorization": f"Bearer {tok}",
                      "Accept": "application/vnd.github.v3+json"},
-            timeout=8)
+            timeout=4)
         if r.status_code == 200:
             sha = (r.json() or {}).get("sha")
     except Exception:
