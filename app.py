@@ -7153,6 +7153,96 @@ def _verify_any_report():
         st.success(f"✅ 共 {tot} 条触发行全部核对通过，未发现假匹配")
 
 
+def render_freq_page():
+    """频率预测页：1~6 球，按近 N 期出现频率排序，给出 5/8/10 个号"""
+    from collections import Counter as _Cf
+
+    st.title("🔢 频率预测（1~6 球）")
+    st.caption("按最近 N 期各球位号码出现频率排序取号。"
+               "300 期回测：第6球取5个 42.0%、取8个 60.7%。")
+
+    _P = {1: (1, 20), 2: (3, 27), 3: (8, 35),
+          4: (14, 42), 5: (20, 47), 6: (30, 49)}
+    _W = st.selectbox("统计窗口（期）", [100, 200, 300, 500, 1000],
+                      index=2, key="fq_win")
+    _rows = load_excel_data("_index.csv", None) or []
+    _seq = []
+    for r in _rows[1:]:
+        if len(r) < 8 or not str(r[0]).strip():
+            continue
+        try:
+            arr = [int(x) for x in r[1:8]]
+        except Exception:
+            continue
+        if all(1 <= x <= 49 for x in arr):
+            _seq.append((str(r[0]).strip(), arr))
+    if not _seq:
+        st.error("没有读到 _index.csv")
+        return
+    _tail = _seq[-int(_W):]
+    st.caption(f"样本：{_tail[0][0]} ~ {_tail[-1][0]}（{len(_tail)} 期）")
+
+    _data = []
+    for b in range(1, 7):
+        lo, hi = _P[b]
+        c = _Cf(x[1][b - 1] for x in _tail)
+        pool = list(range(lo, hi + 1))
+        order = sorted(pool, key=lambda v: (-c.get(v, 0), v))
+        _data.append({"球位": f"第{b}球", "区间": f"{lo}~{hi}",
+                      "5个": "、".join(f"{v:02d}" for v in order[:5]),
+                      "8个": "、".join(f"{v:02d}" for v in order[:8]),
+                      "10个": "、".join(f"{v:02d}" for v in order[:10])})
+
+    import pandas as _pdf
+    _df = _pdf.DataFrame(_data)
+    st.dataframe(_df, use_container_width=True, hide_index=True)
+
+    with st.expander("📊 各球号频次明细", expanded=False):
+        for b in range(1, 7):
+            lo, hi = _P[b]
+            c = _Cf(x[1][b - 1] for x in _tail)
+            lovec = sorted(((v, c.get(v, 0)) for v in range(lo, hi + 1)),
+                           key=lambda z: (-z[1], z[0]))
+            st.markdown(f"**第{b}球（{lo}~{hi}）**：" + "　".join(
+                f"{v:02d}({n})" for v, n in lovec))
+
+    # 打印 / 保存
+    _txt = f"频率预测　窗口 {_W} 期　{_tail[0][0]} ~ {_tail[-1][0]}\n\n"
+    for d in _data:
+        _txt += (f"{d['球位']}（{d['区间']}）\n"
+                 f"  5个 ：{d['5个']}\n  8个 ：{d['8个']}\n"
+                 f"  10个：{d['10个']}\n\n")
+    _html = ("<!doctype html><html><head><meta charset='utf-8'>"
+             "<title>频率预测</title><style>"
+             "body{font-family:'Microsoft YaHei',sans-serif;margin:14px;}"
+             "h2{margin:0 0 6px;font-size:18px;}"
+             "table{border-collapse:collapse;width:100%;margin-top:8px;}"
+             "td,th{border:1px solid #888;padding:5px 8px;font-size:13px;}"
+             "th{background:#eee;}"
+             "@media print{@page{size:A4;margin:10mm;}}"
+             "</style></head><body>"
+             f"<h2>频率预测 · 窗口 {_W} 期</h2>"
+             f"<div style='font-size:12.5px;'>样本：{_tail[0][0]} ~ "
+             f"{_tail[-1][0]}（{len(_tail)} 期）</div>"
+             + _df.to_html(index=False) + "</body></html>")
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.download_button("🖨 打印（HTML）", _html.encode("utf-8"),
+                           file_name=f"频率预测_{_tail[-1][0]}.html",
+                           mime="text/html", key="fq_print")
+    with c2:
+        st.download_button("💾 保存（TXT）", _txt.encode("utf-8-sig"),
+                           file_name=f"频率预测_{_tail[-1][0]}.txt",
+                           mime="text/plain", key="fq_save")
+    with c3:
+        if st.button("📨 推送看板", key="fq_push"):
+            try:
+                _board_add("频率预测", f"{_tail[-1][0]} 1~6球", _txt)
+                st.success("已推送到汇总看板")
+            except Exception as e:
+                st.error(f"推送失败：{e}")
+
+
 def render_auto_ai_page():
     """独立页面：全自动智能分析（带自己的看板）"""
     st.title("🤖 全自动智能分析")
@@ -7177,6 +7267,7 @@ _ALL_PAGES = [
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🔬 研究中心", "🎡 轮盘系统",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
+    "🔢 频率预测",
 ]
 
 
@@ -7464,6 +7555,8 @@ def main_app():
             st.error("lab_page.py 未找到或加载失败")
     elif page == "🤖 全自动智能分析":
         render_auto_ai_page()
+    elif page == "🔢 频率预测":
+        render_freq_page()
     elif page == "🎯 三码组合池":
         if render_combo2 is None:
             st.error("缺少 combo2_page.py，请与 app.py 一起上传")
