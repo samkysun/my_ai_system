@@ -7297,6 +7297,68 @@ def render_freq_page():
             else:
                 st.warning("有效回测期数为 0，请调整起止期")
 
+    with st.expander("🏅 共识法回测（5窗口≥3，逐期✅）", expanded=False):
+        st.caption("每期用 100/200/300/500/1000 五个窗口各取前5，"
+                   "出现≥3次的号入选，再看实际开出是否命中。")
+        _pn = [x[0] for x in _seq]
+        _cs, _ce = st.columns(2)
+        with _cs:
+            _bs2 = st.selectbox("起始期", _pn, index=max(0, len(_pn)-101),
+                                key="fq_cs")
+        with _ce:
+            _be2 = st.selectbox("结束期", _pn, index=max(0, len(_pn)-1),
+                                key="fq_ce")
+        if st.button("▶ 共识回测", key="fq_cons_go"):
+            _i1 = _pn.index(_bs2); _i2 = _pn.index(_be2)
+            if _i1 > _i2: _i1, _i2 = _i2, _i1
+            _i1 = max(_i1, 1000)
+            _hb = {b: 0 for b in range(1, 7)}
+            _det = []
+            _tot2 = 0
+            for i in range(_i1, _i2 + 1):
+                _tot2 += 1
+                _row = {"期号": _pn[i]}
+                _n = 0
+                for b in range(1, 7):
+                    lo, hi = _P[b]
+                    cc = _Cf()
+                    for w in (100, 200, 300, 500, 1000):
+                        win = _seq[max(0, i - w):i]
+                        c = _Cf(x[1][b-1] for x in win)
+                        for v in sorted(range(lo, hi+1),
+                                        key=lambda v: (-c.get(v, 0), v))[:5]:
+                            cc[v] += 1
+                    pick = {v for v, k in cc.items() if k >= 3}
+                    act = _seq[i][1][b-1]
+                    ok = act in pick
+                    _hb[b] += ok
+                    _n += ok
+                    _row[f"第{b}球"] = "✅" if ok else ""
+                _row["中"] = _n
+                _det.append(_row)
+            if _tot2:
+                import pandas as _pdc
+                _r1 = [{"球位": f"第{b}球",
+                        "命中": f"{_hb[b]}/{_tot2}",
+                        "命中率": f"{_hb[b]/_tot2*100:.1f}%"}
+                       for b in range(1, 7)]
+                st.dataframe(_pdc.DataFrame(_r1), use_container_width=True,
+                             hide_index=True)
+                _dd = _pdc.DataFrame(_det[-60:])
+                _cols = [c for c in _dd.columns if c.startswith("第")]
+                try:
+                    _sty = _dd.style.map(
+                        lambda v: ("background-color:#d4f8d4;color:#0a6b2d;"
+                                   "font-weight:bold" if v == "✅" else ""),
+                        subset=_cols)
+                    st.dataframe(_sty, use_container_width=True,
+                                 hide_index=True)
+                except Exception:
+                    st.dataframe(_dd, use_container_width=True, hide_index=True)
+                st.caption(f"回测 {_tot2} 期｜合计 "
+                           f"{sum(_hb.values())}/{_tot2*6} = "
+                           f"{sum(_hb.values())/(_tot2*6)*100:.1f}%")
+
     # 打印 / 保存
     _txt = f"频率预测　窗口 {_W} 期　{_tail[0][0]} ~ {_tail[-1][0]}\n\n"
     for d in _data:
