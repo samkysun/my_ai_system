@@ -8950,6 +8950,30 @@ def render_fx_board_compare():
     _kitems_real = [i for i in _kitems_p
                     if str(items[i].get("source") or "").startswith("杀号参考")]
     _final_rows = []
+    with st.expander("🔧 杀号参考条目诊断（没出表时看这里）", expanded=False):
+        st.write(f"看板共 {len(items)} 条；其中含「杀：属性 类」的 {len(_kitems)} 条；"
+                 f"目标期 {_tgt_p or '（未识别）'} 命中 {len(_kitems_p)} 条；"
+                 f"来源为「杀号参考」的 {len(_kitems_real)} 条")
+        _dbg = []
+        for _i, _e in enumerate(items):
+            _nnotes = len(_parse_kill_notes(str(_e.get("text") or "")))
+            if _nnotes:
+                _dbg.append({"序号": _i + 1, "来源": _e.get("source"),
+                             "标题": _e.get("title"), "杀号条数": _nnotes})
+        if _dbg:
+            st.dataframe(pd.DataFrame(_dbg), use_container_width=True,
+                         hide_index=True)
+            st.caption("确认标题/正文里有目标期号，且来源是「杀号参考…」")
+        else:
+            st.warning("看板里一条「杀：属性 类」都没有 —— 先去杀号参考页点"
+                       "「🚀 一键：核算 + 分拆7球推送」。")
+    # 兜底：目标期没匹配到就用全部杀号条目（会提示）
+    if not _kitems_p and _kitems:
+        st.warning(f"目标期 **{_tgt_p or '未识别'}** 没匹配到杀号条目，"
+                   "下面改用看板里全部杀号条目（可能混入其它期，请自行核对）。")
+        _kitems_p = list(_kitems)
+        _kitems_real = [i for i in _kitems_p
+                        if str(items[i].get("source") or "").startswith("杀号参考")]
     if not _kitems:
         st.info("看板里还没有「杀号参考」的推送条目（含「杀：属性 类」），"
                 "先去杀号页推 7 条即可。")
@@ -8970,7 +8994,7 @@ def render_fx_board_compare():
                                if 1 <= int(b) <= _KILL_NB})
         if not _kball_avail:
             st.warning("选中的条目里没有按球位的杀号（需要「第N球 逐条杀：」这种格式）")
-            return
+            _kballs = list(range(1, _KILL_NB + 1))   # 兜底：不剔除，只出表
         _kballs = st.multiselect(
             "参与剔除的杀号球位（只列看板里真有杀号的球位）",
             _kball_avail,
