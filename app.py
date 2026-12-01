@@ -1526,9 +1526,11 @@ def load_real_data(_sha=None):
                     _du = _js.get("download_url")
                     _sha0 = str(_js.get("sha") or "")
                     if _du:
-                        if _sha0:
-                            _du = _du + ("&" if "?" in _du else "?") + "v=" + _sha0
-                        _bin = requests.get(_du, timeout=120).content
+                        _bin = _gh_blob_bytes(repo, token, _sha0, timeout=180)
+                        if _bin is None:
+                            if _sha0:
+                                _du = _du + ("&" if "?" in _du else "?") + "v=" + _sha0
+                            _bin = requests.get(_du, timeout=120).content
                         df_raw = pd.read_excel(io.BytesIO(_bin), sheet_name=_sheet, header=None)
                         try:
                             with open(_disk, "wb") as _f:
@@ -1611,6 +1613,23 @@ def load_real_data(_sha=None):
         return result_df
     except Exception as e: return f"数据转换异常: {e}"
 
+def _gh_blob_bytes(rep, tok, sha, timeout=180):
+    """按 blob sha 取文件原始字节（GitHub 上 sha 不可变 → 绝不会有 CDN 旧内容）"""
+    try:
+        r = requests.get(
+            f"https://api.github.com/repos/{rep}/git/blobs/{sha}",
+            headers={"Authorization": f"Bearer {tok}",
+                     "Accept": "application/vnd.github.v3+json"},
+            timeout=timeout)
+        if r.status_code == 200:
+            j = r.json() or {}
+            if j.get("encoding") == "base64":
+                return base64.b64decode(j["content"])
+    except Exception:
+        pass
+    return None
+
+
 @st.cache_data(show_spinner=False, ttl=3600)
 def _load_excel_cached(file_path, sheet_name=None, _sha=None):
     """_sha 参与缓存键：云端文件一改 sha，这里就会重新下载（不再等 TTL）"""
@@ -1653,10 +1672,13 @@ def _load_excel_cached(file_path, sheet_name=None, _sha=None):
                         return _pk.load(f)
                 except Exception:
                     pass
-        _dl = info["download_url"] or ""
-        if _sha and _dl:
-            _dl = _dl + ("&" if "?" in _dl else "?") + "v=" + _sha
-        rows = parse_content(requests.get(_dl, timeout=180).content)
+        _content = _gh_blob_bytes(repo, token, info.get("sha"))
+        if _content is None:
+            _dl = info["download_url"] or ""
+            if _sha and _dl:
+                _dl = _dl + ("&" if "?" in _dl else "?") + "v=" + _sha
+            _content = requests.get(_dl, timeout=180).content
+        rows = parse_content(_content)
         if _cf and rows:
             try:
                 with open(_cf, "wb") as f:
