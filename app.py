@@ -7884,6 +7884,23 @@ def _kill_zshifts(_ver=None):
             if sc > bs:
                 best, bs = k, sc
         ks.append(best)
+    # 按「年」取众数 k：个别期生肖表写错时不再带偏整年
+    from collections import Counter as _C2
+    _by_year = {}
+    for i, p in enumerate(per):
+        _by_year.setdefault(p[:4], []).append(ks[i])
+    _mode = {y: _C2(v).most_common(1)[0][0] for y, v in _by_year.items()}
+    fixed = 0
+    for i, p in enumerate(per):
+        m0 = _mode.get(p[:4], ks[i])
+        if ks[i] != m0 and ks[i] != (m0 + 1) % 12:   # 只保留春节前后(+1)的例外
+            ks[i] = m0
+            fixed += 1
+    if fixed:
+        try:
+            st.session_state["_kill_k_fixed"] = fixed
+        except Exception:
+            pass
     return ks
 
 
