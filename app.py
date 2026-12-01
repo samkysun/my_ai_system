@@ -9010,28 +9010,39 @@ def render_fx_board_compare():
                                for b, _a, _v in _parse_kill_notes(
                                    str(items[i].get("text") or ""))
                                if 1 <= int(b) <= _KILL_NB})
-        if not _kball_avail:
-            st.warning("选中的条目里没有按球位的杀号（需要「第N球 逐条杀：」这种格式）")
-            _kballs = list(range(1, _KILL_NB + 1))   # 兜底：不剔除，只出表
-        _kballs = st.multiselect(
-            "参与剔除的杀号球位（只列看板里真有杀号的球位）",
-            _kball_avail,
-            default=([_ball_tgt] if _ball_tgt in _kball_avail else _kball_avail),
-            format_func=lambda b: f"杀号{b}球", key="fxb_kballs")
-        st.caption("可用的杀号球位：" +
-                   "、".join(f"杀号{b}球" for b in _kball_avail)
-                   + f"（共 {len(_kball_avail)} 个）")
-        if _ball_tgt:
-            st.caption(f"② 选的是 **第{_ball_tgt}球** → ③ 只统计**第{_ball_tgt}球**的杀号参考"
-                       f"（可手动改球位）")
-        with st.expander("（可选）限定参与剔除的杀号条目", expanded=False):
+        # 先选条目（这样球位标签里能带上真实标题）
+        with st.expander("参与剔除的杀号条目（看板里的真实名字）", expanded=True):
             _ksel = st.multiselect("杀号条目", _kitems_p or _kitems,
                                    default=(_kitems_real or _kitems_p or _kitems),
                                    format_func=_lab, key="fxb_ksrc")
             st.caption(f"目标期 **{_tgt_p or '（未识别）'}**　｜　"
                        "规则按 (球位, 属性, 杀值) 去重，重复推送不重复计数。")
+            for _i in (_ksel or []):
+                _nn = len(_parse_kill_notes(str(items[_i].get("text") or "")))
+                st.markdown(f"　· **{_lab(_i)}**　—　{_nn} 条杀号")
         if not _ksel:
             _ksel = _kitems_real or _kitems_p or _kitems
+        # 球位 -> 它来自哪条（哪几条）条目
+        _ball_src = {}
+        for _i in (_ksel or []):
+            for _b0, _a0, _v0 in _parse_kill_notes(str(items[_i].get("text") or "")):
+                _ball_src.setdefault(int(_b0), []).append(_lab(_i))
+        _kball_avail = sorted(b for b in _ball_src if 1 <= b <= _KILL_NB)
+        if not _kball_avail:
+            st.warning("选中的条目里没有按球位的杀号（需要「第N球 逐条杀：」这种格式）")
+            _kballs = list(range(1, _KILL_NB + 1))   # 兜底：不剔除，只出表
+        else:
+            _kballs = st.multiselect(
+                "参与剔除的杀号球位（标签带条目的真实名字）",
+                _kball_avail,
+                default=([_ball_tgt] if _ball_tgt in _kball_avail else _kball_avail),
+                format_func=lambda b: (f"杀号{b}球 ← "
+                                       + "；".join(sorted(set(_ball_src.get(b, []))))),
+                key="fxb_kballs")
+        st.caption("可用的杀号球位：" +
+                   "　".join(f"杀号{b}球〔{len(set(_ball_src.get(b, [])))} 条来源〕"
+                             for b in _kball_avail)
+                   + f"（共 {len(_kball_avail)} 个）")
         _kmode = st.radio("剔除方式", ["按覆盖次数区间", "删除重叠最多的前 N 个"],
                           horizontal=True, key="fxb_kmode")
         if _kmode == "按覆盖次数区间":
