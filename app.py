@@ -8925,19 +8925,33 @@ def render_fx_board_compare():
                "**交集里只要被 ≥2 条属性杀到，就一律剔除**（多条属性杀 = 开不了）。")
     _kitems = [i for i, e in enumerate(items)
                if _parse_kill_notes(str(e.get("text") or ""))]
-    _kitems_real = [i for i in _kitems
+    # 只取「目标期」的杀号条目（避免把 2026126、2026127 两期叠在一起）
+    _tgt_p = ""
+    for _src_i in (_ia, _ib):
+        _mm = re.search(r"(\d{6,8})", str(items[_src_i].get("title") or ""))
+        if _mm:
+            _tgt_p = _mm.group(1)
+            break
+    if not _tgt_p:
+        _mm = re.search(r"(\d{6,8})", str(items[_ia].get("text") or ""))
+        _tgt_p = _mm.group(1) if _mm else ""
+    _kitems_p = [i for i in _kitems
+                 if (not _tgt_p) or (_tgt_p in (str(items[i].get("title") or "")
+                                                + str(items[i].get("text") or "")[:400]))]
+    _kitems_real = [i for i in _kitems_p
                     if str(items[i].get("source") or "").startswith("杀号参考")]
     _final_rows = []
     if not _kitems:
         st.info("看板里还没有「杀号参考」的推送条目（含「杀：属性 类」），"
                 "先去杀号页推 7 条即可。")
     else:
-        _ksel = st.multiselect("参与剔除的杀号条目", _kitems,
-                               default=(_kitems_real or _kitems),
+        _ksel = st.multiselect("参与剔除的杀号条目", _kitems_p or _kitems,
+                               default=(_kitems_real or _kitems_p or _kitems),
                                format_func=_lab, key="fxb_ksrc")
-        st.caption(f"已选 {len(_ksel or [])} 条（其中标注「杀号参考」来源的 "
+        st.caption(f"目标期 **{_tgt_p or '（未识别）'}**　｜　已选 {len(_ksel or [])} 条"
+                   f"（其中「杀号参考」来源 "
                    f"{len([i for i in (_ksel or []) if i in _kitems_real])} 条）；"
-                   "只有这些条目里真实计算出来的杀号参与统计。")
+                   "规则按 (球位, 属性, 杀值) 去重，重复推送不会重复计数。")
         _kr = st.slider("删除「号码被几条杀号命中」落在该区间的号"
                         "（实测误删：≥9 约 1.9%，≥10 约 0.7%，≥12 约 0%）",
                         1, 17, (9, 17), key="fxb_krange")
@@ -8989,8 +9003,13 @@ def render_fx_board_compare():
                              hide_index=True)
         _amap2 = _load_attr_map() or {}
         _kvotes, _kdetail = {}, {}
+        _seen_rule = set()
         for _i in (_ksel or []):
             for _b, _a, _v in _parse_kill_notes(str(items[_i].get("text") or "")):
+                _rk = (_b, _a, _v)
+                if _rk in _seen_rule:      # 同一条杀号重复推送 → 只算一次
+                    continue
+                _seen_rule.add(_rk)
                 _it = _kill_val_to_item(_a, _v)
                 _av = f"{_a} {_v}"
                 for _x in kill_to_numbers(_it, _amap2):
