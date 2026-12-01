@@ -8652,11 +8652,18 @@ def render_fx_page():
         _ptxt += ["", "推荐：" + "、".join(f"{x:02d}" for x in sorted(set(_inter)))]
         _ptxt = "\n".join(_ptxt)
 
-        _a, _b2, _c2 = st.columns(3)
+        _html = _fx_print_html(
+            f"频率 × 融合 交集 · {_cur_period} 之后",
+            [f"频率：全局 {_W} 期取 {len(_fp)} 个号 ｜ 融合：按球位联动 {_d} 行取 {_fm} 个",
+             "频率号（全局）：" + "、".join(f"{x:02d}" for x in _fp),
+             "交集（按球位去重）：" +
+             ("、".join(f"{x:02d}" for x in sorted(set(_inter))) or "无")],
+            _dfx)
+        _a, _b2, _c2, _c3 = st.columns(4)
         with _a:
-            st.download_button("💾 保存（TXT）", _ptxt.encode("utf-8-sig"),
-                               file_name=f"频率x融合交集_{_cur_period}.txt",
-                               mime="text/plain", key="fx_save")
+            st.download_button("🖨 打印（HTML）", _html.encode("utf-8"),
+                               file_name=f"频率x融合交集_{_cur_period}.html",
+                               mime="text/html", key="fx_print")
         with _b2:
             if st.button("📨 推送看板", key="fx_push"):
                 try:
@@ -8665,7 +8672,27 @@ def render_fx_page():
                 except Exception as e:
                     st.error(f"推送失败：{e}")
         with _c2:
+            st.download_button("💾 保存（TXT）", _ptxt.encode("utf-8-sig"),
+                               file_name=f"频率x融合交集_{_cur_period}.txt",
+                               mime="text/plain", key="fx_save")
+        with _c3:
             st.caption("交集可能很少（甚至为空），这是正常的：两边都推荐才保留。")
+
+
+def _fx_print_html(title, heads, df):
+    """生成可打印 HTML（和杀号参考页同风格）"""
+    _h = "".join(f"<div class='info'>{h}</div>" for h in (heads or []))
+    _tbl = df.to_html(index=False) if df is not None and len(df) else ""
+    return ("<!doctype html><html><head><meta charset='utf-8'>"
+            f"<title>{title}</title><style>"
+            "body{font-family:'Microsoft YaHei',sans-serif;margin:14px;}"
+            "h2{margin:0 0 6px;font-size:18px;}"
+            ".info{font-size:13px;line-height:1.8;margin:4px 0;}"
+            "table{border-collapse:collapse;width:100%;margin-top:8px;}"
+            "td,th{border:1px solid #888;padding:5px 8px;font-size:13px;}"
+            "th{background:#eee;}@media print{@page{size:A4;margin:10mm;}}"
+            "</style></head><body>"
+            f"<h2>{title}</h2>{_h}{_tbl}</body></html>")
 
 
 def _fx_parse_entry(txt, title=""):
@@ -8814,12 +8841,27 @@ def render_fx_board_compare():
         _txt.append(f"        交集 {r['交集']}")
     _txt += ["", "推荐：" + "、".join(f"{x:02d}" for x in sorted(set(inter_all)))]
     _txt = "\n".join(_txt)
-    _p1, _p2 = st.columns(2)
+    _p1, _p2, _p3 = st.columns(3)
     with _p1:
+        _bhtml = _fx_print_html(
+            "频率 × 融合 看板对比交集",
+            [f"① {_lab(_ia)}",
+             f"② {_lab(_ib)}",
+             "① 全局号：" + "、".join(f"{x:02d}" for x in sorted(ga)),
+             "② " + ("按球位：" + "；".join(
+                 f"第{k}球 " + "、".join(f"{x:02d}" for x in sorted(v))
+                 for k, v in sorted(bb.items())) if bb else
+                 "全局号：" + "、".join(f"{x:02d}" for x in sorted(gb))),
+             "交集（去重）：" + ("、".join(f"{x:02d}" for x in sorted(set(inter_all))) or "无")],
+            pd.DataFrame(rows))
+        st.download_button("🖨 打印（HTML）", _bhtml.encode("utf-8"),
+                           file_name=f"对比交集_{datetime.now():%m%d_%H%M}.html",
+                           mime="text/html", key="fxb_print")
+    with _p2:
         st.download_button("💾 保存（TXT）", _txt.encode("utf-8-sig"),
                            file_name=f"对比交集_{datetime.now():%m%d_%H%M}.txt",
                            mime="text/plain", key="fxb_save")
-    with _p2:
+    with _p3:
         if st.button("📨 推送看板", key="fxb_push"):
             try:
                 _board_add("频率×融合交集", f"对比 {datetime.now():%m%d_%H%M}", _txt)
