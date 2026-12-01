@@ -8011,7 +8011,7 @@ def _kill_auto_matrix(tps, seq, ks, pools, t, W, kk, amap, kidx, act=None):
             per_ball[b]["nums"].update(nums)
             for _n in nums:
                 per_ball[b]["cov"][int(_n)] += 1        # 累计杀号次数
-            cell = f"杀：{labels}（{len(nums)}）" if labels else "—"
+            cell = f"杀：{labels}（删{len(nums)}号）" if labels else "—"
             if act is not None:
                 ok = act[b - 1] not in nums
                 cell += "✅" if ok else "❌"
@@ -8023,8 +8023,7 @@ def _kill_auto_matrix(tps, seq, ks, pools, t, W, kk, amap, kidx, act=None):
                     "杀": f"杀：{tp} {labels}",
                     "删号数": len(nums),
                     "号码": "、".join(f"{x:02d}" for x in sorted(nums)),
-                    "次数": "、".join(str(p[0]) for p in picked),
-                })
+                    f"近{W}期出现次数": "、".join(str(p[0]) for p in picked)})
         if act is not None:
             row["本期命中"] = f"{hit}/{nb}"
         rows.append(row)
@@ -8353,7 +8352,10 @@ def render_kill_page():
                 if not _sub:
                     st.info(f"第{_i}球：该设置下没有杀到任何类")
                     continue
-                st.dataframe(pd.DataFrame(_sub)[["属性", "杀", "删号数", "号码", "次数"]],
+                _cols_pick = [c for c in ("属性", "杀", "删号数", "号码",
+                                          f"近{_W}期出现次数")
+                              if c in _sub[0]]
+                st.dataframe(pd.DataFrame(_sub)[_cols_pick],
                              use_container_width=True, hide_index=True)
                 if _rr is not None:
                     st.caption(f"杀号并集 {_rr['删除个数']} 个：{_rr['杀号并集']}")
