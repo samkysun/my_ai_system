@@ -8808,6 +8808,28 @@ def _fx_parse_entry(txt, title=""):
     return out
 
 
+def _kill_cov_stats(seq, ks, amap, pools, t_list, W, kk):
+    """历史抽样：统计「实际开出号被 k 条属性杀到」的分布
+    返回 (Counter{k: 次数}, 总样本数)"""
+    from collections import Counter as _C
+    act, N = _C(), 0
+    for t in t_list:
+        for b in range(1, _KILL_NB + 1):
+            pool = pools[b]
+            cov = _C()
+            for tp in _KILL_TYPES:
+                pmap = _kill_pool_map(tp, pool, ks[t], amap)
+                c = _C()
+                for i in range(max(0, t - W), t):
+                    c[_kill_lab(tp, seq[i][b - 1], ks[i], amap)] += 1
+                for _, _, _, nums in _kill_pick(c, pmap, kk):
+                    for n in nums:
+                        cov[n] += 1
+            act[cov.get(seq[t][b - 1], 0)] += 1
+            N += 1
+    return act, N
+
+
 def render_fx_board_compare():
     """看板两条结果对比取交集"""
     items = _board_sync_load() or []
@@ -8921,6 +8943,49 @@ def render_fx_board_compare():
         _kr_lo, _kr_hi = int(_kr[0]), int(_kr[1])
         st.caption(f"当前：覆盖次数 **{_kr_lo}~{_kr_hi}** 的号码一律剔除；"
                    f"区间外的号保留。数值越大越安全（删得也越少）。")
+        # ---- 安全性实测（抽样）----
+        _sc1, _sc2 = st.columns([1, 3])
+        with _sc1:
+            _safe_go = st.button("🔎 实测区间安全性", key="fxb_safe_go",
+                                 use_container_width=True)
+        if _safe_go:
+            _per2, _up2, _ = _kill_dataset(_data_ver())
+            _ks2 = _kill_zshifts(_data_ver())
+            _amap2x = _load_attr_map() or {}
+            _idxs_all = [i for i in range(len(_per2)) if min(_up2[i][:7]) > 0]
+            _tl = [i for i in _idxs_all[150:] if i % 15 == 0][-20:]
+            with st.spinner(f"抽样 {len(_tl)} 期实测中…"):
+                _act, _n = _kill_cov_stats(_up2, _ks2, _amap2x, _KILL_POOL_UP,
+                                           _tl, 150, 1)
+            st.session_state["fxb_safe"] = (dict(_act), _n, "杀号参考17属性/窗口150/每球1")
+        _safe = st.session_state.get("fxb_safe")
+        if _safe:
+            _act, _n, _cfg2 = _safe
+            _risk_in = sum(v for k, v in _act.items() if _kr_lo <= k <= _kr_hi) / max(1, _n)
+            with _sc2:
+                _flag = ("✅ 安全" if _risk_in <= 0.05
+                         else ("⚠️ 偏高" if _risk_in <= 0.10 else "❌ 危险"))
+                st.metric(f"该区间预计误删率（抽样 {_n} 球次）",
+                          f"{_risk_in * 100:.1f}%　{_flag}")
+            if _risk_in > 0.10:
+                st.error(f"⚠️ 剔除区间 {_kr_lo}~{_kr_hi} 预计会误删 {_risk_in * 100:.1f}% 的实际号 —— "
+                         f"太危险。建议把左端调高（例如 7~9 或 8~9）。")
+            elif _risk_in > 0.05:
+                st.warning(f"该区间误删率 {_risk_in * 100:.1f}%，偏高，建议左端再+1。")
+            else:
+                st.success(f"该区间误删率 {_risk_in * 100:.1f}%，可以放心用。")
+            with st.expander("📊 覆盖数分布（实际开出号）", expanded=False):
+                _rows_c = [{"覆盖数": k, "实际号次数": _act.get(k, 0),
+                            "占比": f"{_act.get(k, 0) / max(1, _n) * 100:.1f}%"}
+                           for k in range(0, max(_act or {0: 0}) + 1)]
+                st.dataframe(pd.DataFrame(_rows_c), use_container_width=True,
+                             hide_index=True)
+                _cum = []
+                for k in range(1, max(_act or {0: 0}) + 1):
+                    _cum.append({"剔除区间": f"≥{k}",
+                                 "误删率": f"{sum(v for kk2, v in _act.items() if kk2 >= k) / max(1, _n) * 100:.1f}%"})
+                st.dataframe(pd.DataFrame(_cum), use_container_width=True,
+                             hide_index=True)
         _amap2 = _load_attr_map() or {}
         _kvotes, _kdetail = {}, {}
         for _i in (_ksel or []):
