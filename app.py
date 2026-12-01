@@ -7503,9 +7503,28 @@ _KILL_POOL_UP = {1: (1, 20), 2: (3, 27), 3: (8, 35),
                  4: (14, 42), 5: (20, 47), 6: (30, 49)}
 _KILL_POOL_DE = {b: (1, 49) for b in range(1, 7)}
 _KILL_ZOD = ["马", "蛇", "龙", "兔", "虎", "牛", "鼠", "猪", "狗", "鸡", "猴", "羊"]
-_KILL_STATIC_COL = {"数字五行": "数字五行", "尾数": "尾数", "数字合": "数字合",
-                    "门数": "门数", "头数": "头数", "单双": "单双", "波色": "波色"}
-_KILL_TYPES = ["生肖", "数字五行", "尾数", "数字合", "门数", "头数", "单双", "波色"]
+# 属性类型 -> _attr_map.csv 的列名（生肖是动态的，单独处理）
+_KILL_STATIC_COL = {
+    "生肖五行": "生肖五行", "数字五行": "数字五行", "尾五行": "尾五行",
+    "尾数": "尾数", "数字合": "数字合", "3模": "3模",
+    "单双": "单双", "单双组合": "单双组合", "大小肖": "大小肖",
+    "波色": "波色", "波单双": "波单双", "颜色肖": "颜色肖",
+    "阴阳": "阴阳", "天地": "天地", "阴阳天地": "阴阳天地",
+    "家野": "家野", "吉凶": "吉凶", "男女": "男女",
+    "门数": "门数", "段数": "段数", "头数": "头数",
+    "四宝": "四宝", "物象": "物象", "方位": "方位", "福禄寿": "福禄寿",
+}
+_KILL_TYPES = ["生肖"] + list(_KILL_STATIC_COL)
+
+
+def _kill_class_count(tp, amap):
+    """该属性在本套映射下一共有几个类（用于算随机基线）"""
+    if tp == "生肖":
+        return 12
+    col = _KILL_STATIC_COL.get(tp, "")
+    labs = {(amap.get(n) or {}).get(col, "") for n in range(1, 50)}
+    labs.discard("")
+    return max(1, len(labs))
 
 
 def _kill_int(x):
@@ -7651,7 +7670,8 @@ def _kill_backtest(tp, per, seq, ks, pools, idxs, i1, i2, W, kk, amap, tag="升�
             "removed": removed / max(nper, 1), "detail": detail}
 
 
-def _kill_txt(tp, table, W, kk, per, rows, nxt_label, t_ok, extra=""):
+def _kill_txt(tp, table, W, kk, per, rows, nxt_label, t_ok, extra="",
+              cls_n=12, base1=None, base6=None):
     _defn = ("升序 = 把每期 7 个号从小到大排序后的第 N 个"
              if table == "升序" else "按序 = 开奖顺序的第 N 个")
     _pooltxt = ("1~20 / 3~27 / 8~35 / 14~42 / 20~47 / 30~49"
@@ -7671,8 +7691,12 @@ def _kill_txt(tp, table, W, kk, per, rows, nxt_label, t_ok, extra=""):
     L.append("")
     L.append(f"判定口径（{table}）：每个球位独立结算，只看「{table}第 N 球实际开出的号」"
              f"是否落在「{table}第 N 球杀集」里；某号在别的球位开出不算本球位误杀。")
-    L.append("说明：12 肖随机基线 单球 91.67% / 整期全对 59.5%；"
-             "实测 单球 93.0% / 整期 65.0%（近 150 期最冷 1 肖）。弱信号，仅作缩池参考。")
+    if base1 is None:
+        base1, base6 = 1 - kk / cls_n, (1 - kk / cls_n) ** 6
+    L.append(f"随机基线（{tp} 共 {cls_n} 类）：单球 {base1 * 100:.1f}% / "
+             f"整期全对 {base6 * 100:.1f}%"
+             + ("；生肖实测 单球 93.0% / 整期 65.0%" if tp == "生肖" else ""))
+    L.append("说明：弱信号，仅作缩池参考，不是铁杀。")
     return "\n".join(L)
 
 
@@ -7722,6 +7746,12 @@ def render_kill_page():
                f"号码池：{_tbl} {_pool_desc}　｜　"
                f"下表、回测、打印、保存、推送**全部是「{_tbl}」口径**"
                f"（不是 {_other}）。")
+    _C = _kill_class_count(_tp, amap)
+    _b1 = 1 - _kk / _C
+    _b6 = _b1 ** 6
+    st.caption(f"该属性共 **{_C}** 类 → 随机杀 {_kk} 个的理论命中："
+               f"单球 **{_b1 * 100:.1f}%**、整期 6 球全对 **{_b6 * 100:.1f}%**"
+               + ("（生肖另有实测：93.0% / 65.0%）" if _tp == "生肖" else ""))
     _lastp = per[_idxs[-1]]
     _nxt = _lastp[:4] + str(int(_lastp[4:]) + 1).zfill(3)
 
@@ -7803,16 +7833,11 @@ def render_kill_page():
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric(f"{_tbl}删号合计", f"{tot_removed} 个")
-    if _act is None:
-        m2.metric("状态", "待开奖")
-        m3.metric("回测口径", "整期全对 65.0%")
-        m4.metric("随机基线", "59.5%")
-    else:
-        m2.metric(f"{_tbl}误杀球数", f"{killed_actual} 个")
-        m3.metric("本期结果", "✅ 全对" if killed_actual == 0
-                  else f"❌ {killed_actual} 球被误杀")
-        m4.metric(f"{_tbl}第1~6球", "、".join(
-            f"{x:02d}" for x in (_act[:6] if _act else [])))
+    m2.metric("误杀球数", "—" if _act is None else f"{killed_actual} 个")
+    m3.metric("本期结果", "待开奖" if _act is None else
+              ("✅ 全对" if killed_actual == 0 else f"❌ {killed_actual} 球被误杀"))
+    m4.metric(f"{_tbl}第1~6球", "—" if _act is None else
+              "、".join(f"{x:02d}" for x in _act[:6]))
 
     # ---- 逐期回测 ----
     with st.expander(f"📈 逐期回测（{_tbl}口径 · 按上面的设置 · walk-forward）",
@@ -7839,9 +7864,9 @@ def render_kill_page():
                 s1, s2, s3 = st.columns(3)
                 s1.metric(f"{_tbl}单球杀对率",
                           f"{sum(res['ball_ok']) / (n * 6) * 100:.2f}%",
-                          help="随机基线 91.67%（杀 1 肖）")
+                          help=f"随机基线 {_b1 * 100:.2f}%（{_tp} 共 {_C} 类，杀 {_kk} 个）")
                 s2.metric(f"{_tbl}整期 6 球全对", f"{res['both'] / n * 100:.2f}%",
-                          help="随机基线 59.50%（杀 1 肖）")
+                          help=f"随机基线 {_b6 * 100:.2f}%（{_b1 * 100:.2f}% 的 6 次方）")
                 s3.metric("平均删号/期", f"{res['removed']:.2f} 个")
                 _dd = pd.DataFrame(res["detail"])
                 _cols = [c for c in _dd.columns if c.endswith("球")]
@@ -7859,7 +7884,8 @@ def render_kill_page():
 
     # ---- 打印 / 保存 / 推送 ----
     _txt = _kill_txt(_tp, _tbl, _W, _kk, per, rows, _nxt,
-                     _act is None, extra=f"预测期：{_pick}")
+                     _act is None, extra=f"预测期：{_pick}",
+                     cls_n=_C, base1=_b1, base6=_b6)
     _table_html = "".join(
         f"<tr><td>{r['球位']}</td><td>{r['号码池']}</td><td>{r['实际号']}</td>"
         f"<td>{r['杀的类']}</td><td>{r[f'近{_W}期次数']}</td>"
@@ -7877,8 +7903,9 @@ def render_kill_page():
              "</style></head><body>"
              f"<div class='tag'>球位口径：{_TBL_TXT[_tbl]}</div>"
              f"<h2>杀号参考 · {_pick}　（{_tbl}｜{_tp}｜窗口 {_W}｜每球 {_kk} 个）</h2>"
-             "<div style='font-size:12.5px;'>12 肖随机基线：单球 91.67% / 整期 59.5%；"
-             "实测：93.0% / 65.0%</div>"
+             f"<div style='font-size:12.5px;'>{_tp} 共 {_C} 类 → 随机基线："
+             f"单球 {_b1 * 100:.1f}% / 整期 {_b6 * 100:.1f}%"
+             + ("；生肖实测 93.0% / 65.0%" if _tp == "生肖" else "") + "</div>"
              f"<table><tr><th>球位</th><th>{_tbl}号码池</th><th>{_tbl}实际号</th>"
              f"<th>杀的类（{_tp}）</th>"
              "<th>近期次数</th><th>杀掉号码</th><th>个数</th><th>结果</th></tr>"
@@ -7909,11 +7936,16 @@ def render_kill_page():
         st.markdown(
             "- **选类**：该球位池内，近 W 期出现次数最少的 1~2 个类；次数相同时优先池内号码少的类。\n"
             "- **不要归一化**：实测按长期期望归一化反而掉到 91.8%，直接比次数最好。\n"
-            "- **禁止**：杀热类（89.8%，比随机还低）；同一期多维度齐杀（1 肖+1 五行 → 整期全对仅 23.5%）。\n"
+            "- **禁止**：杀热类（生肖实测 89.8%，比随机还低）；同一期多维度齐杀"
+            "（1 肖+1 五行 → 整期全对仅 23.5%）。\n"
             "- **池**：升序用 1~20/3~27/8~35/14~42/20~47/30~49；按序用 1~49。\n"
             "- **生肖映射**：号码的肖随年份整体移位（春节换），本页按每期实际开奖肖反推，"
             "历史 6086/6090 期 7/7 吻合；预测下一期时沿用最后一年映射。\n"
-            "- **算术上限**：12 个肖随机杀 1 个的天然安全率就是 91.67%，任何模式只能在 92~94% 之间挪。")
+            f"- **算术上限**：当前属性 {_tp} 共 **{_C}** 类，随机杀 {_kk} 个的天然安全率就是 "
+            f"**{_b1 * 100:.1f}%**（整期 {_b6 * 100:.1f}%），任何模式只能在这个基线上挪 1~2pp。\n"
+            "- **类越少的属性越危险**：单双/阴阳/天地/吉凶/男女/家野/大小肖 只有 2 类，"
+            "杀 1 个就等于删掉半个池，安全率天然只有 50%，不适合当「精准杀」。\n"
+            "- **没列出的属性**：`_attr_map.csv` 里若有新列，加进 `_KILL_STATIC_COL` 即可出现在下拉里。")
 
 
 def render_auto_ai_page():
