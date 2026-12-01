@@ -9058,8 +9058,8 @@ def render_fx_board_compare():
             _ks2 = _kill_zshifts(_data_ver())
             _amap2x = _load_attr_map() or {}
             _idxs_all = [i for i in range(len(_per2)) if min(_up2[i][:7]) > 0]
-            _tl = [i for i in _idxs_all[150:] if i % 15 == 0][-20:]
-            with st.spinner(f"抽样 {len(_tl)} 期实测中…"):
+            _tl = [i for i in _idxs_all[150:] if i % 30 == 0][-8:]
+            with st.spinner(f"抽样 {len(_tl)} 期实测中（约 10~15 秒）…"):
                 _act, _n = _kill_cov_stats(_up2, _ks2, _amap2x, _KILL_POOL_UP,
                                            _tl, 150, 1)
             st.session_state["fxb_safe"] = (dict(_act), _n, "杀号参考17属性/窗口150/每球1")
