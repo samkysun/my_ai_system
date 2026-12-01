@@ -7223,6 +7223,55 @@ def render_freq_page():
             st.markdown(f"**命中的号码：**" +
                         ("、".join(f"**{v:02d}**" for v in _inter) or "无"))
 
+        # ---- 单期预测：打印 / 保存 / 推送 ----
+        _nums_s = "、".join(f"{v:02d}" for v in _po)
+        _ptxt = (f"{_one} 期 · 单期预测（{_No} 个号）\n"
+                 f"统计窗口 {_W} 期｜样本 {_tail[0][0]} ~ {_tail[-1][0]}\n\n"
+                 f"选号：{_nums_s}\n")
+        if _io < len(_seq):
+            _actp = sorted(_seq[_io][1])
+            _hp = len(set(_po) & set(_actp))
+            _ptxt += ("该期实际开出：" + "、".join(f"{v:02d}" for v in _actp)
+                      + f"　→　命中 {_hp} 个"
+                      + ("　达标(≥3)" if _hp >= 3 else "　未达标") + "\n")
+        else:
+            _ptxt += "该期尚未开奖（待开奖）\n"
+        _phtml = ("<!doctype html><html><head><meta charset='utf-8'>"
+                  f"<title>{_one} 单期预测</title><style>"
+                  "body{font-family:'Microsoft YaHei',sans-serif;margin:14px;}"
+                  "h2{margin:0 0 6px;font-size:18px;}"
+                  ".meta{font-size:12.5px;color:#555;}"
+                  ".nums{font-size:19px;font-weight:bold;letter-spacing:1.5px;"
+                  "line-height:1.9;margin:10px 0;}"
+                  "@media print{@page{size:A4;margin:10mm;}}"
+                  "</style></head><body>"
+                  f"<h2>{_one} 期 · 单期预测（{_No} 个号）</h2>"
+                  f"<div class='meta'>统计窗口 {_W} 期｜样本 "
+                  f"{_tail[0][0]} ~ {_tail[-1][0]}</div>"
+                  f"<div class='nums'>{_nums_s}</div>"
+                  + ("<div class='meta'>该期实际开出："
+                     + "、".join(f"{v:02d}" for v in sorted(_seq[_io][1]))
+                     + f"　→　命中 {len(set(_po) & set(_seq[_io][1]))} 个</div>"
+                     if _io < len(_seq) else
+                     "<div class='meta'>该期尚未开奖（待开奖）</div>")
+                  + "</body></html>")
+        _pc1, _pc2, _pc3 = st.columns(3)
+        with _pc1:
+            st.download_button("🖨 打印（HTML）", _phtml.encode("utf-8"),
+                               file_name=f"单期预测_{_one}.html",
+                               mime="text/html", key="fq_one_print")
+        with _pc2:
+            st.download_button("💾 保存（TXT）", _ptxt.encode("utf-8-sig"),
+                               file_name=f"单期预测_{_one}.txt",
+                               mime="text/plain", key="fq_one_save")
+        with _pc3:
+            if st.button("📨 推送看板", key="fq_one_push"):
+                try:
+                    _board_add("频率预测", f"{_one} 单期{_No}码", _ptxt)
+                    st.success("已推送到汇总看板")
+                except Exception as e:
+                    st.error(f"推送失败：{e}")
+
     st.markdown("---")
     st.markdown("### 🎯 全局选号（不分球位，只求命中 3~4 个）")
     _gN = st.selectbox("选几个不同号码", [20, 22, 25, 28, 30, 39],
