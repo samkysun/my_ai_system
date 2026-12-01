@@ -8938,8 +8938,9 @@ def render_fx_board_compare():
         st.caption(f"已选 {len(_ksel or [])} 条（其中标注「杀号参考」来源的 "
                    f"{len([i for i in (_ksel or []) if i in _kitems_real])} 条）；"
                    "只有这些条目里真实计算出来的杀号参与统计。")
-        _kr = st.slider("删除「覆盖次数」落在该区间的号（实测：≥6 约误删 12%，≥7 约 4.8%）",
-                        1, 9, (6, 9), key="fxb_krange")
+        _kr = st.slider("删除「号码被几条杀号命中」落在该区间的号"
+                        "（实测误删：≥9 约 1.9%，≥10 约 0.7%，≥12 约 0%）",
+                        1, 17, (9, 17), key="fxb_krange")
         _kr_lo, _kr_hi = int(_kr[0]), int(_kr[1])
         st.caption(f"当前：覆盖次数 **{_kr_lo}~{_kr_hi}** 的号码一律剔除；"
                    f"区间外的号保留。数值越大越安全（删得也越少）。")
