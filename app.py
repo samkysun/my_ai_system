@@ -7678,11 +7678,12 @@ def _kill_backtest(tp, per, seq, ks, pools, idxs, i1, i2, W, kk, amap, tag="升�
 
 def _kill_auto_matrix(tps, seq, ks, pools, t, W, kk, amap, kidx, act=None):
     """全属性 × 全部球位跑一遍
-    返回 (属性×球位矩阵行, 各球分拆行)
+    返回 (属性×球位矩阵行, 各球分拆行, 逐条明细行)
+    所有杀号一律写成「杀：属性 类」，方便全自动智能核算逐条识别
     act 给定时，格子后面带 ✅/❌ 并多一列「本期命中」"""
     nb = _KILL_NB
     per_ball = {b: {"attrs": {}, "nums": set()} for b in range(1, nb + 1)}
-    rows = []
+    rows, longs = [], []
     for tp in tps:
         row = {"属性": tp}
         hit = 0
@@ -7696,12 +7697,20 @@ def _kill_auto_matrix(tps, seq, ks, pools, t, W, kk, amap, kidx, act=None):
             nums = [x for p in picked for x in p[3]]
             per_ball[b]["attrs"][tp] = labels
             per_ball[b]["nums"].update(nums)
-            cell = f"{labels}（{len(nums)}）" if labels else "—"
+            cell = f"杀：{labels}（{len(nums)}）" if labels else "—"
             if act is not None:
                 ok = act[b - 1] not in nums
                 cell += "✅" if ok else "❌"
                 hit += ok
             row[f"第{b}球"] = cell
+            if labels:
+                longs.append({
+                    "球位": f"第{b}球", "属性": tp,
+                    "杀": f"杀：{tp} {labels}",
+                    "删号数": len(nums),
+                    "号码": "、".join(f"{x:02d}" for x in sorted(nums)),
+                    "次数": "、".join(str(p[0]) for p in picked),
+                })
         if act is not None:
             row["本期命中"] = f"{hit}/{nb}"
         rows.append(row)
@@ -7711,7 +7720,8 @@ def _kill_auto_matrix(tps, seq, ks, pools, t, W, kk, amap, kidx, act=None):
         nums = sorted(per_ball[b]["nums"])
         left = [n for n in range(lo, hi + 1) if n not in per_ball[b]["nums"]]
         d = {"球位": f"第{b}球", "号码池": f"{lo}~{hi}",
-             "各属性杀类": "；".join(f"{tp}:{v}" for tp, v in per_ball[b]["attrs"].items() if v),
+             "各属性杀类": "；".join(f"杀：{tp} {v}"
+                                    for tp, v in per_ball[b]["attrs"].items() if v),
              "杀号并集": "、".join(f"{x:02d}" for x in nums),
              "删除个数": len(nums), "剩余个数": len(left),
              "剩余号": "、".join(f"{x:02d}" for x in left)}
@@ -7719,36 +7729,47 @@ def _kill_auto_matrix(tps, seq, ks, pools, t, W, kk, amap, kidx, act=None):
             d["实际号"] = f"{act[b - 1]:02d}"
             d["并集是否误杀"] = "❌ 是" if act[b - 1] in per_ball[b]["nums"] else "✅ 否"
         balls.append(d)
-    return rows, balls
+    return rows, balls, longs
 
 
-def _kill_auto_txt(pick, tbl, tp_n, W, kk, brows):
+def _kill_auto_txt(pick, tbl, tp_n, W, kk, brows, longs=None):
     L = [f"【{pick} · {tbl} · 全自动杀号】",
          f"{tp_n} 个属性 × {_KILL_NB} 个球位 × 每球杀 {kk} 个　窗口 {W} 期",
          f"生成时间：{datetime.now():%Y-%m-%d %H:%M}", ""]
     for r in brows:
         L.append(f"{r['球位']}（{tbl}池 {r['号码池']}）："
                  f"删 {r['删除个数']} 个，剩 {r['剩余个数']} 个")
-        L.append(f"    杀号并集：{r['杀号并集']}")
         L.append(f"    各属性杀类：{r['各属性杀类']}")
+        L.append(f"    杀号并集：{r['杀号并集']}")
         L.append(f"    剩余号：{r['剩余号']}")
         if "实际号" in r:
             L.append(f"    实际开出 {r['实际号']}　{r['并集是否误杀']}")
         L.append("")
+    if longs:
+        L.append("【逐条明细（球位｜杀：属性 类｜删号｜号码）】")
+        for d in longs:
+            L.append(f"{d['球位']}｜{d['杀']}｜删{d['删号数']}｜{d['号码']}")
+        L.append("")
     L.append("提醒：并集是多个属性叠加，通常会杀掉大部分号，不能直接当删除清单；"
-             "真正可用的是单个属性各自的杀号。")
+             "真正可用的是单个属性各自的杀号（见逐条明细）。")
     return "\n".join(L)
 
 
-def _kill_auto_ball_body(pick, tbl, b, r):
-    """单个球位的推送正文（对齐深度联动「按球位分别送」，同时给 AI推演 用）"""
+def _kill_auto_ball_body(pick, tbl, b, r, longs=None):
+    """单个球位的推送正文（对齐深度联动「按球位分别送」，给全自动智能核算识别用）
+    每条杀号都写成「杀：属性 类」，一行一条，便于逐条解析。"""
+    attrs = [d["杀"] for d in (longs or []) if d["球位"] == f"第{b}球"]
     out = [f"【杀号参考·全自动】{pick} · {tbl} · 第{b}球",
            f"号码池：{r['号码池']}",
-           f"第{b}球：杀({r['各属性杀类']}) | 杀号: {r['杀号并集']}（共 {r['删除个数']} 个）",
-           "",
-           f"各属性杀类：{r['各属性杀类']}",
-           f"杀号并集：{r['杀号并集']}",
-           f"剩余号：{r['剩余号']}（共 {r['剩余个数']} 个）"]
+           f"第{b}球：杀({'；'.join(attrs)}) | 杀号: {r['杀号并集']}"
+           f"（共 {r['删除个数']} 个）",
+           ""]
+    if attrs:
+        out.append(f"第{b}球 逐条杀：")
+        out.extend(f"  {a}" for a in attrs)
+        out.append("")
+    out.append(f"杀号并集：{r['杀号并集']}")
+    out.append(f"剩余号：{r['剩余号']}（共 {r['剩余个数']} 个）")
     if "实际号" in r:
         out.append(f"实际开出：{r['实际号']}　{r['并集是否误杀']}")
     return "\n".join(out)
@@ -7942,11 +7963,11 @@ def render_kill_page():
                    f"属性 {len(_KILL_TYPES)} 个")
     if _auto_go:
         with st.spinner("全自动核算中…"):
-            _mrows, _brows = _kill_auto_matrix(_KILL_TYPES, _seq, ks, _pools, _t,
-                                              _W, _kk, amap, _kidx_t, _act)
+            _mrows, _brows, _longs = _kill_auto_matrix(
+                _KILL_TYPES, _seq, ks, _pools, _t, _W, _kk, amap, _kidx_t, _act)
         st.session_state["kp_auto"] = {
             "period": _pick, "tbl": _tbl, "W": _W, "kk": _kk,
-            "mrows": _mrows, "brows": _brows,
+            "mrows": _mrows, "brows": _brows, "longs": _longs,
             "ts": datetime.now().strftime("%H:%M:%S")}
     _auto = st.session_state.get("kp_auto")
     if _auto:
@@ -7964,6 +7985,12 @@ def render_kill_page():
         st.markdown("#### ② 分拆各球号（各属性杀号合并到球位）")
         _bd = pd.DataFrame(_auto["brows"])
         st.dataframe(_bd, use_container_width=True, hide_index=True)
+        st.markdown("#### ③ 逐条明细（球位｜杀：属性 类｜删号｜号码）")
+        st.caption("这一块是给「全自动智能核算」识别用的格式：每条杀号都以「杀：属性 类」开头，"
+                   "一行一条，共 "
+                   f"{len(_auto.get('longs', []))} 条。")
+        st.dataframe(pd.DataFrame(_auto.get("longs", [])),
+                     use_container_width=True, hide_index=True)
         _x1, _x2, _x3 = st.columns(3)
         _x1.metric("合计杀号", f"{int(_bd['删除个数'].sum())} 个")
         _x2.metric("平均每球删除", f"{_bd['删除个数'].mean():.1f} 个")
@@ -7971,7 +7998,8 @@ def render_kill_page():
         st.caption("⚠️ 「杀号并集」是把 17 个属性叠在一起，通常会杀掉大部分号码（接近全杀），"
                    "不能直接当删除清单；能实际用的是上表里**单个属性**那一行的杀号。")
         _atxt = _kill_auto_txt(_auto["period"], _auto["tbl"], len(_KILL_TYPES),
-                               _auto["W"], _auto["kk"], _auto["brows"])
+                               _auto["W"], _auto["kk"], _auto["brows"],
+                               _auto.get("longs"))
         st.caption("📌 推送说明：同一条（来源+标题）**重复推送会覆盖**，不会重复堆积；"
                    "每期新增 7 条（按球位）/ 7 条（AI推演）。**推送后保留在云端**，"
                    "要到「看板」里勾选删除，或点「🗑 清空全部」才会消失。")
@@ -8003,7 +8031,7 @@ def render_kill_page():
                         _board_add("杀号参考·全自动",
                                    f"{_auto['period']} {_auto['tbl']} 第{_bb}球",
                                    _kill_auto_ball_body(_auto["period"], _auto["tbl"],
-                                                        _bb, _r))
+                                                        _bb, _r, _auto.get("longs")))
                         _nk += 1
                     st.success(f"已按球位送出 {_nk} 条到「全自动智能分析」看板")
                 except Exception as e:
@@ -8021,7 +8049,7 @@ def render_kill_page():
                         _board_add("杀号参考·AI推演",
                                    f"{_auto['period']} {_auto['tbl']} 第{_bb}球（含杀属性）",
                                    _kill_auto_ball_body(_auto["period"], _auto["tbl"],
-                                                        _bb, _r))
+                                                        _bb, _r, _auto.get("longs")))
                         _na += 1
                     st.success(f"已推送 {_na} 条到 AI推演 看板（来源：杀号参考·AI推演）")
                 except Exception as e:
