@@ -7210,14 +7210,18 @@ def render_freq_page():
         _co = _Cf(x[1][b] for x in _win for b in range(7))
         _po = sorted(range(1, 50), key=lambda v: (-_co.get(v, 0), v))[:_No]
         st.success(f"{_one} 期 · {_No} 个号：" + "、".join(f"{v:02d}" for v in _po))
-        _act = set(_seq[_io][1]) if _io < len(_seq) else set()
-        _hit = len(set(_po) & _act)
-        _inter = sorted(set(_po) & _act)
-        st.info(f"该期实际开出：" + "、".join(f"{v:02d}" for v in sorted(_act))
-                + f"　→　命中 {_hit} 个"
-                + ("　✅ 达标(≥3)" if _hit >= 3 else "　❌ 未达标"))
-        st.markdown(f"**命中的号码：**" +
-                    ("、".join(f"**{v:02d}**" for v in _inter) or "无"))
+        if _io >= len(_seq):
+            st.info(f"{_one} 期尚未开奖 —— 待开奖（暂无开奖号码，命中数待开奖后核对）")
+            st.markdown("**命中的号码：** 待开奖")
+        else:
+            _act = set(_seq[_io][1])
+            _hit = len(set(_po) & _act)
+            _inter = sorted(set(_po) & _act)
+            st.info(f"该期实际开出：" + "、".join(f"{v:02d}" for v in sorted(_act))
+                    + f"　→　命中 {_hit} 个"
+                    + ("　✅ 达标(≥3)" if _hit >= 3 else "　❌ 未达标"))
+            st.markdown(f"**命中的号码：**" +
+                        ("、".join(f"**{v:02d}**" for v in _inter) or "无"))
 
     st.markdown("---")
     st.markdown("### 🎯 全局选号（不分球位，只求命中 3~4 个）")
