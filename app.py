@@ -7193,8 +7193,28 @@ def render_freq_page():
                       "8个": "、".join(f"{v:02d}" for v in order[:8]),
                       "10个": "、".join(f"{v:02d}" for v in order[:10])})
 
+    # 5 个窗口的共识（每个窗口各取前 5，统计出现次数）
+    _WINS = [100, 200, 300, 500, 1000]
+    _cons = {}
+    for b in range(1, 7):
+        lo, hi = _P[b]
+        cc = _Cf()
+        for w in _WINS:
+            win = _seq[-min(w, len(_seq)):]
+            cw = _Cf(x[1][b - 1] for x in win)
+            top5 = sorted(range(lo, hi + 1),
+                          key=lambda v: (-cw.get(v, 0), v))[:5]
+            for v in top5:
+                cc[v] += 1
+        _cons[b] = cc
+    _rows2 = []
+    for b, d in enumerate(_data, 1):
+        cc = _cons[b]
+        best = sorted(cc.items(), key=lambda z: (-z[1], z[0]))[:6]
+        d["5窗口共识"] = "　".join(f"{v:02d}({n})" for v, n in best if n >= 3)
+        _rows2.append(d)
     import pandas as _pdf
-    _df = _pdf.DataFrame(_data)
+    _df = _pdf.DataFrame(_rows2)
     st.dataframe(_df, use_container_width=True, hide_index=True)
 
     with st.expander("📊 各球号频次明细", expanded=False):
