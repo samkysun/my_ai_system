@@ -9114,6 +9114,9 @@ def render_fx_board_compare():
                     _kdetail.setdefault((int(_b), int(x)), []).append(_av)
         with st.expander(f"🔍 这些球位到底杀了什么（共 {len(_krule)} 条杀号规则，"
                          f"来自看板）", expanded=True):
+            st.markdown("**本次使用的杀号条目（看板里的真实标题）：**")
+            for _i in (_ksel or []):
+                st.markdown(f"　· `{_lab(_i)}`　（{len(_parse_kill_notes(str(items[_i].get('text') or '')))} 条杀号）")
             if _krule:
                 st.dataframe(pd.DataFrame(_krule), use_container_width=True,
                              hide_index=True)
@@ -9121,6 +9124,22 @@ def render_fx_board_compare():
                            "多个属性命中同一个号就是重叠。")
             else:
                 st.info("没有解析到杀号规则")
+        _cov_rows = []
+        for _b in sorted(_kvotes):
+            for _n, _c in sorted(_kvotes[_b].items(), key=lambda kv: (-kv[1], kv[0])):
+                _cov_rows.append({"球位": f"第{_b}球", "号码": f"{_n:02d}",
+                                  "被杀次数": _c,
+                                  "被哪些杀号覆盖": "、".join(
+                                      _kdetail.get((_b, _n), [])[:8])})
+        with st.expander(f"📊 各号码「实际被杀几次」统计（{len(_cov_rows)} 个号，"
+                         f"按次数从高到低）", expanded=True):
+            if _cov_rows:
+                st.dataframe(pd.DataFrame(_cov_rows), use_container_width=True,
+                             hide_index=True, height=min(420, 40 + 22 * len(_cov_rows)))
+                st.caption("被杀次数 = 这个号码被几条真实杀号命中；"
+                           "次数越高越该剔除（也越容易「开不出」）。")
+            else:
+                st.info("当前球位没有任何号码被杀号覆盖")
         _keep_all, _drop_all, _detail_rows = [], [], []
         for r in rows:
             _b = int(str(r["球位"]).replace("第", "").replace("球", ""))
