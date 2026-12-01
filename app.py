@@ -8238,11 +8238,13 @@ def render_kill_page():
                "用的是上面选的球位口径 / 窗口 / 每球杀几个。")
     _cg1, _cg2 = st.columns([1, 2])
     with _cg1:
-        _auto_go = st.button("🚀 全自动核算", key="kp_auto_go", type="primary",
-                             use_container_width=True)
+        _auto_go = st.button("🚀 一键：核算 + 分拆7球推送", key="kp_auto_go",
+                             type="primary", use_container_width=True,
+                             help="一次算完 17 个属性 × 7 个球位，然后自动按球位"
+                                  "拆成 7 条推送到看板")
     with _cg2:
         st.caption(f"当前设置：{_tbl}｜窗口 {_W} 期｜每球杀 {_kk} 个｜"
-                   f"属性 {len(_KILL_TYPES)} 个")
+                   f"属性 {len(_KILL_TYPES)} 个　→　核算后自动拆 {_KILL_NB} 条推送")
     if _auto_go:
         with st.spinner("全自动核算中…"):
             _mrows, _brows, _longs = _kill_auto_matrix(
@@ -8251,6 +8253,18 @@ def render_kill_page():
             "period": _pick, "tbl": _tbl, "W": _W, "kk": _kk,
             "mrows": _mrows, "brows": _brows, "longs": _longs,
             "ts": datetime.now().strftime("%H:%M:%S")}
+        # 一次算完 7 球 → 自动拆成 7 条推送
+        try:
+            _np = 0
+            for _r in _brows:
+                _bb = int(str(_r["球位"]).replace("第", "").replace("球", ""))
+                _board_add("杀号参考·全自动",
+                           f"{_pick} {_tbl} 第{_bb}球",
+                           _kill_auto_ball_body(_pick, _tbl, _bb, _r, _longs))
+                _np += 1
+            st.success(f"✅ 核算完成并已按球位分拆推送 {_np} 条（来源：杀号参考·全自动）")
+        except Exception as _e_p:
+            st.warning(f"核算完成，但自动推送失败：{_e_p}")
     _auto = st.session_state.get("kp_auto")
     if _auto:
         if (_auto["period"], _auto["tbl"], _auto["W"], _auto["kk"]) != \
