@@ -8696,21 +8696,25 @@ def _fx_print_html(title, heads, df):
 
 
 def _fx_parse_entry(txt, title=""):
-    """从看板条目解析号码
-    返回 {"global": set(), "balls": {1: set(), ...}, "src": "…"}
-    优先级：只认「推荐：…」行；没有推荐行时才退回「第N球…」/「号码：…」行。
-    「杀号 / 实际 / 剩余 / 命中」行一律跳过。
+    """从看板条目解析号码（保序：推送顺序 = 推荐排名）
+    返回 {"global": [..], "balls": {1: [..]}, "src": "…"}
+    只认带冒号的「推荐：」行；「推荐 30  16」这类表格行、
+    以及 杀号/实际/剩余/号码池/类型 行一律跳过。
     """
     import re as _re
 
     def nums_of(seg):
         seg = _re.sub(r"[（(]?\s*\d+\s*个号\s*[）)]?", " ", seg)
         seg = _re.sub(r"共\s*\d+\s*个", " ", seg)
-        v = [int(x) for x in _re.findall(r"(?<!\d)(\d{1,2})(?!\d)", seg)]
-        return {x for x in v if 1 <= x <= 49}
+        out, seen = [], set()
+        for x in _re.findall(r"(?<!\d)(\d{1,2})(?!\d)", seg):
+            v = int(x)
+            if 1 <= v <= 49 and v not in seen:
+                seen.add(v)
+                out.append(v)
+        return out
 
-    rec, glob_rec = {}, set()      # 推荐行
-    oth, glob_oth = {}, set()      # 球位/号码行
+    rec, oth, glob_rec, glob_oth = {}, {}, [], []
     cur = 0
     for ln in str(txt or "").splitlines():
         s = ln.strip()
@@ -8719,40 +8723,50 @@ def _fx_parse_entry(txt, title=""):
         mb = _re.search(r"第\s*(\d)\s*球", s)
         if mb:
             cur = int(mb.group(1))
-        if _re.match(r"^(杀号|实际|该期|命中|剩余|号码池)", s):
+        if _re.match(r"^(杀号|实际|该期|命中|剩余|号码池|类型)", s):
             continue
-        if _re.match(r"^推荐", s):
+        if _re.match(r"^推荐\s*[：:]", s):
             v = nums_of(s)
             if cur:
-                rec.setdefault(cur, set()).update(v)
+                rec.setdefault(cur, []).extend(v)
             else:
-                glob_rec |= v
+                glob_rec.extend(v)
+            continue
+        if _re.match(r"^推荐\s+\d", s):
             continue
         if _re.match(r"^(选号|号码|最终号码|结果|\d+\s*个号)", s) or \
                 (mb and _re.search(r"\d", s)):
             v = nums_of(s)
             if cur:
-                oth.setdefault(cur, set()).update(v)
+                oth.setdefault(cur, []).extend(v)
             else:
-                glob_oth |= v
+                glob_oth.extend(v)
+
+    def dd(seq):
+        seen, out = set(), []
+        for x in seq:
+            if x not in seen:
+                seen.add(x)
+                out.append(x)
+        return out
 
     mt = _re.search(r"第\s*(\d)\s*球", title or "")
     tball = int(mt.group(1)) if mt else 0
     if rec or glob_rec:
         if glob_rec and not rec:
-            rec = {tball: set(glob_rec)} if tball else {}
+            rec = {tball: dd(glob_rec)} if tball else {}
             if not tball:
-                return {"global": glob_rec, "balls": {}, "src": "推荐行"}
-        out = {"balls": rec, "global": set(glob_rec), "src": "推荐行"}
-        if tball and tball in rec:
-            out["global"] |= rec[tball]
+                return {"global": dd(glob_rec), "balls": {}, "src": "推荐行"}
+        out = {"balls": {k: dd(v) for k, v in rec.items()},
+               "global": dd(glob_rec), "src": "推荐行"}
     else:
-        out = {"balls": oth, "global": set(glob_oth), "src": "球位/号码行"}
-        if tball and tball in oth:
-            out["global"] |= oth[tball]
+        out = {"balls": {k: dd(v) for k, v in oth.items()},
+               "global": dd(glob_oth), "src": "球位/号码行"}
     if not out["global"]:
+        _g = []
         for v in out["balls"].values():
-            out["global"] |= v
+            _g.extend(v)
+        out["global"] = dd(_g)
     return out
 
 
@@ -8790,6 +8804,11 @@ def render_fx_board_compare():
     ga, gb = pa["global"], pb["global"]
     ba, bb = pa["balls"], pb["balls"]
 
+    _cut = st.selectbox("② 取前 N 个（顺序=推送时的推荐排名）",
+                        ["全部", 5, 8, 10, 12, 15, 20, 25, 30], index=0,
+                        key="fxb_cut")
+    _ncut = None if _cut == "全部" else int(_cut)
+
     st.markdown(f"### ① 频率：全局 {len(ga)} 个号")
     st.markdown("　".join(f"**{x:02d}**" for x in sorted(ga)) or "（未解析到）")
     if ba:
@@ -8799,30 +8818,36 @@ def render_fx_board_compare():
                 (f"按球位（{len(bb)} 个球）" if bb else f"全局 {len(gb)} 个号"))
     if bb:
         for _k in sorted(bb):
-            st.markdown(f"　**第{_k}球**：" +
-                        "、".join(f"{x:02d}" for x in sorted(bb[_k])))
+            _lst = bb[_k] if _ncut is None else bb[_k][:_ncut]
+            st.markdown(f"　**第{_k}球**（{len(_lst)}"
+                        + ("" if _ncut is None else f" / 共 {len(bb[_k])}")
+                        + "）：" + "、".join(f"{x:02d}" for x in _lst))
     else:
-        st.markdown("　".join(f"**{x:02d}**" for x in sorted(gb)) or "（未解析到）")
+        _lst = gb if _ncut is None else gb[:_ncut]
+        st.markdown("　" + "、".join(f"**{x:02d}**" for x in _lst))
 
     balls = sorted(set(ba) | set(bb))
     if not balls:
         if ga and gb:
             st.success("两边都只有全局号，交集：" +
-                       "、".join(f"{x:02d}" for x in sorted(ga & gb)))
+                       "、".join(f"{x:02d}" for x in sorted(set(ga) & set(gb))))
         else:
             st.warning("没有解析到号码：请确认推送正文里有「推荐：…」或「第N球：…」")
         return
 
     rows, inter_all = [], []
     for b in balls:
-        sa = ba.get(b, ga)          # 该球没有单独号码时用它的全局号
+        sa = ba.get(b, ga)
         sb = bb.get(b, gb)
-        inter = sorted(sa & sb)
+        if _ncut is not None:
+            sb = sb[:_ncut]
+        _sset = set(sa)
+        inter = [x for x in sb if x in _sset]
         inter_all += inter
         rows.append({
             "球位": f"第{b}球",
             "①号码": "、".join(f"{x:02d}" for x in sorted(sa)) or "（空）",
-            "②号码": "、".join(f"{x:02d}" for x in sorted(sb)) or "（空）",
+            "②号码": "、".join(f"{x:02d}" for x in sb) or "（空）",
             "交集": "、".join(f"{x:02d}" for x in inter) or "（空）",
             "交集数": len(inter),
         })
