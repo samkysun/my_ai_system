@@ -10044,12 +10044,19 @@ def render_finance_page():
                 _payer, "报销人" if _kind == "支出" else "收款人", str(_date),
                 _ucol.get(_payer, {}).get("color", "#c0392b"))),
                 unsafe_allow_html=True)
-            _ok = _can_reg and st.form_submit_button("💾 保存这笔", type="primary",
-                                        use_container_width=True)
+            st.markdown("---")
+            _confirm = st.checkbox(
+                "✅ 请确认所有内容正确 —— 一旦存储，不能修改"
+                "（填错需联系财务管理员在台账里更正）", key="fin_confirm")
+            _ok = _can_reg and st.form_submit_button("💾 确认无误，保存这笔",
+                                                     type="primary",
+                                                     use_container_width=True)
         if _ok:
             _cat_final = (_new_cat.strip()
                           if str(_cat).startswith("＋") else _cat)
-            if not _item.strip() or float(_amount) <= 0:
+            if not _confirm:
+                st.error("请先勾选上面的「✅ 请确认所有内容正确 —— 一旦存储，不能修改」")
+            elif not _item.strip() or float(_amount) <= 0:
                 st.error("事项和金额（>0）必须填写")
             elif str(_cat).startswith("＋") and not _cat_final:
                 st.error("选了「新增类别」，请填写新类别名称")
