@@ -9796,11 +9796,17 @@ def render_finance_page():
                     _new_cat = st.text_input(
                         "新类别名称（如：工程款、租金、押金）",
                         key="fin_newcat", placeholder="输入后保存即永久可选")
+                _pidx = (payers.index(_cu) if (_cu and _cu in payers) else 0)
                 _payer = st.selectbox(("支出人" if _kind == "支出" else "收入人"),
-                                      payers, key="fin_payer")
+                                      payers, index=_pidx, key="fin_payer")
+                if _cu and _cu in payers:
+                    st.caption(f"已自动绑定登录人：**{_cu}**"
+                               + ("（财务管理员可改）" if _is_fin_admin else "（仅本人）"))
             _d, _e = st.columns(2)
             with _d:
-                _approver = st.selectbox("审批人", approvers, key="fin_appr")
+                _aidx = (approvers.index(_cu) if (_cu and _cu in approvers) else 0)
+                _approver = st.selectbox("审批人", approvers, index=_aidx,
+                                         key="fin_appr")
             with _e:
                 _note = st.text_area("备注（每笔必填区域，可写多行）", height=90,
                                      placeholder="如：出差珠海—广州往返，含发票号 12345678",
@@ -9808,6 +9814,11 @@ def render_finance_page():
             _files = st.file_uploader("单据照片（可多张，自动压缩）",
                                       type=["png", "jpg", "jpeg", "webp", "bmp"],
                                       accept_multiple_files=True, key="fin_files")
+            st.caption("报销人电子签章（保存时自动生成，随记录存档）")
+            st.markdown(_fin_seal_html(_fin_seal_svg(
+                _payer, "报销人" if _kind == "支出" else "收款人", str(_date),
+                _ucol.get(_payer, {}).get("color", "#c0392b"))),
+                unsafe_allow_html=True)
             _ok = _can_reg and st.form_submit_button("💾 保存这笔", type="primary",
                                         use_container_width=True)
         if _ok:
@@ -9828,6 +9839,7 @@ def render_finance_page():
                     "date": str(_date), "place": _place.strip(),
                     "item": _item.strip(), "category": _cat_final,
                     "amount": round(float(_amount), 2),
+                    "created_by": _cu,
                     "payer": _payer, "approver": _approver,
                     "note": _note.strip(), "status": "待核销",
                     "settle_month": str(_date)[:7],
@@ -9992,7 +10004,11 @@ def render_finance_page():
                 if _cc[3].checkbox("核销", key=f"fin_ck_{_r['id']}"):
                     _sel_ids.append(_r["id"])
                 _fin_show_images(_r["id"], "chk")
-            _appr = st.selectbox("核销审批人", approvers, key="fin_chk_appr")
+            _aidx2 = (approvers.index(_cu) if (_cu and _cu in approvers) else 0)
+            _appr = st.selectbox("核销审批人", approvers, index=_aidx2,
+                                 key="fin_chk_appr")
+            if _cu:
+                st.caption(f"本次核销将以登录人 **{_cu}** 的身份签发电子签章")
             if _can_settle and st.button("✅ 核销所选（生成电子签章并归档）", type="primary",
                          key="fin_chk_go"):
                 if not _sel_ids:
@@ -10008,6 +10024,7 @@ def render_finance_page():
                             continue
                         _rec["status"] = "已核销"
                         _rec["settled_at"] = datetime.now().isoformat(timespec="seconds")
+                        _rec["settled_by"] = _cu
                         _rec["seal"] = _seal
                         _rec["settle_month"] = _rec.get("settle_month") or _rec["date"][:7]
                         if _fin_save_record(_rec):
