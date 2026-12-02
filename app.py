@@ -9988,6 +9988,37 @@ def render_finance_page():
                     + "）　报销人 / 审批人可在下面自行选择")
         else:
             st.warning("当前未检测到登录账号，请先登录后再录入")
+        # ---- 表单外选择器：切「自定义」时能立即出现输入框（form 内不会刷新）----
+        _cats = _fin_cats(_kind)
+        _po1, _po2 = st.columns(2)
+        with _po1:
+            _cat = st.selectbox("类别（可新增）", _cats + ["＋ 新增类别…"],
+                                key="fin_cat")
+            _new_cat = ""
+            if str(_cat).startswith("＋"):
+                _new_cat = st.text_input(
+                    "新类别名称（如：工程款、租金、押金）",
+                    key="fin_newcat", placeholder="输入后保存即永久可选")
+        with _po2:
+            if _kind == "支出":
+                _payer = _my_name or _cu or ""
+                st.text_input("支出人（必须是登录人，不可修改）",
+                              value=_payer, disabled=True,
+                              key="fin_payer_fixed")
+                if not _payer:
+                    st.caption("⚠️ 未识别登录人，请先登录")
+            else:
+                _pidx = (payers.index(_cu) if (_cu and _cu in payers) else 0)
+                _payer_sel = st.selectbox(
+                    "收入人（可选，也可自己输入名字）",
+                    payers + ["＋ 自定义姓名…"], index=_pidx,
+                    key="fin_payer")
+                if str(_payer_sel).startswith("＋"):
+                    _payer = st.text_input(
+                        "输入姓名（会自动加入人员名单）",
+                        key="fin_payer_new", placeholder="如：张三").strip()
+                else:
+                    _payer = _payer_sel
         with st.form("fin_form", clear_on_submit=True):
             _a, _b, _c = st.columns(3)
             with _a:
@@ -10001,43 +10032,12 @@ def render_finance_page():
                 _amount = st.number_input("金额（元）", 0.0, 1e9, 0.0, 0.01,
                                           key="fin_amt")
             with _c:
-                _cats = _fin_cats(_kind)
-                _cat = st.selectbox("类别", _cats + ["＋ 新增类别…"],
-                                    key="fin_cat")
-                _new_cat = ""
-                if str(_cat).startswith("＋"):
-                    _new_cat = st.text_input(
-                        "新类别名称（如：工程款、租金、押金）",
-                        key="fin_newcat", placeholder="输入后保存即永久可选")
-                if _kind == "支出":
-                    _payer = _my_name or _cu or ""
-                    st.text_input("支出人（必须是登录人，不可修改）",
-                                  value=_payer, disabled=True,
-                                  key="fin_payer_fixed")
-                    if not _payer:
-                        st.caption("⚠️ 未识别登录人，请先登录")
-                else:
-                    _pidx = (payers.index(_cu) if (_cu and _cu in payers) else 0)
-                    _payer_sel = st.selectbox(
-                        "收入人（可选，也可自己输入名字）",
-                        payers + ["＋ 自定义姓名…"], index=_pidx,
-                        key="fin_payer")
-                    _payer_custom = ""
-                    if str(_payer_sel).startswith("＋"):
-                        _payer_custom = st.text_input(
-                            "输入姓名（会自动加入人员名单）",
-                            key="fin_payer_new", placeholder="如：张三")
-                    _payer = (_payer_custom.strip()
-                              if str(_payer_sel).startswith("＋") else _payer_sel)
-            _d, _e = st.columns(2)
-            with _d:
                 _aidx = (approvers.index(_cu) if (_cu and _cu in approvers) else 0)
                 _approver = st.selectbox("审批人", approvers, index=_aidx,
                                          key="fin_appr")
-            with _e:
-                _note = st.text_area("备注（每笔必填区域，可写多行）", height=90,
-                                     placeholder="如：出差珠海—广州往返，含发票号 12345678",
-                                     key="fin_note")
+            _note = st.text_area("备注（每笔必填区域，可写多行）", height=90,
+                                 placeholder="如：出差珠海—广州往返，含发票号 12345678",
+                                 key="fin_note")
             _files = st.file_uploader("单据照片（可多张，自动压缩）",
                                       type=["png", "jpg", "jpeg", "webp", "bmp"],
                                       accept_multiple_files=True, key="fin_files")
@@ -10233,6 +10233,35 @@ def render_finance_page():
                         _rid3 = _esel.split("｜")[0]
                         _r3 = next((x for x in recs if x["id"] == _rid3), None)
                         if _r3:
+                            # 人员/审批人放在表单外，选「自定义」才能立刻出现输入框
+                            _pe1, _pe2 = st.columns(2)
+                            _pay_opts = payers + ["＋ 自定义姓名…"]
+                            _pay_idx = (payers.index(_r3["payer"])
+                                        if _r3.get("payer") in payers else 0)
+                            _npay_sel = _pe1.selectbox(
+                                "人员（管理员可选任何人）", _pay_opts,
+                                index=_pay_idx, key="fe_payer")
+                            if str(_npay_sel).startswith("＋"):
+                                _npay = _pe1.text_input(
+                                    "输入人员真实姓名",
+                                    value=str(_r3.get("payer") or ""),
+                                    key="fe_payer_new")
+                            else:
+                                _npay = _npay_sel
+                            _app_opts = approvers + ["＋ 自定义姓名…"]
+                            _app_idx = (approvers.index(_r3["approver"])
+                                        if _r3.get("approver") in approvers else 0)
+                            _napp_sel = _pe2.selectbox(
+                                "审批人（管理员可选任何人）", _app_opts,
+                                index=_app_idx, key="fe_appr")
+                            if str(_napp_sel).startswith("＋"):
+                                _napp = _pe2.text_input(
+                                    "输入审批人真实姓名",
+                                    value=str(_r3.get("approver") or ""),
+                                    key="fe_appr_new")
+                            else:
+                                _napp = _napp_sel
+                            st.caption(f"当前：人员 **{_npay}**　审批人 **{_napp}**")
                             with st.form("fin_edit_form"):
                                 _e1, _e2, _e3 = st.columns(3)
                                 _nd = _e1.date_input("日期", value=datetime.strptime(
@@ -10250,32 +10279,8 @@ def render_finance_page():
                                 _namt = _e5.number_input("金额", 0.0, 1e9,
                                                          float(_r3.get("amount") or 0), 0.01,
                                                          key="fe_amt")
-                                _pay_opts = payers + ["＋ 自定义姓名…"]
-                                _pay_idx = (payers.index(_r3["payer"])
-                                            if _r3.get("payer") in payers else 0)
-                                _npay_sel = _e6.selectbox(
-                                    "人员（管理员可选任何人）", _pay_opts,
-                                    index=_pay_idx, key="fe_payer")
-                                if str(_npay_sel).startswith("＋"):
-                                    _npay = st.text_input(
-                                        "输入人员真实姓名", value=str(_r3.get("payer") or ""),
-                                        key="fe_payer_new")
-                                else:
-                                    _npay = _npay_sel
+                                _pay_opts2 = None
                                 _e7, _e8, _e9 = st.columns(3)
-                                _app_opts = approvers + ["＋ 自定义姓名…"]
-                                _app_idx = (approvers.index(_r3["approver"])
-                                            if _r3.get("approver") in approvers else 0)
-                                _napp_sel = _e7.selectbox(
-                                    "审批人（管理员可选任何人）", _app_opts,
-                                    index=_app_idx, key="fe_appr")
-                                if str(_napp_sel).startswith("＋"):
-                                    _napp = st.text_input(
-                                        "输入审批人真实姓名",
-                                        value=str(_r3.get("approver") or ""),
-                                        key="fe_appr_new")
-                                else:
-                                    _napp = _napp_sel
                                 _nstt = _e8.selectbox("状态", ["待核销", "已核销", "已审批"],
                                                       index=(0 if _r3.get("status") != "已核销" else 1),
                                                       key="fe_status")
