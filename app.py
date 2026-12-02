@@ -9517,6 +9517,34 @@ def _fin_save_user(name, role, color):
     return _fin_put(_FIN_SRC_USR, name, _j.dumps(obj, ensure_ascii=False))
 
 
+_FIN_SRC_CAT = "财务·类别"
+
+
+def _fin_cats(kind):
+    """类别 = 内置 + 自定义（按 支出/收入 分开）"""
+    base = list(_FIN_CATS if kind == "支出" else _FIN_INC_CATS)
+    extra = []
+    for r in _fin_query(_FIN_SRC_CAT + "%"):
+        t = str(r.get("title") or "")
+        if t.startswith(kind + "|"):
+            nm = t.split("|", 1)[1].strip()
+            if nm:
+                extra.append(nm)
+    out = base + [x for x in sorted(set(extra)) if x not in base]
+    return out
+
+
+def _fin_add_cat(kind, name):
+    name = (name or "").strip()
+    if not name:
+        return False
+    return _fin_put(_FIN_SRC_CAT, f"{kind}|{name}", name)
+
+
+def _fin_del_cat(kind, name):
+    return _fin_del(_FIN_SRC_CAT, f"{kind}|{name}")
+
+
 def _fin_load_records(force=False):
     """记录（不含图片）；会话缓存 15 秒"""
     import json as _j
@@ -9687,8 +9715,14 @@ def render_finance_page():
                 _amount = st.number_input("金额（元）", 0.0, 1e9, 0.0, 0.01,
                                           key="fin_amt")
             with _c:
-                _cats = _FIN_CATS if _kind == "支出" else _FIN_INC_CATS
-                _cat = st.selectbox("类别", _cats, key="fin_cat")
+                _cats = _fin_cats(_kind)
+                _cat = st.selectbox("类别", _cats + ["＋ 新增类别…"],
+                                    key="fin_cat")
+                _new_cat = ""
+                if str(_cat).startswith("＋"):
+                    _new_cat = st.text_input(
+                        "新类别名称（如：工程款、租金、押金）",
+                        key="fin_newcat", placeholder="输入后保存即永久可选")
                 _payer = st.selectbox(("支出人" if _kind == "支出" else "收入人"),
                                       payers, key="fin_payer")
             _d, _e = st.columns(2)
@@ -9704,15 +9738,22 @@ def render_finance_page():
             _ok = st.form_submit_button("💾 保存这笔", type="primary",
                                         use_container_width=True)
         if _ok:
+            _cat_final = (_new_cat.strip()
+                          if str(_cat).startswith("＋") else _cat)
             if not _item.strip() or float(_amount) <= 0:
                 st.error("事项和金额（>0）必须填写")
+            elif str(_cat).startswith("＋") and not _cat_final:
+                st.error("选了「新增类别」，请填写新类别名称")
             else:
+                if str(_cat).startswith("＋"):
+                    _fin_add_cat(_kind, _cat_final)
+                    st.toast(f"已新增类别：{_cat_final}")
                 import uuid
                 _rid = uuid.uuid4().hex[:12]
                 _rec = {
                     "id": _rid, "kind": _kind,
                     "date": str(_date), "place": _place.strip(),
-                    "item": _item.strip(), "category": _cat,
+                    "item": _item.strip(), "category": _cat_final,
                     "amount": round(float(_amount), 2),
                     "payer": _payer, "approver": _approver,
                     "note": _note.strip(), "status": "待核销",
