@@ -8082,11 +8082,12 @@ def _kill_backtest(tp, per, seq, ks, pools, idxs, i1, i2, W, kk, amap, tag="升�
             "removed": removed / max(nper, 1), "detail": detail}
 
 
-def _kill_auto_matrix(tps, seq, ks, pools, t, W, kk, amap, kidx, act=None):
+def _kill_auto_matrix(tps, seq, ks, pools, t, W, kk, amap, kidx, act=None,
+                      cov_lo=7, cov_hi=17):
     """全属性 × 全部球位跑一遍
-    返回 (属性×球位矩阵行, 各球分拆行, 逐条明细行)
-    所有杀号一律写成「杀：属性 类」，方便全自动智能核算逐条识别
-    act 给定时，格子后面带 ✅/❌ 并多一列「本期命中」"""
+    cov_lo~cov_hi：一个号必须被这么多条属性杀号命中才算「绝杀」
+                  （用户规则：7~17 条为绝杀；6 条及以下不杀）
+    返回 (属性×球位矩阵行, 各球分拆行, 逐条明细行)"""
     nb = _KILL_NB
     per_ball = {b: {"attrs": {}, "nums": set(), "cov": Counter()}
                 for b in range(1, nb + 1)}
@@ -8123,22 +8124,31 @@ def _kill_auto_matrix(tps, seq, ks, pools, t, W, kk, amap, kidx, act=None):
             row["本期命中"] = f"{hit}/{nb}"
         rows.append(row)
     balls = []
+    _lo_c = max(1, int(cov_lo))
+    _hi_c = max(_lo_c, int(cov_hi))
     for b in range(1, nb + 1):
         lo, hi = pools[b]
-        nums = sorted(per_ball[b]["nums"])
-        left = [n for n in range(lo, hi + 1) if n not in per_ball[b]["nums"]]
+        _cov = per_ball[b]["cov"]
+        # 绝杀：命中条数落在 [cov_lo, cov_hi] 的号才杀；不足的不杀
+        kill_set = {n for n, c in _cov.items() if _lo_c <= c <= _hi_c}
+        nums = sorted(kill_set)
+        weak = sorted(n for n in per_ball[b]["nums"] if n not in kill_set)
+        left = [n for n in range(lo, hi + 1) if n not in kill_set]
         d = {"球位": f"第{b}球", "号码池": f"{lo}~{hi}",
              "各属性杀类": "；".join(f"杀：{tp} {v}"
                                     for tp, v in per_ball[b]["attrs"].items() if v),
              "累计杀号次数": "、".join(
                  f"{n:02d}({c})" for n, c in
-                 sorted(per_ball[b]["cov"].items(), key=lambda kv: (-kv[1], kv[0]))),
+                 sorted(_cov.items(), key=lambda kv: (-kv[1], kv[0]))),
+             f"命中不在{_lo_c}~{_hi_c}条（不杀）": "、".join(
+                 f"{x:02d}" for x in weak) or "—",
+             f"绝杀（{_lo_c}~{_hi_c}条）": "、".join(f"{x:02d}" for x in nums) or "—",
              "杀号并集": "、".join(f"{x:02d}" for x in nums),
              "删除个数": len(nums), "剩余个数": len(left),
              "剩余号": "、".join(f"{x:02d}" for x in left)}
         if act is not None:
             d["实际号"] = f"{act[b - 1]:02d}"
-            d["并集是否误杀"] = "❌ 是" if act[b - 1] in per_ball[b]["nums"] else "✅ 否"
+            d["并集是否误杀"] = "❌ 是" if act[b - 1] in kill_set else "✅ 否"
         balls.append(d)
     return rows, balls, longs
 
@@ -8383,7 +8393,11 @@ def render_kill_page():
     st.caption("点一下把所有属性在 7 个球位上都算一遍：① 属性 × 球位结果表 ② 按球位合并的"
                "杀号 / 剩余号 ③ 按球位分别推送到「全自动智能分析」看板。"
                "用的是上面选的球位口径 / 窗口 / 每球杀几个。")
-    _cg1, _cg2 = st.columns([1, 2])
+    _cg0, _cg1, _cg2 = st.columns([1.4, 1, 2])
+    with _cg0:
+        _cov_rng = st.slider("绝杀区间：被几条杀号命中才杀（默认 7~17，1~6 不杀）",
+                             1, 17, (7, 17), key="kp_covrng")
+        _cov_lo, _cov_hi = int(_cov_rng[0]), int(_cov_rng[1])
     with _cg1:
         _auto_go = st.button("🚀 一键：核算 + 分拆7球推送", key="kp_auto_go",
                              type="primary", use_container_width=True,
@@ -8391,13 +8405,16 @@ def render_kill_page():
                                   "拆成 7 条推送到看板")
     with _cg2:
         st.caption(f"当前设置：{_tbl}｜窗口 {_W} 期｜每球杀 {_kk} 个｜"
-                   f"属性 {len(_KILL_TYPES)} 个　→　核算后自动拆 {_KILL_NB} 条推送")
+                   f"属性 {len(_KILL_TYPES)} 个｜绝杀区间 {_cov_lo}~{_cov_hi} 条"
+                   f"　→　核算后自动拆 {_KILL_NB} 条推送")
     if _auto_go:
         with st.spinner("全自动核算中…"):
             _mrows, _brows, _longs = _kill_auto_matrix(
-                _KILL_TYPES, _seq, ks, _pools, _t, _W, _kk, amap, _kidx_t, _act)
+                _KILL_TYPES, _seq, ks, _pools, _t, _W, _kk, amap, _kidx_t, _act,
+                cov_lo=_cov_lo, cov_hi=_cov_hi)
         st.session_state["kp_auto"] = {
             "period": _pick, "tbl": _tbl, "W": _W, "kk": _kk,
+            "cov_lo": _cov_lo, "cov_hi": _cov_hi,
             "mrows": _mrows, "brows": _brows, "longs": _longs,
             "ts": datetime.now().strftime("%H:%M:%S")}
         # 一次算完 7 球 → 自动拆成 7 条推送
