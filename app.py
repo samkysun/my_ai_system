@@ -10364,6 +10364,11 @@ def render_finance_page():
             _pm = sorted(_pend_df["month"].unique(), reverse=True)
             _sel_m = st.selectbox("核销月份", _pm, key="fin_chk_m")
             _sub = _pend_df[_pend_df["month"] == _sel_m].sort_values("date")
+            _only_mine = st.checkbox(
+                f"只看「审批人 = 我（{_my_name or _cu}）」的记录", value=False,
+                key="fin_chk_mine")
+            if _only_mine and _my_name:
+                _sub = _sub[_sub["approver"] == _my_name]
             st.caption(f"{_sel_m} 待核销 {len(_sub)} 笔，合计 ¥{_sub['amount'].sum():,.2f}")
             _sel_ids = []
             for _, _r in _sub.iterrows():
