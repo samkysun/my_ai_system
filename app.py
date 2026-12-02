@@ -302,14 +302,20 @@ def _board_cloud_read():
     if not client:
         return []
     try:
-        rows = (client.table(_BOARD_TABLE)
-                .select("source,title,content,updated_at")
-                .order("updated_at", desc=False)
-                .execute().data) or []
+        _q = (client.table(_BOARD_TABLE)
+              .select("source,title,content,updated_at")
+              .order("updated_at", desc=False))
+        try:
+            # 服务端就排除财务数据（含图片），避免拖慢分析看板
+            _q = _q.not_.like("source", "财务*")
+        except Exception:
+            pass
+        rows = (_q.execute().data) or []
         out = []
         for r in rows:
-            if str(r.get("source", "")).startswith("__"):
-                continue          # 轮盘等内部数据不进入看板
+            _src0 = str(r.get("source", ""))
+            if _src0.startswith("__") or _src0.startswith("财务"):
+                continue          # 轮盘内部数据 / 财务单据 不进入分析看板
             out.append({
                 "source": r.get("source", ""),
                 "title": r.get("title", ""),
@@ -9387,12 +9393,583 @@ def render_auto_ai_page():
 _TAB_PAGES = ["📐 多维分析", "🔗 深度联动", "🧠 AI推演", "🧬 属性融合"]
 _WORKBENCH = "🧩 分析工作台"
 
+# ==========================================================================
+#  财务系统（支出 / 收入 / 单据 / 查询 / 月度汇总 / 审批核销 / 电子签章）
+#  数据存 Supabase 的 ai_board 表，用 source 区分：
+#    财务·记录  title=记录ID   content=JSON（不含图片）
+#    财务·单据  title=记录ID|序号  content=dataURL（图片单独一行，按需加载）
+#    财务·用户  title=姓名      content=JSON（角色/签章颜色/签章编号）
+# ==========================================================================
+_FIN_SRC_REC = "财务·记录"
+_FIN_SRC_IMG = "财务·单据"
+_FIN_SRC_USR = "财务·用户"
+_FIN_CATS = ["交通费", "餐饮费", "住宿费", "办公费", "通讯费",
+             "招待费", "差旅补贴", "其他"]
+_FIN_INC_CATS = ["货款", "服务费", "报销返还", "利息", "其他收入"]
+
+
+def _fin_client():
+    try:
+        return get_supabase_client()
+    except Exception:
+        return None
+
+
+def _fin_query(src_like="财务%", limit=None):
+    c = _fin_client()
+    if not c:
+        return []
+    try:
+        q = (c.table(_BOARD_TABLE).select("source,title,content,updated_at")
+             .like("source", src_like).order("updated_at", desc=False))
+        if limit:
+            q = q.limit(limit)
+        return q.execute().data or []
+    except Exception:
+        return []
+
+
+def _fin_put(source, title, content):
+    c = _fin_client()
+    if not c:
+        return False
+    try:
+        c.table(_BOARD_TABLE).upsert(
+            {"source": source, "title": title, "content": content,
+             "updated_at": datetime.now().isoformat(timespec="seconds")},
+            on_conflict="source,title").execute()
+        return True
+    except Exception:
+        return False
+
+
+def _fin_del(source, title):
+    c = _fin_client()
+    if not c:
+        return False
+    try:
+        c.table(_BOARD_TABLE).delete() \
+            .eq("source", source).eq("title", title).execute()
+        return True
+    except Exception:
+        return False
+
+
+def _fin_code(name):
+    import hashlib
+    return hashlib.md5((name or "x").encode("utf-8")).hexdigest()[:8].upper()
+
+
+def _fin_seal_svg(name, role="报销人", date_str="", color="#c0392b",
+                  extra="", size=170):
+    """生成电子签章 SVG（浏览器字体渲染，不需要本机字体文件）"""
+    import html as _h
+    nm = _h.escape(str(name or ""))
+    rl = _h.escape(str(role or ""))
+    dt = _h.escape(str(date_str or ""))
+    ex = _h.escape(str(extra or ""))
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}"
+ viewBox="0 0 200 200">
+  <circle cx="100" cy="100" r="95" fill="none" stroke="{color}" stroke-width="5"/>
+  <circle cx="100" cy="100" r="86" fill="none" stroke="{color}" stroke-width="1.6"
+          stroke-dasharray="4 3"/>
+  <text x="100" y="48" text-anchor="middle" font-size="15" fill="{color}"
+        font-family="'Microsoft YaHei',SimHei,sans-serif" letter-spacing="4">电子签章</text>
+  <text x="100" y="100" text-anchor="middle" font-size="30" fill="{color}"
+        font-family="'Microsoft YaHei',SimHei,sans-serif">{nm}</text>
+  <text x="100" y="128" text-anchor="middle" font-size="14" fill="{color}"
+        font-family="'Microsoft YaHei',SimHei,sans-serif">{rl}</text>
+  <text x="100" y="150" text-anchor="middle" font-size="12" fill="{color}"
+        font-family="'Microsoft YaHei',SimHei,sans-serif">{dt}</text>
+  <text x="100" y="170" text-anchor="middle" font-size="10" fill="{color}"
+        font-family="'Microsoft YaHei',SimHei,sans-serif">NO.{_fin_code(name)} {ex}</text>
+</svg>"""
+
+
+def _fin_seal_html(svg, width=170):
+    return (f"<div style='display:inline-block'>{svg}</div>")
+
+
+def _fin_load_users():
+    rows = _fin_query(_FIN_SRC_USR + "%")
+    out = []
+    for r in rows:
+        try:
+            import json as _j
+            obj = _j.loads(r.get("content") or "{}")
+            if obj.get("name"):
+                out.append(obj)
+        except Exception:
+            pass
+    if not out:
+        out = [{"name": "周XX", "role": "报销人", "color": "#c0392b"},
+               {"name": "李XX", "role": "审批人", "color": "#1f6feb"},
+               {"name": "王XX", "role": "审批人", "color": "#1f6feb"}]
+        for u in out:
+            _fin_put(_FIN_SRC_USR, u["name"],
+                     __import__("json").dumps(u, ensure_ascii=False))
+    return out
+
+
+def _fin_save_user(name, role, color):
+    import json as _j
+    obj = {"name": name, "role": role, "color": color, "code": _fin_code(name)}
+    return _fin_put(_FIN_SRC_USR, name, _j.dumps(obj, ensure_ascii=False))
+
+
+def _fin_load_records(force=False):
+    """记录（不含图片）；会话缓存 15 秒"""
+    import json as _j
+    import time as _t
+    now = _t.time()
+    cache = st.session_state.get("_fin_rec") or {}
+    if (not force) and cache.get("ts") and (now - cache["ts"] < 15):
+        return cache["items"]
+    rows = _fin_query(_FIN_SRC_REC + "%")
+    items = []
+    for r in rows:
+        try:
+            obj = _j.loads(r.get("content") or "{}")
+            if obj.get("id"):
+                obj["_updated"] = r.get("updated_at")
+                items.append(obj)
+        except Exception:
+            pass
+    st.session_state["_fin_rec"] = {"ts": now, "items": items}
+    return items
+
+
+def _fin_save_record(rec):
+    import json as _j
+    rec.pop("_updated", None)
+    ok = _fin_put(_FIN_SRC_REC, rec["id"],
+                  _j.dumps(rec, ensure_ascii=False))
+    st.session_state.pop("_fin_rec", None)
+    return ok
+
+
+def _fin_del_record(rec_id):
+    for r in _fin_query(_FIN_SRC_IMG + "%"):
+        if str(r.get("title") or "").startswith(rec_id + "|"):
+            _fin_del(_FIN_SRC_IMG, r["title"])
+    ok = _fin_del(_FIN_SRC_REC, rec_id)
+    st.session_state.pop("_fin_rec", None)
+    return ok
+
+
+def _fin_img_save(rec_id, files):
+    import base64
+    import io
+    n = 0
+    try:
+        from PIL import Image
+    except Exception:
+        Image = None
+    for i, f in enumerate(files or []):
+        try:
+            raw = f.getvalue()
+            data = None
+            if Image is not None:
+                try:
+                    im = Image.open(io.BytesIO(raw))
+                    im = im.convert("RGB")
+                    im.thumbnail((1100, 1100))
+                    buf = io.BytesIO()
+                    im.save(buf, format="JPEG", quality=68, optimize=True)
+                    data = ("data:image/jpeg;base64,"
+                            + base64.b64encode(buf.getvalue()).decode())
+                except Exception:
+                    data = None
+            if data is None:
+                import mimetypes
+                mt = mimetypes.guess_type(f.name or "")[0] or "image/jpeg"
+                if not mt.startswith("image/"):
+                    continue
+                data = f"data:{mt};base64," + base64.b64encode(raw).decode()
+            _fin_put(_FIN_SRC_IMG, f"{rec_id}|{i:02d}", data)
+            n += 1
+        except Exception:
+            continue
+    return n
+
+
+def _fin_img_load(rec_id, force=False):
+    key = f"_fin_img::{rec_id}"
+    if (not force) and key in st.session_state:
+        return st.session_state[key]
+    out = []
+    for r in _fin_query(_FIN_SRC_IMG + "%"):
+        t = str(r.get("title") or "")
+        if t.startswith(rec_id + "|"):
+            out.append({"title": t, "data": r.get("content") or ""})
+    out.sort(key=lambda x: x["title"])
+    st.session_state[key] = out
+    return out
+
+
+def _fin_show_images(rec_id, key_prefix="fin_img"):
+    """单据：默认折叠，点开才加载并显示图片"""
+    with st.expander("📎 单据（点击展开查看图片）", expanded=False):
+        if st.button("🔍 加载单据图片", key=f"{key_prefix}_load_{rec_id}"):
+            imgs = _fin_img_load(rec_id, force=True)
+        else:
+            imgs = st.session_state.get(f"_fin_img::{rec_id}") or []
+        if not imgs:
+            st.caption("暂无单据图片（或未点加载）")
+            return
+        cols = st.columns(3)
+        for i, im in enumerate(imgs):
+            with cols[i % 3]:
+                try:
+                    st.image(im["data"], caption=f"单据{i + 1}",
+                             use_container_width=True)
+                except Exception:
+                    st.caption(f"单据{i + 1} 读取失败")
+
+
+def _fin_rec_label(r):
+    return (f"{r.get('date', '')}｜{r.get('kind', '支出')}｜"
+            f"{r.get('item', '')}｜{float(r.get('amount') or 0):,.2f}｜"
+            f"{r.get('payer', '')}")
+
+
+def render_finance_page():
+    """💰 财务系统"""
+    import json as _j
+    st.title("💰 财务系统")
+    st.caption("支出 / 收入登记 · 单据照片 · 查询 · 月度汇总 · 审批核销 · 电子签章")
+
+    users = _fin_load_users()
+    payers = [u["name"] for u in users if u.get("role") == "报销人"] or \
+             [u["name"] for u in users]
+    approvers = [u["name"] for u in users if u.get("role") == "审批人"] or \
+                [u["name"] for u in users]
+    _ucol = {u["name"]: u for u in users}
+
+    recs = _fin_load_records()
+    if not recs:
+        st.info("还没有任何记录。下面「① 登记」里添加第一笔即可（数据存在云端，刷新不丢）。")
+
+    # ---------------- 顶部指标 ----------------
+    import pandas as _pd
+    _df_all = _pd.DataFrame(recs) if recs else _pd.DataFrame(
+        columns=["kind", "date", "amount", "status", "payer", "place", "item"])
+    if not _df_all.empty:
+        _df_all["amount"] = _pd.to_numeric(_df_all["amount"], errors="coerce").fillna(0)
+        _df_all["month"] = _df_all["date"].astype(str).str[:7]
+        _cur_m = datetime.now().strftime("%Y-%m")
+        _cm = _df_all[_df_all["month"] == _cur_m]
+        _exp = float(_cm[_cm["kind"] == "支出"]["amount"].sum())
+        _inc = float(_cm[_cm["kind"] == "收入"]["amount"].sum())
+        _pend = int((_df_all["status"] == "待核销").sum())
+        _c1, _c2, _c3, _c4 = st.columns(4)
+        _c1.metric(f"{_cur_m} 支出", f"¥{_exp:,.2f}")
+        _c2.metric(f"{_cur_m} 收入", f"¥{_inc:,.2f}")
+        _c3.metric(f"{_cur_m} 结余", f"¥{_inc - _exp:,.2f}")
+        _c4.metric("待核销", f"{_pend} 笔")
+
+    _t_rec, _t_qry, _t_mon, _t_chk, _t_arc, _t_usr = st.tabs(
+        ["① 登记", "② 台账查询", "③ 月度汇总", "④ 审批核销", "⑤ 存档", "⑥ 用户与签章"])
+
+    # ================= ① 登记 =================
+    with _t_rec:
+        _kind = st.radio("类型", ["支出", "收入"], horizontal=True, key="fin_kind")
+        with st.form("fin_form", clear_on_submit=True):
+            _a, _b, _c = st.columns(3)
+            with _a:
+                _date = st.date_input("日期", value=datetime.now().date(),
+                                      key="fin_date")
+                _place = st.text_input("地点", placeholder="如：珠海",
+                                       key="fin_place")
+            with _b:
+                _item = st.text_input("事项", placeholder="如：珠海至广州高速费",
+                                      key="fin_item")
+                _amount = st.number_input("金额（元）", 0.0, 1e9, 0.0, 0.01,
+                                          key="fin_amt")
+            with _c:
+                _cats = _FIN_CATS if _kind == "支出" else _FIN_INC_CATS
+                _cat = st.selectbox("类别", _cats, key="fin_cat")
+                _payer = st.selectbox(("支出人" if _kind == "支出" else "收入人"),
+                                      payers, key="fin_payer")
+            _d, _e = st.columns(2)
+            with _d:
+                _approver = st.selectbox("审批人", approvers, key="fin_appr")
+            with _e:
+                _note = st.text_input("备注", key="fin_note")
+            _files = st.file_uploader("单据照片（可多张，自动压缩）",
+                                      type=["png", "jpg", "jpeg", "webp", "bmp"],
+                                      accept_multiple_files=True, key="fin_files")
+            _ok = st.form_submit_button("💾 保存这笔", type="primary",
+                                        use_container_width=True)
+        if _ok:
+            if not _item.strip() or float(_amount) <= 0:
+                st.error("事项和金额（>0）必须填写")
+            else:
+                import uuid
+                _rid = uuid.uuid4().hex[:12]
+                _rec = {
+                    "id": _rid, "kind": _kind,
+                    "date": str(_date), "place": _place.strip(),
+                    "item": _item.strip(), "category": _cat,
+                    "amount": round(float(_amount), 2),
+                    "payer": _payer, "approver": _approver,
+                    "note": _note.strip(), "status": "待核销",
+                    "settle_month": str(_date)[:7],
+                    "created_at": datetime.now().isoformat(timespec="seconds"),
+                    "settled_at": "", "seal": "",
+                    "payer_seal": _fin_seal_svg(_payer, "报销人" if _kind == "支出"
+                                                else "收款人", str(_date),
+                                                _ucol.get(_payer, {}).get("color", "#c0392b")),
+                }
+                if _fin_save_record(_rec):
+                    _n = _fin_img_save(_rid, _files)
+                    st.success(f"已保存：{_kind} {_item} ¥{float(_amount):,.2f}"
+                               + (f"（附 {_n} 张单据）" if _n else ""))
+                    st.markdown(_fin_seal_html(_rec["payer_seal"]),
+                                unsafe_allow_html=True)
+                    st.rerun()
+                else:
+                    st.error("保存失败：检查 Supabase 连接")
+
+    # ================= ② 查询 =================
+    with _t_qry:
+        if recs:
+            _f1, _f2, _f3, _f4, _f5 = st.columns(5)
+            _df_all["year"] = _df_all["date"].astype(str).str[:4]
+            _df_all["day"] = _df_all["date"].astype(str)
+            with _f1:
+                _y = st.selectbox("年", ["全部"] + sorted(_df_all["year"].unique(),
+                                                        reverse=True), key="fin_qy")
+            with _f2:
+                _ms = sorted(_df_all["month"].unique(), reverse=True)
+                if _y != "全部":
+                    _ms = [m for m in _ms if m.startswith(_y)]
+                _m = st.selectbox("月", ["全部"] + _ms, key="fin_qm")
+            with _f3:
+                _ds = sorted(_df_all["day"].unique(), reverse=True)
+                if _m != "全部":
+                    _ds = [d for d in _ds if d.startswith(_m)]
+                _dsel = st.selectbox("日", ["全部"] + _ds, key="fin_qd")
+            with _f4:
+                _ps = ["全部"] + sorted(set(_df_all["payer"].dropna().astype(str)))
+                _p = st.selectbox("人员", _ps, key="fin_qp")
+            with _f5:
+                _pls = ["全部"] + sorted(set(_df_all["place"].fillna("").astype(str)) - {""})
+                _pl = st.selectbox("地点", _pls, key="fin_qpl")
+            _g1, _g2, _g3 = st.columns(3)
+            with _g1:
+                _k = st.selectbox("类型", ["全部", "支出", "收入"], key="fin_qk")
+            with _g2:
+                _st_sel = st.selectbox("状态", ["全部", "待核销", "已核销"],
+                                       key="fin_qs")
+            with _g3:
+                _sts = ["全部"] + sorted(set(_df_all.get("category", _pd.Series(dtype=str))
+                                             .dropna().astype(str)))
+                _ct = st.selectbox("类别", _sts, key="fin_qc")
+            _q = _df_all.copy()
+            if _y != "全部":
+                _q = _q[_q["year"] == _y]
+            if _m != "全部":
+                _q = _q[_q["month"] == _m]
+            if _dsel != "全部":
+                _q = _q[_q["day"] == _dsel]
+            if _p != "全部":
+                _q = _q[_q["payer"] == _p]
+            if _pl != "全部":
+                _q = _q[_q["place"] == _pl]
+            if _k != "全部":
+                _q = _q[_q["kind"] == _k]
+            if _st_sel != "全部":
+                _q = _q[_q["status"] == _st_sel]
+            if _ct != "全部":
+                _q = _q[_q["category"] == _ct]
+            _q = _q.sort_values(["date", "created_at"], ascending=[False, False])
+            _show = _q.copy()
+            if not _show.empty:
+                _show["金额"] = _show["amount"].map(lambda x: f"¥{x:,.2f}")
+                _cols = [c for c in ["date", "kind", "place", "item", "category",
+                                     "金额", "payer", "approver", "status",
+                                     "settle_month", "note"] if c in _show]
+                st.dataframe(_show[_cols].rename(columns={
+                    "date": "日期", "kind": "类型", "place": "地点", "item": "事项",
+                    "category": "类别", "payer": "人员", "approver": "审批人",
+                    "status": "状态", "settle_month": "核销月", "note": "备注"}),
+                    use_container_width=True, hide_index=True)
+                _ss = st.columns(4)
+                _ss[0].metric("笔数", f"{len(_show)}")
+                _ss[1].metric("支出合计", f"¥{_show[_show['kind'] == '支出']['amount'].sum():,.2f}")
+                _ss[2].metric("收入合计", f"¥{_show[_show['kind'] == '收入']['amount'].sum():,.2f}")
+                _ss[3].metric("净额", f"¥{_show[_show['kind'] == '收入']['amount'].sum() - _show[_show['kind'] == '支出']['amount'].sum():,.2f}")
+                st.download_button("⬇ 导出 CSV",
+                                   _show[_cols].to_csv(index=False).encode("utf-8-sig"),
+                                   file_name=f"财务台账_{datetime.now():%Y%m%d_%H%M}.csv",
+                                   mime="text/csv", key="fin_csv")
+                with st.expander(f"📄 逐笔单据（{len(_show)} 笔，点开看图片/签章）",
+                                 expanded=False):
+                    for _, _r in _show.head(60).iterrows():
+                        st.markdown(f"**{_r['date']} {_r['kind']}｜{_r['item']}"
+                                    f"｜¥{_r['amount']:,.2f}｜{_r['payer']}**")
+                        _fin_show_images(_r["id"], "qry")
+                        if _r.get("seal"):
+                            st.markdown(_fin_seal_html(_r["seal"]),
+                                        unsafe_allow_html=True)
+                        st.divider()
+            else:
+                st.info("没有符合条件的记录")
+
+    # ================= ③ 月度汇总 =================
+    with _t_mon:
+        if recs:
+            _mon = _df_all.groupby(["month", "kind"])["amount"].sum().unstack(fill_value=0)
+            _mon["支出"] = _mon.get("支出", 0)
+            _mon["收入"] = _mon.get("收入", 0)
+            _mon["结余"] = _mon["收入"] - _mon["支出"]
+            _mon = _mon.sort_index(ascending=False)
+            st.markdown("#### 按月汇总")
+            _mt = _mon.reset_index().rename(columns={"month": "月份"})
+            _mt["支出"] = _mt["支出"].map(lambda x: f"¥{x:,.2f}")
+            _mt["收入"] = _mt["收入"].map(lambda x: f"¥{x:,.2f}")
+            _mt["结余"] = _mt["结余"].map(lambda x: f"¥{x:,.2f}")
+            st.dataframe(_mt, use_container_width=True, hide_index=True)
+            st.download_button("⬇ 导出月度汇总",
+                               _mt.to_csv(index=False).encode("utf-8-sig"),
+                               file_name=f"月度汇总_{datetime.now():%Y%m}.csv",
+                               mime="text/csv", key="fin_mon_csv")
+            st.markdown("#### 按人员")
+            _pp = _df_all.pivot_table(index="payer", columns="kind", values="amount",
+                                      aggfunc="sum", fill_value=0)
+            st.dataframe(_pp.reset_index().rename(columns={"payer": "人员"}),
+                         use_container_width=True, hide_index=True)
+            st.markdown("#### 按地点")
+            _pp2 = _df_all.pivot_table(index="place", columns="kind", values="amount",
+                                       aggfunc="sum", fill_value=0)
+            st.dataframe(_pp2.reset_index().rename(columns={"place": "地点"}),
+                         use_container_width=True, hide_index=True)
+            st.markdown("#### 按类别")
+            _pp3 = _df_all.pivot_table(index="category", columns="kind", values="amount",
+                                       aggfunc="sum", fill_value=0)
+            st.dataframe(_pp3.reset_index().rename(columns={"category": "类别"}),
+                         use_container_width=True, hide_index=True)
+        else:
+            st.info("暂无数据")
+
+    # ================= ④ 审批核销 =================
+    with _t_chk:
+        _pend_df = _df_all[_df_all["status"] == "待核销"] if recs else _pd.DataFrame()
+        if _pend_df.empty:
+            st.success("没有待核销的记录")
+        else:
+            _pm = sorted(_pend_df["month"].unique(), reverse=True)
+            _sel_m = st.selectbox("核销月份", _pm, key="fin_chk_m")
+            _sub = _pend_df[_pend_df["month"] == _sel_m].sort_values("date")
+            st.caption(f"{_sel_m} 待核销 {len(_sub)} 笔，合计 ¥{_sub['amount'].sum():,.2f}")
+            _sel_ids = []
+            for _, _r in _sub.iterrows():
+                _cc = st.columns([3, 2, 2, 1.2])
+                _cc[0].markdown(f"**{_r['date']}｜{_r['item']}**　{_r['place']}")
+                _cc[1].markdown(f"{_r['kind']}　¥{_r['amount']:,.2f}")
+                _cc[2].markdown(f"{_r['payer']} → {_r['approver']}")
+                if _cc[3].checkbox("核销", key=f"fin_ck_{_r['id']}"):
+                    _sel_ids.append(_r["id"])
+                _fin_show_images(_r["id"], "chk")
+            _appr = st.selectbox("核销审批人", approvers, key="fin_chk_appr")
+            if st.button("✅ 核销所选（生成电子签章并归档）", type="primary",
+                         key="fin_chk_go"):
+                if not _sel_ids:
+                    st.warning("先勾选要核销的记录")
+                else:
+                    _seal = _fin_seal_svg(
+                        _appr, "审批人", datetime.now().strftime("%Y-%m-%d"),
+                        _ucol.get(_appr, {}).get("color", "#1f6feb"))
+                    _n = 0
+                    for _rid in _sel_ids:
+                        _rec = next((x for x in recs if x["id"] == _rid), None)
+                        if not _rec:
+                            continue
+                        _rec["status"] = "已核销"
+                        _rec["settled_at"] = datetime.now().isoformat(timespec="seconds")
+                        _rec["seal"] = _seal
+                        _rec["settle_month"] = _rec.get("settle_month") or _rec["date"][:7]
+                        if _fin_save_record(_rec):
+                            _n += 1
+                    st.success(f"已核销 {_n} 笔，审批人签章已写入")
+                    st.markdown(_fin_seal_html(_seal), unsafe_allow_html=True)
+                    st.rerun()
+
+    # ================= ⑤ 存档 =================
+    with _t_arc:
+        _arc_df = _df_all[_df_all["status"] == "已核销"] if recs else _pd.DataFrame()
+        if _arc_df.empty:
+            st.info("还没有已核销归档的记录")
+        else:
+            _am = sorted(_arc_df["month"].unique(), reverse=True)
+            _sm = st.selectbox("存档月份", ["全部"] + _am, key="fin_arc_m")
+            _ad = _arc_df if _sm == "全部" else _arc_df[_arc_df["month"] == _sm]
+            _ad = _ad.sort_values(["settle_month", "date"], ascending=False)
+            st.dataframe(
+                _ad[["settle_month", "date", "kind", "place", "item", "amount",
+                     "payer", "approver", "settled_at"]].rename(columns={
+                    "settle_month": "核销月", "date": "日期", "kind": "类型",
+                    "place": "地点", "item": "事项", "amount": "金额",
+                    "payer": "人员", "approver": "审批人", "settled_at": "核销时间"}),
+                use_container_width=True, hide_index=True)
+            st.download_button("⬇ 导出存档",
+                               _ad.to_csv(index=False).encode("utf-8-sig"),
+                               file_name=f"存档_{_sm}_{datetime.now():%Y%m%d}.csv",
+                               mime="text/csv", key="fin_arc_csv")
+            with st.expander("查看存档签章", expanded=False):
+                for _, _r in _ad.head(20).iterrows():
+                    st.markdown(f"**{_r['date']} {_r['item']} ¥{_r['amount']:,.2f}"
+                                f"（{_r['approver']} 核销 {_r['settled_at']}）**")
+                    if _r.get("seal"):
+                        st.markdown(_fin_seal_html(_r["seal"]),
+                                    unsafe_allow_html=True)
+
+    # ================= ⑥ 用户与签章 =================
+    with _t_usr:
+        st.markdown("#### 注册用户（报销人 / 审批人，自动生成签章）")
+        with st.form("fin_user_form", clear_on_submit=True):
+            _u1, _u2, _u3 = st.columns(3)
+            _un = _u1.text_input("姓名", key="fin_un")
+            _ur = _u2.selectbox("角色", ["报销人", "审批人"], key="fin_ur")
+            _uc = _u3.color_picker("签章颜色", "#c0392b", key="fin_uc")
+            if st.form_submit_button("➕ 添加 / 更新"):
+                if _un.strip():
+                    _fin_save_user(_un.strip(), _ur, _uc)
+                    st.success(f"已保存用户 {_un}")
+                    st.rerun()
+        st.markdown("#### 现有用户签章")
+        _cols = st.columns(3)
+        for i, u in enumerate(users):
+            with _cols[i % 3]:
+                st.markdown(f"**{u['name']}**（{u.get('role')}）")
+                st.markdown(_fin_seal_html(
+                    _fin_seal_svg(u["name"], u.get("role", ""), "长期有效",
+                                  u.get("color", "#c0392b"), "用户签章", 150)),
+                    unsafe_allow_html=True)
+        st.divider()
+        st.markdown("#### 数据维护")
+        _del_opts = [f"{r['id']}｜{_fin_rec_label(r)}" for r in recs]
+        _dsel2 = st.selectbox("选择要删除的记录", ["（不删除）"] + _del_opts,
+                              key="fin_del_sel")
+        if st.button("🗑 删除该记录（含单据）", key="fin_del_go"):
+            if _dsel2 and not _dsel2.startswith("（"):
+                _rid2 = _dsel2.split("｜")[0]
+                if _fin_del_record(_rid2):
+                    st.success("已删除")
+                    st.rerun()
+        if st.button("🔄 刷新云端数据", key="fin_reload"):
+            st.session_state.pop("_fin_rec", None)
+            st.session_state.pop("_fin_img", None)
+            st.rerun()
+
+
 _ALL_PAGES = [
     "📊 主控台", "📐 多维分析", "🔗 深度联动", "🧠 AI推演",
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🔬 研究中心", "🎡 轮盘系统",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
-    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集",
+    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "💰 财务系统",
 ]
 
 
@@ -9443,6 +10020,7 @@ _PAGE_KEY_PREFIX = {
     "🎡 轮盘系统": ("rou_",),
     "🎯 杀号参考": ("kp_",),
     "🎯 频率×融合交集": ("fx_",),
+    "💰 财务系统": ("fin_",),
 }
 
 
@@ -9701,6 +10279,8 @@ def main_app():
         render_kill_page()
     elif page == "🎯 频率×融合交集":
         render_fx_page()
+    elif page == "💰 财务系统":
+        render_finance_page()
     elif page == "🎯 三码组合池":
         if render_combo2 is None:
             st.error("缺少 combo2_page.py，请与 app.py 一起上传")
