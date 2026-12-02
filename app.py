@@ -10137,6 +10137,87 @@ def render_finance_page():
                             st.markdown(_fin_seal_html(_r["seal"]),
                                         unsafe_allow_html=True)
                         st.divider()
+
+                st.divider()
+                st.markdown("#### ✏️ 编辑 / 🗑 删除（仅管理员）")
+                if not _is_fin_admin:
+                    st.caption("只有财务管理员可以修改或删除记录，你可以查看台账。")
+                else:
+                    st.markdown("**编辑记录**")
+                    _ed_opts = [f"{r['id']}｜{_fin_rec_label(r)}" for r in recs]
+                    _esel = st.selectbox("选择要编辑的记录", ["（不编辑）"] + _ed_opts,
+                                         key="fin_edit_sel")
+                    if _esel and not _esel.startswith("（"):
+                        _rid3 = _esel.split("｜")[0]
+                        _r3 = next((x for x in recs if x["id"] == _rid3), None)
+                        if _r3:
+                            with st.form("fin_edit_form"):
+                                _e1, _e2, _e3 = st.columns(3)
+                                _nd = _e1.date_input("日期", value=datetime.strptime(
+                                    str(_r3.get("date")), "%Y-%m-%d").date()
+                                    if _r3.get("date") else datetime.now().date(),
+                                    key="fe_date")
+                                _npl = _e2.text_input("地点", value=str(_r3.get("place") or ""),
+                                                      key="fe_place")
+                                _nit = _e3.text_input("事项", value=str(_r3.get("item") or ""),
+                                                      key="fe_item")
+                                _e4, _e5, _e6 = st.columns(3)
+                                _ncat = _e4.selectbox("类别",
+                                                      _fin_cats(str(_r3.get("kind") or "支出")),
+                                                      index=0, key="fe_cat")
+                                _namt = _e5.number_input("金额", 0.0, 1e9,
+                                                         float(_r3.get("amount") or 0), 0.01,
+                                                         key="fe_amt")
+                                _npay = _e6.selectbox("人员", payers,
+                                                      index=(payers.index(_r3["payer"])
+                                                             if _r3.get("payer") in payers else 0),
+                                                      key="fe_payer")
+                                _e7, _e8, _e9 = st.columns(3)
+                                _napp = _e7.selectbox("审批人", approvers,
+                                                      index=(approvers.index(_r3["approver"])
+                                                             if _r3.get("approver") in approvers else 0),
+                                                      key="fe_appr")
+                                _nstt = _e8.selectbox("状态", ["待核销", "已核销"],
+                                                      index=(0 if _r3.get("status") != "已核销" else 1),
+                                                      key="fe_status")
+                                _nn = _e9.text_input("备注", value=str(_r3.get("note") or ""),
+                                                     key="fe_note")
+                                if st.form_submit_button("💾 保存修改（管理员）",
+                                                         type="primary"):
+                                    _r3["date"] = str(_nd)
+                                    _r3["place"] = _npl.strip()
+                                    _r3["item"] = _nit.strip()
+                                    _r3["category"] = _ncat
+                                    _r3["amount"] = round(float(_namt), 2)
+                                    _r3["payer"] = _npay
+                                    _r3["approver"] = _napp
+                                    _r3["status"] = _nstt
+                                    _r3["note"] = _nn.strip()
+                                    _r3["settle_month"] = str(_nd)[:7]
+                                    if _npay != _r3.get("payer"):
+                                        _r3["payer_seal"] = (
+                                            _seal_by_name.get(_npay)
+                                            or _fin_seal_svg(_npay, "报销人", str(_nd),
+                                                             _ucol.get(_npay, {}).get(
+                                                                 "color", "#c0392b")))
+                                    _r3["edited_by"] = _cu
+                                    _r3["edited_at"] = datetime.now().isoformat(timespec="seconds")
+                                    if _fin_save_record(_r3):
+                                        st.success("已保存修改")
+                                        st.rerun()
+                                    else:
+                                        st.error("保存失败")
+                    st.markdown("**删除记录**")
+                    _del_opts = [f"{r['id']}｜{_fin_rec_label(r)}" for r in recs]
+                    _dsel2 = st.selectbox("选择要删除的记录", ["（不删除）"] + _del_opts,
+                                          key="fin_del_sel")
+                    if st.button("🗑 删除该记录（含单据）", key="fin_del_go"):
+                        if _dsel2 and not _dsel2.startswith("（"):
+                            _rid2 = _dsel2.split("｜")[0]
+                            if _fin_del_record(_rid2):
+                                st.success("已删除")
+                                st.rerun()
+
             else:
                 st.info("没有符合条件的记录")
 
@@ -10290,85 +10371,6 @@ def render_finance_page():
                         unsafe_allow_html=True)
         else:
             st.caption("还没有人确认签章")
-        st.divider()
-        st.markdown("#### ✏️ 编辑 / 🗑 删除（仅管理员）")
-        if not _is_fin_admin:
-            st.caption("只有财务管理员可以修改或删除记录，你可以查看台账。")
-        else:
-            st.markdown("**编辑记录**")
-            _ed_opts = [f"{r['id']}｜{_fin_rec_label(r)}" for r in recs]
-            _esel = st.selectbox("选择要编辑的记录", ["（不编辑）"] + _ed_opts,
-                                 key="fin_edit_sel")
-            if _esel and not _esel.startswith("（"):
-                _rid3 = _esel.split("｜")[0]
-                _r3 = next((x for x in recs if x["id"] == _rid3), None)
-                if _r3:
-                    with st.form("fin_edit_form"):
-                        _e1, _e2, _e3 = st.columns(3)
-                        _nd = _e1.date_input("日期", value=datetime.strptime(
-                            str(_r3.get("date")), "%Y-%m-%d").date()
-                            if _r3.get("date") else datetime.now().date(),
-                            key="fe_date")
-                        _npl = _e2.text_input("地点", value=str(_r3.get("place") or ""),
-                                              key="fe_place")
-                        _nit = _e3.text_input("事项", value=str(_r3.get("item") or ""),
-                                              key="fe_item")
-                        _e4, _e5, _e6 = st.columns(3)
-                        _ncat = _e4.selectbox("类别",
-                                              _fin_cats(str(_r3.get("kind") or "支出")),
-                                              index=0, key="fe_cat")
-                        _namt = _e5.number_input("金额", 0.0, 1e9,
-                                                 float(_r3.get("amount") or 0), 0.01,
-                                                 key="fe_amt")
-                        _npay = _e6.selectbox("人员", payers,
-                                              index=(payers.index(_r3["payer"])
-                                                     if _r3.get("payer") in payers else 0),
-                                              key="fe_payer")
-                        _e7, _e8, _e9 = st.columns(3)
-                        _napp = _e7.selectbox("审批人", approvers,
-                                              index=(approvers.index(_r3["approver"])
-                                                     if _r3.get("approver") in approvers else 0),
-                                              key="fe_appr")
-                        _nstt = _e8.selectbox("状态", ["待核销", "已核销"],
-                                              index=(0 if _r3.get("status") != "已核销" else 1),
-                                              key="fe_status")
-                        _nn = _e9.text_input("备注", value=str(_r3.get("note") or ""),
-                                             key="fe_note")
-                        if st.form_submit_button("💾 保存修改（管理员）",
-                                                 type="primary"):
-                            _r3["date"] = str(_nd)
-                            _r3["place"] = _npl.strip()
-                            _r3["item"] = _nit.strip()
-                            _r3["category"] = _ncat
-                            _r3["amount"] = round(float(_namt), 2)
-                            _r3["payer"] = _npay
-                            _r3["approver"] = _napp
-                            _r3["status"] = _nstt
-                            _r3["note"] = _nn.strip()
-                            _r3["settle_month"] = str(_nd)[:7]
-                            if _npay != _r3.get("payer"):
-                                _r3["payer_seal"] = (
-                                    _seal_by_name.get(_npay)
-                                    or _fin_seal_svg(_npay, "报销人", str(_nd),
-                                                     _ucol.get(_npay, {}).get(
-                                                         "color", "#c0392b")))
-                            _r3["edited_by"] = _cu
-                            _r3["edited_at"] = datetime.now().isoformat(timespec="seconds")
-                            if _fin_save_record(_r3):
-                                st.success("已保存修改")
-                                st.rerun()
-                            else:
-                                st.error("保存失败")
-            st.markdown("**删除记录**")
-            _del_opts = [f"{r['id']}｜{_fin_rec_label(r)}" for r in recs]
-            _dsel2 = st.selectbox("选择要删除的记录", ["（不删除）"] + _del_opts,
-                                  key="fin_del_sel")
-            if st.button("🗑 删除该记录（含单据）", key="fin_del_go"):
-                if _dsel2 and not _dsel2.startswith("（"):
-                    _rid2 = _dsel2.split("｜")[0]
-                    if _fin_del_record(_rid2):
-                        st.success("已删除")
-                        st.rerun()
         if st.button("🔄 刷新云端数据", key="fin_reload"):
             st.session_state.pop("_fin_rec", None)
             st.session_state.pop("_fin_img", None)
