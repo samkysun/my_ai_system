@@ -10367,7 +10367,7 @@ def render_finance_page():
             st.caption(f"{_sel_m} 待核销 {len(_sub)} 笔，合计 ¥{_sub['amount'].sum():,.2f}")
             _sel_ids = []
             for _, _r in _sub.iterrows():
-                _cc = st.columns([3, 2, 2, 1.2])
+                _cc = st.columns([3, 2, 2, 0.9, 1.3])
                 _cc[0].markdown(f"**{_r['date']}｜{_r['item']}**　{_r['place']}")
                 if str(_r.get("note") or "").strip():
                     _cc[0].caption("备注：" + str(_r.get("note")))
@@ -10375,6 +10375,24 @@ def render_finance_page():
                 _cc[2].markdown(f"{_r['payer']} → {_r['approver']}")
                 if _cc[3].checkbox("核销", key=f"fin_ck_{_r['id']}"):
                     _sel_ids.append(_r["id"])
+                if _can_settle and _cc[4].button("✅ 单笔核销",
+                                                 key=f"fin_one_{_r['id']}"):
+                    _one = {k: v for k, v in dict(_r).items() if k != "_d"}
+                    _ap1 = _one.get("approver")
+                    _one["status"] = "已核销"
+                    _one["settled_at"] = datetime.now().isoformat(timespec="seconds")
+                    _one["settled_by"] = _cu
+                    _one["seal"] = (_seal_by_name.get(_ap1)
+                                    or _fin_seal_svg(
+                                        _ap1, "审批人",
+                                        datetime.now().strftime("%Y-%m-%d"),
+                                        _ucol.get(_ap1, {}).get("color", "#1f6feb")))
+                    _one["settle_month"] = (_one.get("settle_month")
+                                            or str(_one.get("date"))[:7])
+                    if _fin_save_record(_one):
+                        st.success(f"已核销：{_one.get('item')} "
+                                   f"¥{float(_one.get('amount') or 0):,.2f}")
+                        st.rerun()
                 _fin_show_images(_r["id"], "chk")
             _aidx2 = (approvers.index(_cu) if (_cu and _cu in approvers) else 0)
             _appr = st.selectbox("核销审批人", approvers, index=_aidx2,
