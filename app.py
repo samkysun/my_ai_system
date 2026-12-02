@@ -9469,7 +9469,7 @@ _WORKBENCH = "🧩 分析工作台"
 #    财务·用户  title=姓名      content=JSON（角色/签章颜色/签章编号）
 # ==========================================================================
 _FIN_SRC_REC = "财务·记录"
-_FIN_SRC_IMG = "财务·单据"
+_APP_BUILD = "2026-12-02 20:55 · form-outside"_FIN_SRC_IMG = "财务·单据"
 _FIN_SRC_USR = "财务·用户"
 _FIN_CATS = ["交通费", "餐饮费", "住宿费", "办公费", "通讯费",
              "招待费", "差旅补贴", "其他"]
@@ -9879,7 +9879,8 @@ def render_finance_page():
     """💰 财务系统"""
     import json as _j
     st.title("💰 财务系统")
-    st.caption("支出 / 收入登记 · 单据照片 · 查询 · 月度汇总 · 审批核销 · 电子签章")
+    st.caption(f"构建 {_APP_BUILD}　｜　支出 / 收入登记 · 单据照片 · 查询 · "
+               f"月度汇总 · 审批核销 · 电子签章")
 
     # ---- 角色权限（管理员在后台分配）----
     _cu = st.session_state.get("username") or ""
