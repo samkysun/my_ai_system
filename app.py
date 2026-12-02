@@ -10106,6 +10106,40 @@ def render_finance_page():
             _f1, _f2, _f3, _f4, _f5 = st.columns(5)
             _df_all["year"] = _df_all["date"].astype(str).str[:4]
             _df_all["day"] = _df_all["date"].astype(str)
+            # ---- 起止日期（核心：从什么时间开始到什么时间截止）----
+            _dt_series = _pd.to_datetime(_df_all["date"], errors="coerce")
+            _dmin = (_dt_series.min().date() if _dt_series.notna().any()
+                     else datetime.now().date())
+            _dmax = (_dt_series.max().date() if _dt_series.notna().any()
+                     else datetime.now().date())
+            _kr1, _kr2, _kr3 = st.columns([1.1, 1.1, 2.2])
+            with _kr1:
+                _d_from = st.date_input("📅 开始日期", value=_dmin, key="fin_qd_from")
+            with _kr2:
+                _d_to = st.date_input("📅 截止日期", value=_dmax, key="fin_qd_to")
+            with _kr3:
+                _rng = st.selectbox("快捷范围", ["自定义", "本月", "上月", "近7天",
+                                               "近30天", "本季度", "本年", "全部"],
+                                    key="fin_qrng")
+            _today = datetime.now().date()
+            if _rng == "本月":
+                _d_from, _d_to = _today.replace(day=1), _today
+            elif _rng == "上月":
+                _fd = (_today.replace(day=1) - _pd.Timedelta(days=1))
+                _d_from, _d_to = _fd.replace(day=1), _fd
+            elif _rng == "近7天":
+                _d_from, _d_to = _today - _pd.Timedelta(days=6), _today
+            elif _rng == "近30天":
+                _d_from, _d_to = _today - _pd.Timedelta(days=29), _today
+            elif _rng == "本季度":
+                _qm = ((_today.month - 1) // 3) * 3 + 1
+                _d_from, _d_to = _today.replace(month=_qm, day=1), _today
+            elif _rng == "本年":
+                _d_from, _d_to = _today.replace(month=1, day=1), _today
+            elif _rng == "全部":
+                _d_from, _d_to = _dmin, _dmax
+            st.caption(f"查询区间：**{_d_from} ~ {_d_to}**"
+                       f"（与下面的年/月/人员/地点/类型等条件同时生效）")
             with _f1:
                 _y = st.selectbox("年", ["全部"] + sorted(_df_all["year"].unique(),
                                                         reverse=True), key="fin_qy")
@@ -10115,33 +10149,28 @@ def render_finance_page():
                     _ms = [m for m in _ms if m.startswith(_y)]
                 _m = st.selectbox("月", ["全部"] + _ms, key="fin_qm")
             with _f3:
-                _ds = sorted(_df_all["day"].unique(), reverse=True)
-                if _m != "全部":
-                    _ds = [d for d in _ds if d.startswith(_m)]
-                _dsel = st.selectbox("日", ["全部"] + _ds, key="fin_qd")
-            with _f4:
                 _ps = ["全部"] + sorted(set(_df_all["payer"].dropna().astype(str)))
                 _p = st.selectbox("人员", _ps, key="fin_qp")
-            with _f5:
+            with _f4:
                 _pls = ["全部"] + sorted(set(_df_all["place"].fillna("").astype(str)) - {""})
                 _pl = st.selectbox("地点", _pls, key="fin_qpl")
-            _g1, _g2, _g3 = st.columns(3)
-            with _g1:
+            with _f5:
                 _k = st.selectbox("类型", ["全部", "支出", "收入"], key="fin_qk")
-            with _g2:
+            _g1, _g2 = st.columns(2)
+            with _g1:
                 _st_sel = st.selectbox("状态", ["全部", "待核销", "已核销"],
                                        key="fin_qs")
-            with _g3:
+            with _g2:
                 _sts = ["全部"] + sorted(set(_df_all.get("category", _pd.Series(dtype=str))
                                              .dropna().astype(str)))
                 _ct = st.selectbox("类别", _sts, key="fin_qc")
             _q = _df_all.copy()
+            _q["_d"] = _pd.to_datetime(_q["date"], errors="coerce")
+            _q = _q[(_q["_d"].dt.date >= _d_from) & (_q["_d"].dt.date <= _d_to)]
             if _y != "全部":
                 _q = _q[_q["year"] == _y]
             if _m != "全部":
                 _q = _q[_q["month"] == _m]
-            if _dsel != "全部":
-                _q = _q[_q["day"] == _dsel]
             if _p != "全部":
                 _q = _q[_q["payer"] == _p]
             if _pl != "全部":
