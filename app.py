@@ -5839,6 +5839,31 @@ def render_admin_panel():
                                     save_user_pages(client, _u, _ALL_PAGES)
                                     st.success(f"{_u} 已恢复全部页面")
                 else: st.warning("暂无其他注册用户。")
+
+                st.divider()
+                st.markdown("### 💰 财务系统角色分配")
+                st.caption("给会员分配财务角色：报销人（可登记支出/收入）、审批人（可被选为审批）、"
+                           "核销人（可执行月度核销）、财务管理员（可管理用户签章）。"
+                           "页面能不能进由上面的「会员页面分配」决定。")
+                if all_users:
+                    _fu = st.selectbox("选择会员", all_users, key="fin_role_user")
+                    _fcur = _fin_roles_load(_fu) or []
+                    _fpick = st.multiselect("该会员的财务角色", _FIN_ROLES,
+                                            default=_fcur, key="fin_role_pick")
+                    _fa, _fb = st.columns(2)
+                    with _fa:
+                        if st.button("💾 保存财务角色", key="fin_role_save"):
+                            if _fin_roles_save(_fu, _fpick):
+                                st.success(f"已保存 {_fu} 的财务角色："
+                                           + ("、".join(_fpick) or "（无）"))
+                            else:
+                                st.error("保存失败")
+                    with _fb:
+                        if st.button("↩️ 清空该会员角色", key="fin_role_clear"):
+                            _fin_roles_save(_fu, [])
+                            st.success(f"{_fu} 的财务角色已清空")
+                    st.caption(f"当前：{_fu} → "
+                               + ("、".join(_fcur) if _fcur else "未设置（默认按报销人处理）"))
         except Exception as e: st.error(f"读取失败: {e}")
 
     with tab2:
@@ -9545,6 +9570,36 @@ def _fin_del_cat(kind, name):
     return _fin_del(_FIN_SRC_CAT, f"{kind}|{name}")
 
 
+_FIN_ROLES = ["报销人", "审批人", "核销人", "财务管理员"]
+_FIN_SRC_ROLE = "财务·权限"
+
+
+def _fin_roles_load(user):
+    """读某会员的财务角色；没设置过返回 None（表示默认）"""
+    import json as _j
+    if not user:
+        return None
+    try:
+        c = _fin_client()
+        if not c:
+            return None
+        rows = (c.table(_BOARD_TABLE).select("content")
+                .eq("source", _FIN_SRC_ROLE).eq("title", str(user))
+                .execute().data) or []
+        if not rows:
+            return None
+        obj = _j.loads(rows[0].get("content") or "[]")
+        return obj if isinstance(obj, list) else None
+    except Exception:
+        return None
+
+
+def _fin_roles_save(user, roles):
+    import json as _j
+    return _fin_put(_FIN_SRC_ROLE, str(user),
+                    _j.dumps(list(roles), ensure_ascii=False))
+
+
 def _fin_load_records(force=False):
     """记录（不含图片）；会话缓存 15 秒"""
     import json as _j
@@ -9667,6 +9722,24 @@ def render_finance_page():
     st.title("💰 财务系统")
     st.caption("支出 / 收入登记 · 单据照片 · 查询 · 月度汇总 · 审批核销 · 电子签章")
 
+    # ---- 角色权限（管理员在后台分配）----
+    _cu = st.session_state.get("username") or ""
+    try:
+        _admin_u = st.secrets.get("ADMIN_USERNAME", "")
+    except Exception:
+        _admin_u = ""
+    _my_roles = _fin_roles_load(_cu) if _cu else None
+    if _my_roles is None:
+        _my_roles = ["财务管理员"] if (_cu and _cu == _admin_u) else ["报销人"]
+    _is_fin_admin = bool(_cu and _cu == _admin_u) or ("财务管理员" in _my_roles)
+    _can_reg = _is_fin_admin or ("报销人" in _my_roles)
+    _can_settle = _is_fin_admin or ("核销人" in _my_roles)
+    st.caption(f"当前用户：**{_cu or '未登录'}**　财务角色："
+               + ("、".join(_my_roles) if _my_roles else "未设置")
+               + "　（管理员可在「⚙️ 后台管理 → 💰 财务系统角色分配」里调整）")
+    if not _can_reg:
+        st.warning("你的财务角色不含「报销人」，可以查看台账，但不能登记新记录。")
+
     users = _fin_load_users()
     payers = [u["name"] for u in users if u.get("role") == "报销人"] or \
              [u["name"] for u in users]
@@ -9735,7 +9808,7 @@ def render_finance_page():
             _files = st.file_uploader("单据照片（可多张，自动压缩）",
                                       type=["png", "jpg", "jpeg", "webp", "bmp"],
                                       accept_multiple_files=True, key="fin_files")
-            _ok = st.form_submit_button("💾 保存这笔", type="primary",
+            _ok = _can_reg and st.form_submit_button("💾 保存这笔", type="primary",
                                         use_container_width=True)
         if _ok:
             _cat_final = (_new_cat.strip()
@@ -9920,7 +9993,7 @@ def render_finance_page():
                     _sel_ids.append(_r["id"])
                 _fin_show_images(_r["id"], "chk")
             _appr = st.selectbox("核销审批人", approvers, key="fin_chk_appr")
-            if st.button("✅ 核销所选（生成电子签章并归档）", type="primary",
+            if _can_settle and st.button("✅ 核销所选（生成电子签章并归档）", type="primary",
                          key="fin_chk_go"):
                 if not _sel_ids:
                     st.warning("先勾选要核销的记录")
@@ -9982,7 +10055,10 @@ def render_finance_page():
             _un = _u1.text_input("姓名", key="fin_un")
             _ur = _u2.selectbox("角色", ["报销人", "审批人"], key="fin_ur")
             _uc = _u3.color_picker("签章颜色", "#c0392b", key="fin_uc")
-            if st.form_submit_button("➕ 添加 / 更新"):
+            _can_u = _is_fin_admin
+            if not _can_u:
+                st.caption("（只有财务管理员可以新增/更新用户）")
+            if _can_u and st.form_submit_button("➕ 添加 / 更新"):
                 if _un.strip():
                     _fin_save_user(_un.strip(), _ur, _uc)
                     st.success(f"已保存用户 {_un}")
