@@ -8445,6 +8445,53 @@ def render_kill_page():
         st.markdown("#### ② 分拆各球号（各属性杀号合并到球位）")
         _bd = pd.DataFrame(_auto["brows"])
         st.dataframe(_bd, use_container_width=True, hide_index=True)
+
+        # ---- 按球位清单：杀 / 留下（带命中条数），可打印 ----
+        st.markdown("#### ②-B 按球位清单：杀 / 留下（带命中条数，可打印）")
+        _klo2 = int(_auto.get("cov_lo", 7))
+        _khi2 = int(_auto.get("cov_hi", 17))
+        _list_lines = []
+        for _r in _auto["brows"]:
+            _bb = int(str(_r["球位"]).replace("第", "").replace("球", ""))
+            try:
+                _lo2, _hi2 = [int(x) for x in str(_r["号码池"]).split("~")]
+            except Exception:
+                continue
+            _cov2 = {}
+            for _part in str(_r.get("累计杀号次数") or "").split("、"):
+                _mp = re.match(r"(\d+)\((\d+)\)", _part.strip())
+                if _mp:
+                    _cov2[int(_mp.group(1))] = int(_mp.group(2))
+            _kill2 = [n for n in range(_lo2, _hi2 + 1)
+                      if _klo2 <= _cov2.get(n, 0) <= _khi2]
+            _keep2 = [n for n in range(_lo2, _hi2 + 1) if n not in _kill2]
+            _s_kill = "、".join(f"{n}（{_cov2.get(n, 0)}）" for n in _kill2) or "无"
+            _s_keep = "、".join(f"{n}（{_cov2.get(n, 0)}）" for n in _keep2) or "无"
+            _list_lines.append(
+                f"第{_bb}球：杀 {_s_kill}　｜　留下：{_s_keep}")
+        if _list_lines:
+            st.text_area("清单（可直接复制）", "\n".join(_list_lines),
+                         height=min(320, 30 + 22 * len(_list_lines)),
+                         key="kp_list_txt")
+            _list_html = (
+                "<html><head><meta charset='utf-8'><title>杀号清单</title>"
+                "<style>body{font-family:'Microsoft YaHei',SimHei,sans-serif;"
+                "padding:18px;color:#111}h2{margin:0 0 8px}"
+                ".ln{font-size:15px;line-height:1.9;white-space:pre-wrap;"
+                "border-bottom:1px dotted #ccc;padding:4px 0}"
+                "button{margin:10px 0;padding:8px 18px;font-size:14px}"
+                "@media print{button{display:none}}</style></head><body>"
+                f"<h2>杀号清单（{_auto['period']} · {_auto['tbl']}）</h2>"
+                f"<div>绝杀区间：被 {_klo2}~{_khi2} 条杀号命中；"
+                f"括号内为该号被命中条数</div>"
+                "<button onclick=\"window.print()\">🖨 打印</button>"
+                + "".join(f"<div class='ln'>{ln}</div>" for ln in _list_lines)
+                + "</body></html>")
+            st.download_button("🖨 打印 / 保存清单（HTML）",
+                               _list_html.encode("utf-8"),
+                               file_name=f"杀号清单_{_auto['period']}_"
+                                         f"{_auto['tbl']}.html",
+                               mime="text/html", key="kp_list_print")
         st.markdown("#### ③ 逐条明细（球位｜杀：属性 类｜删号｜号码）")
         st.caption("这一块是给「全自动智能核算」识别用的格式：每条杀号都以「杀：属性 类」开头，"
                    "一行一条，共 "
