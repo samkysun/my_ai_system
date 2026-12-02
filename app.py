@@ -9727,6 +9727,26 @@ def _fin_seal_delete(user):
     return _fin_del(_FIN_SRC_SEAL, str(user))
 
 
+_FIN_SRC_PERSON = "财务·人员"
+
+
+def _fin_extra_people():
+    """手工添加的人员姓名（未确认签章也可用，签章按姓名自动生成）"""
+    out = []
+    for r in _fin_query(_FIN_SRC_PERSON + "%"):
+        nm = str(r.get("title") or "").strip()
+        if nm:
+            out.append(nm)
+    return sorted(set(out))
+
+
+def _fin_add_person(name):
+    name = (name or "").strip()
+    if not name:
+        return False
+    return _fin_put(_FIN_SRC_PERSON, name, name)
+
+
 def _fin_people(role=None):
     out = []
     for u, s in _fin_seal_all().items():
@@ -9909,6 +9929,7 @@ def render_finance_page():
         _my_roles_seal = _my_roles or ["报销人"]
     # 人员名单：签章库优先；把登录人排到最前，方便默认选中
     _names_all = [p["name"] for p in _people if p.get("name")]
+    _names_all += [n for n in _fin_extra_people() if n not in _names_all]
     payers = ([_my_name] if _my_name else []) + \
              [n for n in _names_all if n != _my_name]
     approvers = ([_my_name] if _my_name else []) + \
@@ -9981,12 +10002,26 @@ def render_finance_page():
                     _new_cat = st.text_input(
                         "新类别名称（如：工程款、租金、押金）",
                         key="fin_newcat", placeholder="输入后保存即永久可选")
-                _pidx = (payers.index(_cu) if (_cu and _cu in payers) else 0)
-                _payer = st.selectbox(("支出人" if _kind == "支出" else "收入人"),
-                                      payers, index=_pidx, key="fin_payer")
-                if _cu and _cu in payers:
-                    st.caption(f"已自动绑定登录人：**{_cu}**"
-                               + ("（财务管理员可改）" if _is_fin_admin else "（仅本人）"))
+                if _kind == "支出":
+                    _payer = _my_name or _cu or ""
+                    st.text_input("支出人（必须是登录人，不可修改）",
+                                  value=_payer, disabled=True,
+                                  key="fin_payer_fixed")
+                    if not _payer:
+                        st.caption("⚠️ 未识别登录人，请先登录")
+                else:
+                    _pidx = (payers.index(_cu) if (_cu and _cu in payers) else 0)
+                    _payer_sel = st.selectbox(
+                        "收入人（可选，也可自己输入名字）",
+                        payers + ["＋ 自定义姓名…"], index=_pidx,
+                        key="fin_payer")
+                    _payer_custom = ""
+                    if str(_payer_sel).startswith("＋"):
+                        _payer_custom = st.text_input(
+                            "输入姓名（会自动加入人员名单）",
+                            key="fin_payer_new", placeholder="如：张三")
+                    _payer = (_payer_custom.strip()
+                              if str(_payer_sel).startswith("＋") else _payer_sel)
             _d, _e = st.columns(2)
             with _d:
                 _aidx = (approvers.index(_cu) if (_cu and _cu in approvers) else 0)
@@ -10013,10 +10048,14 @@ def render_finance_page():
                 st.error("事项和金额（>0）必须填写")
             elif str(_cat).startswith("＋") and not _cat_final:
                 st.error("选了「新增类别」，请填写新类别名称")
+            elif not str(_payer or "").strip():
+                st.error("支出人必须是登录人：请先登录后再录入")
             else:
                 if str(_cat).startswith("＋"):
                     _fin_add_cat(_kind, _cat_final)
                     st.toast(f"已新增类别：{_cat_final}")
+                if _kind == "收入" and _payer:
+                    _fin_add_person(_payer)
                 import uuid
                 _rid = uuid.uuid4().hex[:12]
                 _rec = {
