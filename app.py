@@ -10233,6 +10233,20 @@ def render_finance_page():
                                                       key="fe_status")
                                 _nn = _e9.text_input("备注", value=str(_r3.get("note") or ""),
                                                      key="fe_note")
+                                st.markdown("**同时修改相关人员的权限（可选）**")
+                                _e10, _e11 = st.columns(2)
+                                _n2u = {s.get("real_name"): u
+                                        for u, s in _fin_seal_all().items()}
+                                _u_pay = _n2u.get(_npay, _npay)
+                                _u_app = _n2u.get(_napp, _napp)
+                                _rp_old = _fin_roles_load(_u_pay) or []
+                                _ra_old = _fin_roles_load(_u_app) or []
+                                _rp = _e10.multiselect(
+                                    f"报销人「{_npay}」的角色权限", _FIN_ROLES,
+                                    default=_rp_old, key="fe_role_pay")
+                                _ra = _e11.multiselect(
+                                    f"审批人「{_napp}」的角色权限", _FIN_ROLES,
+                                    default=_ra_old, key="fe_role_app")
                                 if st.form_submit_button("💾 保存修改（管理员）",
                                                          type="primary"):
                                     _r3["date"] = str(_nd)
@@ -10253,6 +10267,10 @@ def render_finance_page():
                                                                  "color", "#c0392b")))
                                     _r3["edited_by"] = _cu
                                     _r3["edited_at"] = datetime.now().isoformat(timespec="seconds")
+                                    if _rp != _rp_old:
+                                        _fin_roles_save(_u_pay, _rp)
+                                    if _ra != _ra_old:
+                                        _fin_roles_save(_u_app, _ra)
                                     if _fin_save_record(_r3):
                                         st.success("已保存修改")
                                         st.rerun()
