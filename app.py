@@ -5864,6 +5864,49 @@ def render_admin_panel():
                             st.success(f"{_fu} 的财务角色已清空")
                     st.caption(f"当前：{_fu} → "
                                + ("、".join(_fcur) if _fcur else "未设置（默认按报销人处理）"))
+
+                st.divider()
+                st.markdown("### 🔏 财务签章管理（仅管理员）")
+                st.caption("用户自己的签章一经确认终身不可改；只有管理员能在这里删除或修改。"
+                           "账号可以是虚拟名，签章上显示的是真实姓名。")
+                _seals = _fin_seal_all()
+                if not _seals:
+                    st.caption("还没有人确认签章")
+                else:
+                    _su = st.selectbox("选择账号", sorted(_seals.keys()),
+                                       key="fin_seal_u")
+                    _cs = _seals[_su]
+                    _sa, _sb = st.columns(2)
+                    _srn = _sa.text_input("真实姓名（签章显示名）",
+                                          value=_cs.get("real_name", ""),
+                                          key="fin_seal_rn")
+                    _scolor = _sb.color_picker("签章颜色",
+                                               _cs.get("color", "#c0392b"),
+                                               key="fin_seal_color")
+                    _sroles = st.multiselect("角色", ["报销人", "审批人"],
+                                             default=_cs.get("roles") or [],
+                                             key="fin_seal_roles")
+                    _sb1, _sb2 = st.columns(2)
+                    with _sb1:
+                        if st.button("💾 修改签章（管理员）", key="fin_seal_mod"):
+                            if _fin_seal_admin_set(_su, _srn, _sroles, _scolor):
+                                st.success(f"已修改 {_su} 的签章（真实姓名：{_srn}）")
+                            else:
+                                st.error("修改失败")
+                    with _sb2:
+                        if st.button("🗑 删除签章（管理员）", key="fin_seal_del"):
+                            if _fin_seal_delete(_su):
+                                st.success(f"已删除 {_su} 的签章，该账号可重新确认一次")
+                            else:
+                                st.error("删除失败")
+                    st.caption(f"当前签章：{_cs.get('real_name')}｜"
+                               f"{'／'.join(_cs.get('roles') or [])}｜"
+                               f"编号 {_cs.get('code')}｜确认于 "
+                               f"{_cs.get('created_at')}"
+                               + (f"｜管理员修改于 {_cs.get('modified_by_admin_at')}"
+                                  if _cs.get("modified_by_admin_at") else ""))
+                    st.markdown(_fin_seal_html(_cs.get("svg") or ""),
+                                unsafe_allow_html=True)
         except Exception as e: st.error(f"读取失败: {e}")
 
     with tab2:
@@ -9600,6 +9643,102 @@ def _fin_roles_save(user, roles):
                     _j.dumps(list(roles), ensure_ascii=False))
 
 
+# ---------------- 终身签章（登录名 -> 真实姓名，确认一次即锁定） ----------------
+_FIN_SRC_SEAL = "财务·签章"
+
+
+def _fin_seal_all():
+    """全部已确认签章（key=登录名）"""
+    import json as _j
+    out = {}
+    for r in _fin_query(_FIN_SRC_SEAL + "%"):
+        try:
+            obj = _j.loads(r.get("content") or "{}")
+            if obj.get("username"):
+                out[obj["username"]] = obj
+        except Exception:
+            pass
+    return out
+
+
+def _fin_seal_get(user):
+    if not user:
+        return None
+    import json as _j
+    try:
+        c = _fin_client()
+        if not c:
+            return None
+        rows = (c.table(_BOARD_TABLE).select("content")
+                .eq("source", _FIN_SRC_SEAL).eq("title", str(user))
+                .execute().data) or []
+        if not rows:
+            return None
+        obj = _j.loads(rows[0].get("content") or "{}")
+        return obj if obj.get("username") else None
+    except Exception:
+        return None
+
+
+def _fin_seal_confirm(user, real_name, roles, color):
+    """确认签章：只在没有签章时允许；已存在则返回原签章（不可更改）"""
+    import json as _j
+    cur = _fin_seal_get(user)
+    if cur:
+        return False, cur
+    real_name = (real_name or user or "").strip()
+    roles = [r for r in (roles or []) if r in ("报销人", "审批人")] or ["报销人"]
+    code = _fin_code(f"{user}|{real_name}")
+    obj = {
+        "username": str(user), "real_name": real_name, "roles": roles,
+        "color": color, "code": code, "locked": True,
+        "created_at": datetime.now().isoformat(timespec="seconds"),
+        "svg": _fin_seal_svg(real_name, "／".join(roles),
+                             "终身有效", color, f"ID{code}", 170),
+    }
+    ok = _fin_put(_FIN_SRC_SEAL, str(user), _j.dumps(obj, ensure_ascii=False))
+    return ok, obj
+
+
+def _fin_seal_admin_set(user, real_name, roles, color):
+    """管理员修改签章（覆盖原签章；用户自己不能改）"""
+    import json as _j
+    cur = _fin_seal_get(user) or {}
+    real_name = (real_name or "").strip() or cur.get("real_name") or user
+    roles = [r for r in (roles or []) if r in ("报销人", "审批人")] or \
+        (cur.get("roles") or ["报销人"])
+    code = cur.get("code") or _fin_code(f"{user}|{real_name}")
+    obj = {
+        "username": str(user), "real_name": real_name, "roles": roles,
+        "color": color or cur.get("color", "#c0392b"), "code": code,
+        "locked": True,
+        "created_at": cur.get("created_at") or
+        datetime.now().isoformat(timespec="seconds"),
+        "modified_by_admin_at": datetime.now().isoformat(timespec="seconds"),
+        "svg": _fin_seal_svg(real_name, "／".join(roles),
+                             "终身有效", color or cur.get("color", "#c0392b"),
+                             f"ID{code}", 170),
+    }
+    return _fin_put(_FIN_SRC_SEAL, str(user), _j.dumps(obj, ensure_ascii=False))
+
+
+def _fin_seal_delete(user):
+    """管理员删除签章（删除后该账号可重新确认一次）"""
+    return _fin_del(_FIN_SRC_SEAL, str(user))
+
+
+def _fin_people(role=None):
+    out = []
+    for u, s in _fin_seal_all().items():
+        if role and role not in (s.get("roles") or []):
+            continue
+        out.append({"name": s.get("real_name"), "username": u,
+                    "role": "／".join(s.get("roles") or []),
+                    "color": s.get("color", "#c0392b"),
+                    "code": s.get("code", ""), "svg": s.get("svg", "")})
+    return sorted(out, key=lambda x: str(x["name"]))
+
+
 def _fin_load_records(force=False):
     """记录（不含图片）；会话缓存 15 秒"""
     import json as _j
@@ -9740,12 +9879,52 @@ def render_finance_page():
     if not _can_reg:
         st.warning("你的财务角色不含「报销人」，可以查看台账，但不能登记新记录。")
 
-    users = _fin_load_users()
-    payers = [u["name"] for u in users if u.get("role") == "报销人"] or \
-             [u["name"] for u in users]
-    approvers = [u["name"] for u in users if u.get("role") == "审批人"] or \
-                [u["name"] for u in users]
-    _ucol = {u["name"]: u for u in users}
+    # ---- 终身签章：登录名 -> 真实姓名 ----
+    _my_seal = _fin_seal_get(_cu) if _cu else None
+    if _cu and not _my_seal:
+        with st.expander("🔏 首次使用：确认你的电子签章（仅此一次，确认后终身不可更改）",
+                         expanded=True):
+            st.caption(f"登录名：**{_cu}**　—— 下面填你希望在单据上显示的真实姓名。"
+                       "确认后签章与姓名终身锁定，报销人/审批人会自动默认成你。")
+            _rn = st.text_input("真实姓名（签章显示名）", value=_cu, key="fin_rn")
+            _rr = st.radio("你的身份", ["报销人", "审批人", "两者都是"],
+                           horizontal=True, key="fin_rr")
+            _rc = st.color_picker("签章颜色", "#c0392b", key="fin_rc")
+            if st.button("✅ 确认生成签章（终身锁定）", type="primary",
+                         key="fin_seal_ok"):
+                _roles = (["报销人", "审批人"] if _rr == "两者都是" else [_rr])
+                _okc, _obj = _fin_seal_confirm(_cu, _rn, _roles, _rc)
+                if _okc:
+                    st.success(f"签章已确认：{_obj['real_name']}　编号 {_obj['code']}")
+                    st.markdown(_fin_seal_html(_obj["svg"]), unsafe_allow_html=True)
+                    st.rerun()
+                else:
+                    st.warning("该账号已有签章，不能重复生成（终身不可更改）")
+    _people = _fin_people()
+    if _my_seal:
+        _my_name = _my_seal.get("real_name") or _cu
+        _my_roles_seal = _my_seal.get("roles") or ["报销人"]
+    else:
+        _my_name = _cu
+        _my_roles_seal = _my_roles or ["报销人"]
+    # 人员名单：签章库优先；把登录人排到最前，方便默认选中
+    _names_all = [p["name"] for p in _people if p.get("name")]
+    payers = ([_my_name] if _my_name else []) + \
+             [n for n in _names_all if n != _my_name]
+    approvers = ([_my_name] if _my_name else []) + \
+                [n for n in _names_all if n != _my_name]
+    if not payers:
+        payers = [_my_name] if _my_name else ["（未设置签章）"]
+    if not approvers:
+        approvers = list(payers)
+    _ucol = {p["name"]: p for p in _people}
+    if _my_name and _my_name not in _ucol:
+        _ucol[_my_name] = {"name": _my_name, "role": "／".join(_my_roles_seal),
+                           "color": (_my_seal or {}).get("color", "#c0392b"),
+                           "code": (_my_seal or {}).get("code", _fin_code(_cu))}
+    _seal_by_name = {p["name"]: (p.get("svg") or "") for p in _people}
+    if _my_name and _my_seal:
+        _seal_by_name[_my_name] = _my_seal.get("svg") or _seal_by_name.get(_my_name, "")
 
     recs = _fin_load_records()
     if not recs:
@@ -9845,9 +10024,13 @@ def render_finance_page():
                     "settle_month": str(_date)[:7],
                     "created_at": datetime.now().isoformat(timespec="seconds"),
                     "settled_at": "", "seal": "",
-                    "payer_seal": _fin_seal_svg(_payer, "报销人" if _kind == "支出"
-                                                else "收款人", str(_date),
-                                                _ucol.get(_payer, {}).get("color", "#c0392b")),
+                    "payer_seal": (_seal_by_name.get(_payer)
+                                   or _fin_seal_svg(
+                                       _payer,
+                                       "报销人" if _kind == "支出" else "收款人",
+                                       str(_date),
+                                       _ucol.get(_payer, {}).get("color",
+                                                                 "#c0392b"))),
                 }
                 if _fin_save_record(_rec):
                     _n = _fin_img_save(_rid, _files)
@@ -10014,9 +10197,11 @@ def render_finance_page():
                 if not _sel_ids:
                     st.warning("先勾选要核销的记录")
                 else:
-                    _seal = _fin_seal_svg(
-                        _appr, "审批人", datetime.now().strftime("%Y-%m-%d"),
-                        _ucol.get(_appr, {}).get("color", "#1f6feb"))
+                    _seal = (_seal_by_name.get(_appr)
+                             or _fin_seal_svg(
+                                 _appr, "审批人",
+                                 datetime.now().strftime("%Y-%m-%d"),
+                                 _ucol.get(_appr, {}).get("color", "#1f6feb")))
                     _n = 0
                     for _rid in _sel_ids:
                         _rec = next((x for x in recs if x["id"] == _rid), None)
@@ -10066,29 +10251,35 @@ def render_finance_page():
 
     # ================= ⑥ 用户与签章 =================
     with _t_usr:
-        st.markdown("#### 注册用户（报销人 / 审批人，自动生成签章）")
-        with st.form("fin_user_form", clear_on_submit=True):
-            _u1, _u2, _u3 = st.columns(3)
-            _un = _u1.text_input("姓名", key="fin_un")
-            _ur = _u2.selectbox("角色", ["报销人", "审批人"], key="fin_ur")
-            _uc = _u3.color_picker("签章颜色", "#c0392b", key="fin_uc")
-            _can_u = _is_fin_admin
-            if not _can_u:
-                st.caption("（只有财务管理员可以新增/更新用户）")
-            if _can_u and st.form_submit_button("➕ 添加 / 更新"):
-                if _un.strip():
-                    _fin_save_user(_un.strip(), _ur, _uc)
-                    st.success(f"已保存用户 {_un}")
-                    st.rerun()
-        st.markdown("#### 现有用户签章")
-        _cols = st.columns(3)
-        for i, u in enumerate(users):
-            with _cols[i % 3]:
-                st.markdown(f"**{u['name']}**（{u.get('role')}）")
-                st.markdown(_fin_seal_html(
-                    _fin_seal_svg(u["name"], u.get("role", ""), "长期有效",
-                                  u.get("color", "#c0392b"), "用户签章", 150)),
-                    unsafe_allow_html=True)
+        st.markdown("#### 我的签章（确认一次，终身锁定）")
+        if _my_seal:
+            st.success(f"登录名 {_cu} → 真实姓名 **{_my_seal.get('real_name')}**"
+                       f"　角色：{'／'.join(_my_seal.get('roles') or [])}"
+                       f"　编号 {_my_seal.get('code')}"
+                       f"　确认时间 {_my_seal.get('created_at')}")
+            st.markdown(_fin_seal_html(_my_seal.get("svg") or _fin_seal_svg(
+                _my_seal.get("real_name"), "／".join(_my_seal.get("roles") or []),
+                "终身有效", _my_seal.get("color", "#c0392b"),
+                f"ID{_my_seal.get('code')}", 170)), unsafe_allow_html=True)
+            st.caption("⚠️ 签章与姓名已锁定，任何人不能修改；如需变更请联系系统管理员在数据库层面处理。")
+        else:
+            st.warning("你还没有确认签章：请回到页面顶部「🔏 首次使用」处填写真实姓名并确认。")
+        st.markdown("#### 已确认签章一览（只读）")
+        _all_seals = _fin_seal_all()
+        if _all_seals:
+            _cols = st.columns(3)
+            for i, (u, s) in enumerate(sorted(_all_seals.items())):
+                with _cols[i % 3]:
+                    st.markdown(f"**{s.get('real_name')}**（{'／'.join(s.get('roles') or [])}）"
+                                f"　`{u}`")
+                    st.markdown(_fin_seal_html(
+                        s.get("svg") or _fin_seal_svg(
+                            s.get("real_name"), "／".join(s.get("roles") or []),
+                            "终身有效", s.get("color", "#c0392b"),
+                            f"ID{s.get('code')}", 150)),
+                        unsafe_allow_html=True)
+        else:
+            st.caption("还没有人确认签章")
         st.divider()
         st.markdown("#### 数据维护")
         _del_opts = [f"{r['id']}｜{_fin_rec_label(r)}" for r in recs]
