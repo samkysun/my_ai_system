@@ -9954,6 +9954,12 @@ def render_finance_page():
     # ================= ① 登记 =================
     with _t_rec:
         _kind = st.radio("类型", ["支出", "收入"], horizontal=True, key="fin_kind")
+        if _cu:
+            st.info(f"**录入人：{_my_name}**（登录名 `{_cu}`"
+                    + (f"，签章编号 {_my_seal.get('code')}" if _my_seal else "，尚未确认签章")
+                    + "）　报销人 / 审批人可在下面自行选择")
+        else:
+            st.warning("当前未检测到登录账号，请先登录后再录入")
         with st.form("fin_form", clear_on_submit=True):
             _a, _b, _c = st.columns(3)
             with _a:
@@ -10019,6 +10025,7 @@ def render_finance_page():
                     "item": _item.strip(), "category": _cat_final,
                     "amount": round(float(_amount), 2),
                     "created_by": _cu,
+                    "created_by_name": _my_name,
                     "payer": _payer, "approver": _approver,
                     "note": _note.strip(), "status": "待核销",
                     "settle_month": str(_date)[:7],
@@ -10099,11 +10106,14 @@ def render_finance_page():
             if not _show.empty:
                 _show["金额"] = _show["amount"].map(lambda x: f"¥{x:,.2f}")
                 _cols = [c for c in ["date", "kind", "place", "item", "category",
-                                     "金额", "payer", "approver", "status",
+                                     "金额", "payer", "approver",
+                                     "created_by_name", "status",
                                      "settle_month", "note"] if c in _show]
+                _show["created_by_name"] = _show.get("created_by_name", "")
                 st.dataframe(_show[_cols].rename(columns={
                     "date": "日期", "kind": "类型", "place": "地点", "item": "事项",
                     "category": "类别", "payer": "人员", "approver": "审批人",
+                    "created_by_name": "录入人",
                     "status": "状态", "settle_month": "核销月", "note": "备注"}),
                     use_container_width=True, hide_index=True)
                 _ss = st.columns(4)
