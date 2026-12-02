@@ -10321,90 +10321,92 @@ def render_finance_page():
             else:
                 st.info("没有符合条件的记录")
 
-            # ---- 在本页直接核销 / 审批（两段式）----
-            st.divider()
-            st.markdown("### ⚡ 核销 / 审批（本页直接操作）")
-            st.caption("流程：报销人录入（待核销）→ **核销人核销**（已核销）→ "
-                       "**审批人审批**（已审批 = 完成台账）。"
-                       "未核销或未审批的记录都算剔除对象，不计入完成台账。")
-            _st_view = st.selectbox("按状态查看",
-                                    ["全部", "待核销", "已核销（待审批）",
-                                     "已审批（已完成）"], key="fin_op_st")
-            _op_df = _q.copy()
-            if _st_view == "待核销":
-                _op_df = _op_df[_op_df["status"] == "待核销"]
-            elif _st_view == "已核销（待审批）":
-                _op_df = _op_df[_op_df["status"] == "已核销"]
-            elif _st_view.startswith("已审批"):
-                _op_df = _op_df[_op_df["status"] == "已审批"]
-            _n_pend = int((_q["status"] == "待核销").sum())
-            _n_ok = int((_q["status"] == "已核销").sum())
-            _n_done = int((_q["status"] == "已审批").sum())
-            _n_other = len(_q) - _n_pend - _n_ok - _n_done
-            st.caption(f"当前筛选内：待核销 {_n_pend} 笔｜已核销待审批 {_n_ok} 笔｜"
-                       f"已审批 {_n_done} 笔｜剔除（其他）{_n_other} 笔")
-            if _op_df.empty:
-                st.info("当前筛选下没有可操作的记录")
-            else:
-                for _, _r in _op_df.head(80).iterrows():
-                    _c1, _c2, _c3, _c4 = st.columns([4, 1.6, 1.5, 0.9])
-                    _c1.markdown(f"**{_r['date']}｜{_r['item']}**　"
-                                 f"{_r['place']}　￥{_r['amount']:,.2f}")
-                    _c1.caption(f"{_r['kind']}｜{_r['payer']} → {_r['approver']}｜"
-                                f"状态：**{_r['status']}**"
-                                + (f"｜核销 {_r.get('settled_by')}"
-                                   if _r.get("settled_by") else "")
-                                + (f"｜审批 {_r.get('approved_by')}"
-                                   if _r.get("approved_by") else ""))
-                    _c2.markdown(f"`{_r['id']}`")
-                    _base = {k: v for k, v in dict(_r).items() if k != "_d"}
-                    if _r["status"] == "待核销":
-                        if _can_settle:
-                            if _c3.button("✅ 核销", key=f"op_settle_{_r['id']}"):
-                                _base["status"] = "已核销"
-                                _base["settled_at"] = datetime.now().isoformat(
-                                    timespec="seconds")
-                                _base["settled_by"] = _my_name or _cu
-                                _base["settle_seal"] = (
-                                    _seal_by_name.get(_my_name or _cu)
-                                    or _fin_seal_svg(
-                                        _my_name or _cu, "核销人",
-                                        datetime.now().strftime("%Y-%m-%d"),
-                                        _ucol.get(_my_name or _cu, {}).get(
-                                            "color", "#0a7a3d")))
-                                if _fin_save_record(_base):
-                                    st.success("已核销，等待审批人审批")
-                                    st.rerun()
+            if _can_settle or _can_approve or _is_fin_admin:
+                # 只有被授予核销/审批权限的人，才看到这段待办操作区
+                # ---- 在本页直接核销 / 审批（两段式）----
+                st.divider()
+                st.markdown("### ⚡ 核销 / 审批（本页直接操作）")
+                st.caption("流程：报销人录入（待核销）→ **核销人核销**（已核销）→ "
+                           "**审批人审批**（已审批 = 完成台账）。"
+                           "未核销或未审批的记录都算剔除对象，不计入完成台账。")
+                _st_view = st.selectbox("按状态查看",
+                                        ["全部", "待核销", "已核销（待审批）",
+                                         "已审批（已完成）"], key="fin_op_st")
+                _op_df = _q.copy()
+                if _st_view == "待核销":
+                    _op_df = _op_df[_op_df["status"] == "待核销"]
+                elif _st_view == "已核销（待审批）":
+                    _op_df = _op_df[_op_df["status"] == "已核销"]
+                elif _st_view.startswith("已审批"):
+                    _op_df = _op_df[_op_df["status"] == "已审批"]
+                _n_pend = int((_q["status"] == "待核销").sum())
+                _n_ok = int((_q["status"] == "已核销").sum())
+                _n_done = int((_q["status"] == "已审批").sum())
+                _n_other = len(_q) - _n_pend - _n_ok - _n_done
+                st.caption(f"当前筛选内：待核销 {_n_pend} 笔｜已核销待审批 {_n_ok} 笔｜"
+                           f"已审批 {_n_done} 笔｜剔除（其他）{_n_other} 笔")
+                if _op_df.empty:
+                    st.info("当前筛选下没有可操作的记录")
+                else:
+                    for _, _r in _op_df.head(80).iterrows():
+                        _c1, _c2, _c3, _c4 = st.columns([4, 1.6, 1.5, 0.9])
+                        _c1.markdown(f"**{_r['date']}｜{_r['item']}**　"
+                                     f"{_r['place']}　￥{_r['amount']:,.2f}")
+                        _c1.caption(f"{_r['kind']}｜{_r['payer']} → {_r['approver']}｜"
+                                    f"状态：**{_r['status']}**"
+                                    + (f"｜核销 {_r.get('settled_by')}"
+                                       if _r.get("settled_by") else "")
+                                    + (f"｜审批 {_r.get('approved_by')}"
+                                       if _r.get("approved_by") else ""))
+                        _c2.markdown(f"`{_r['id']}`")
+                        _base = {k: v for k, v in dict(_r).items() if k != "_d"}
+                        if _r["status"] == "待核销":
+                            if _can_settle:
+                                if _c3.button("✅ 核销", key=f"op_settle_{_r['id']}"):
+                                    _base["status"] = "已核销"
+                                    _base["settled_at"] = datetime.now().isoformat(
+                                        timespec="seconds")
+                                    _base["settled_by"] = _my_name or _cu
+                                    _base["settle_seal"] = (
+                                        _seal_by_name.get(_my_name or _cu)
+                                        or _fin_seal_svg(
+                                            _my_name or _cu, "核销人",
+                                            datetime.now().strftime("%Y-%m-%d"),
+                                            _ucol.get(_my_name or _cu, {}).get(
+                                                "color", "#0a7a3d")))
+                                    if _fin_save_record(_base):
+                                        st.success("已核销，等待审批人审批")
+                                        st.rerun()
+                            else:
+                                _c3.caption("无核销权限")
+                        elif _r["status"] == "已核销":
+                            _can_this = (_can_approve
+                                         and (_is_fin_admin
+                                              or str(_r.get("approver")) == str(_my_name)))
+                            if _can_this:
+                                if _c3.button("🖊 审批通过", key=f"op_appr_{_r['id']}"):
+                                    _base["status"] = "已审批"
+                                    _base["approved_at"] = datetime.now().isoformat(
+                                        timespec="seconds")
+                                    _base["approved_by"] = _my_name or _cu
+                                    _base["seal"] = (
+                                        _seal_by_name.get(_my_name or _cu)
+                                        or _fin_seal_svg(
+                                            _my_name or _cu, "审批人",
+                                            datetime.now().strftime("%Y-%m-%d"),
+                                            _ucol.get(_my_name or _cu, {}).get(
+                                                "color", "#1f6feb")))
+                                    if _fin_save_record(_base):
+                                        st.success("审批通过，台账已完成")
+                                        st.rerun()
+                            else:
+                                _c3.caption("无审批权限")
                         else:
-                            _c3.caption("无核销权限")
-                    elif _r["status"] == "已核销":
-                        _can_this = (_can_approve
-                                     and (_is_fin_admin
-                                          or str(_r.get("approver")) == str(_my_name)))
-                        if _can_this:
-                            if _c3.button("🖊 审批通过", key=f"op_appr_{_r['id']}"):
-                                _base["status"] = "已审批"
-                                _base["approved_at"] = datetime.now().isoformat(
-                                    timespec="seconds")
-                                _base["approved_by"] = _my_name or _cu
-                                _base["seal"] = (
-                                    _seal_by_name.get(_my_name or _cu)
-                                    or _fin_seal_svg(
-                                        _my_name or _cu, "审批人",
-                                        datetime.now().strftime("%Y-%m-%d"),
-                                        _ucol.get(_my_name or _cu, {}).get(
-                                            "color", "#1f6feb")))
-                                if _fin_save_record(_base):
-                                    st.success("审批通过，台账已完成")
-                                    st.rerun()
-                        else:
-                            _c3.caption("无审批权限")
-                    else:
-                        _c3.caption("✅ 已完成")
-                    if _is_fin_admin and _c4.button("🗑", key=f"op_del_{_r['id']}"):
-                        if _fin_del_record(_r["id"]):
-                            st.success("已删除")
-                            st.rerun()
+                            _c3.caption("✅ 已完成")
+                        if _is_fin_admin and _c4.button("🗑", key=f"op_del_{_r['id']}"):
+                            if _fin_del_record(_r["id"]):
+                                st.success("已删除")
+                                st.rerun()
 
     # ================= ③ 月度汇总 =================
     with _t_mon:
