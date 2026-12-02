@@ -9956,6 +9956,7 @@ def render_finance_page():
     if _my_roles is None:
         _my_roles = ["财务管理员"] if (_cu and _cu == _admin_u) else ["报销人"]
     _is_fin_admin = bool(_cu and _cu == _admin_u) or ("财务管理员" in _my_roles)
+    _is_sys_admin = bool(_cu and _cu == _admin_u)   # 只有系统管理员能删除记录
     _my_seal = _fin_seal_get(_cu) if _cu else None
     if _cu and not _my_seal and not _is_fin_admin:
         st.error("⚠️ 你还没有创建自己的真实姓名和电子签章。"
@@ -10286,7 +10287,7 @@ def render_finance_page():
                         st.divider()
 
                 st.divider()
-                st.markdown("#### ✏️ 编辑 / 🗑 删除（仅管理员）")
+                st.markdown("#### ✏️ 编辑（财务管理员/系统管理员） / 🗑 删除（仅系统管理员）")
                 if not _is_fin_admin:
                     st.caption("只有财务管理员可以修改或删除记录，你可以查看台账。")
                 else:
@@ -10398,16 +10399,21 @@ def render_finance_page():
                                         st.rerun()
                                     else:
                                         st.error("保存失败")
-                    st.markdown("**删除记录**")
-                    _del_opts = [f"{r['id']}｜{_fin_rec_label(r)}" for r in recs]
-                    _dsel2 = st.selectbox("选择要删除的记录", ["（不删除）"] + _del_opts,
-                                          key="fin_del_sel")
-                    if st.button("🗑 删除该记录（含单据）", key="fin_del_go"):
-                        if _dsel2 and not _dsel2.startswith("（"):
-                            _rid2 = _dsel2.split("｜")[0]
-                            if _fin_del_record(_rid2):
-                                st.success("已删除")
-                                st.rerun()
+                    st.markdown("**删除记录（仅系统管理员）**")
+                    if not _is_sys_admin:
+                        st.caption("⚠️ 删除记录只有**系统管理员**可以操作；"
+                                   "财务管理员/审批人都不行。")
+                    else:
+                        _del_opts = [f"{r['id']}｜{_fin_rec_label(r)}" for r in recs]
+                        _dsel2 = st.selectbox("选择要删除的记录",
+                                              ["（不删除）"] + _del_opts,
+                                              key="fin_del_sel")
+                        if st.button("🗑 删除该记录（含单据）", key="fin_del_go"):
+                            if _dsel2 and not _dsel2.startswith("（"):
+                                _rid2 = _dsel2.split("｜")[0]
+                                if _fin_del_record(_rid2):
+                                    st.success("已删除")
+                                    st.rerun()
 
             else:
                 st.info("没有符合条件的记录")
@@ -10494,7 +10500,7 @@ def render_finance_page():
                                 _c3.caption("无审批权限")
                         else:
                             _c3.caption("✅ 已完成")
-                        if _is_fin_admin and _c4.button("🗑", key=f"op_del_{_r['id']}"):
+                        if _is_sys_admin and _c4.button("🗑", key=f"op_del_{_r['id']}"):
                             if _fin_del_record(_r["id"]):
                                 st.success("已删除")
                                 st.rerun()
