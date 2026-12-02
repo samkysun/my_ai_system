@@ -9891,8 +9891,14 @@ def render_finance_page():
     if _my_roles is None:
         _my_roles = ["财务管理员"] if (_cu and _cu == _admin_u) else ["报销人"]
     _is_fin_admin = bool(_cu and _cu == _admin_u) or ("财务管理员" in _my_roles)
-    _can_reg = _is_fin_admin or ("报销人" in _my_roles)
-    _can_settle = _is_fin_admin or ("核销人" in _my_roles)
+    _my_seal = _fin_seal_get(_cu) if _cu else None
+    if _cu and not _my_seal and not _is_fin_admin:
+        st.error("⚠️ 你还没有创建自己的真实姓名和电子签章。"
+                 "请在下面填写真实姓名并确认签章（仅此一次，终身锁定），之后才能登记和核销。")
+    _can_reg = ((_is_fin_admin or ("报销人" in _my_roles))
+                and (bool(_my_seal) or _is_fin_admin))
+    _can_settle = ((_is_fin_admin or ("核销人" in _my_roles))
+                   and (bool(_my_seal) or _is_fin_admin))
     st.caption(f"当前用户：**{_cu or '未登录'}**　财务角色："
                + ("、".join(_my_roles) if _my_roles else "未设置")
                + "　（管理员可在「⚙️ 后台管理 → 💰 财务系统角色分配」里调整）")
@@ -9900,7 +9906,6 @@ def render_finance_page():
         st.warning("你的财务角色不含「报销人」，可以查看台账，但不能登记新记录。")
 
     # ---- 终身签章：登录名 -> 真实姓名 ----
-    _my_seal = _fin_seal_get(_cu) if _cu else None
     if _cu and not _my_seal:
         with st.expander("🔏 首次使用：确认你的电子签章（仅此一次，确认后终身不可更改）",
                          expanded=True):
