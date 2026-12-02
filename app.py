@@ -9695,7 +9695,9 @@ def render_finance_page():
             with _d:
                 _approver = st.selectbox("审批人", approvers, key="fin_appr")
             with _e:
-                _note = st.text_input("备注", key="fin_note")
+                _note = st.text_area("备注（每笔必填区域，可写多行）", height=90,
+                                     placeholder="如：出差珠海—广州往返，含发票号 12345678",
+                                     key="fin_note")
             _files = st.file_uploader("单据照片（可多张，自动压缩）",
                                       type=["png", "jpg", "jpeg", "webp", "bmp"],
                                       accept_multiple_files=True, key="fin_files")
@@ -9809,6 +9811,8 @@ def render_finance_page():
                     for _, _r in _show.head(60).iterrows():
                         st.markdown(f"**{_r['date']} {_r['kind']}｜{_r['item']}"
                                     f"｜¥{_r['amount']:,.2f}｜{_r['payer']}**")
+                        if str(_r.get("note") or "").strip():
+                            st.caption("备注：" + str(_r.get("note")))
                         _fin_show_images(_r["id"], "qry")
                         if _r.get("seal"):
                             st.markdown(_fin_seal_html(_r["seal"]),
@@ -9867,6 +9871,8 @@ def render_finance_page():
             for _, _r in _sub.iterrows():
                 _cc = st.columns([3, 2, 2, 1.2])
                 _cc[0].markdown(f"**{_r['date']}｜{_r['item']}**　{_r['place']}")
+                if str(_r.get("note") or "").strip():
+                    _cc[0].caption("备注：" + str(_r.get("note")))
                 _cc[1].markdown(f"{_r['kind']}　¥{_r['amount']:,.2f}")
                 _cc[2].markdown(f"{_r['payer']} → {_r['approver']}")
                 if _cc[3].checkbox("核销", key=f"fin_ck_{_r['id']}"):
@@ -9921,6 +9927,8 @@ def render_finance_page():
                 for _, _r in _ad.head(20).iterrows():
                     st.markdown(f"**{_r['date']} {_r['item']} ¥{_r['amount']:,.2f}"
                                 f"（{_r['approver']} 核销 {_r['settled_at']}）**")
+                    if str(_r.get("note") or "").strip():
+                        st.caption("备注：" + str(_r.get("note")))
                     if _r.get("seal"):
                         st.markdown(_fin_seal_html(_r["seal"]),
                                     unsafe_allow_html=True)
