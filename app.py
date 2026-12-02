@@ -10250,15 +10250,32 @@ def render_finance_page():
                                 _namt = _e5.number_input("金额", 0.0, 1e9,
                                                          float(_r3.get("amount") or 0), 0.01,
                                                          key="fe_amt")
-                                _npay = _e6.selectbox("人员", payers,
-                                                      index=(payers.index(_r3["payer"])
-                                                             if _r3.get("payer") in payers else 0),
-                                                      key="fe_payer")
+                                _pay_opts = payers + ["＋ 自定义姓名…"]
+                                _pay_idx = (payers.index(_r3["payer"])
+                                            if _r3.get("payer") in payers else 0)
+                                _npay_sel = _e6.selectbox(
+                                    "人员（管理员可选任何人）", _pay_opts,
+                                    index=_pay_idx, key="fe_payer")
+                                if str(_npay_sel).startswith("＋"):
+                                    _npay = st.text_input(
+                                        "输入人员真实姓名", value=str(_r3.get("payer") or ""),
+                                        key="fe_payer_new")
+                                else:
+                                    _npay = _npay_sel
                                 _e7, _e8, _e9 = st.columns(3)
-                                _napp = _e7.selectbox("审批人", approvers,
-                                                      index=(approvers.index(_r3["approver"])
-                                                             if _r3.get("approver") in approvers else 0),
-                                                      key="fe_appr")
+                                _app_opts = approvers + ["＋ 自定义姓名…"]
+                                _app_idx = (approvers.index(_r3["approver"])
+                                            if _r3.get("approver") in approvers else 0)
+                                _napp_sel = _e7.selectbox(
+                                    "审批人（管理员可选任何人）", _app_opts,
+                                    index=_app_idx, key="fe_appr")
+                                if str(_napp_sel).startswith("＋"):
+                                    _napp = st.text_input(
+                                        "输入审批人真实姓名",
+                                        value=str(_r3.get("approver") or ""),
+                                        key="fe_appr_new")
+                                else:
+                                    _napp = _napp_sel
                                 _nstt = _e8.selectbox("状态", ["待核销", "已核销", "已审批"],
                                                       index=(0 if _r3.get("status") != "已核销" else 1),
                                                       key="fe_status")
@@ -10287,6 +10304,10 @@ def render_finance_page():
                                     _r3["amount"] = round(float(_namt), 2)
                                     _r3["payer"] = _npay
                                     _r3["approver"] = _napp
+                                    if str(_npay or "").strip():
+                                        _fin_add_person(_npay)
+                                    if str(_napp or "").strip():
+                                        _fin_add_person(_napp)
                                     _r3["status"] = _nstt
                                     _r3["note"] = _nn.strip()
                                     _r3["settle_month"] = str(_nd)[:7]
