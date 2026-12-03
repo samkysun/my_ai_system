@@ -7689,29 +7689,17 @@ def render_freq_page():
     st.caption("按最近 N 期各球位号码出现频率排序取号。"
                "300 期回测：第6球取5个 42.0%、取8个 60.7%。")
 
-    _P_UP = {1: (1, 20), 2: (3, 27), 3: (8, 35),
-             4: (14, 42), 5: (20, 47), 6: (30, 49)}
-    _P_DE = {b: (1, 49) for b in range(1, 7)}   # 按序：每个球位都可能 1~49
-    _c0o, _c0b = st.columns([1, 2])
-    with _c0o:
-        _tbl = st.selectbox("球位口径", ["升序", "按序"], index=0,
-                            key="fq_tbl",
-                            help="升序：每期 7 个号排序后第 N 个；"
-                                 "按序：开奖顺序第 N 个。核算方式完全相同，只是数据源不同。")
-    with _c0b:
-        st.caption("升序取 `升序全套`/`_index` 第1~7列；按序取第8~14列。"
-                   "两者的算法、排序、取号个数完全一致。")
-    _P = _P_UP if _tbl == "升序" else _P_DE
+    _P = {1: (1, 20), 2: (3, 27), 3: (8, 35),
+          4: (14, 42), 5: (20, 47), 6: (30, 49)}
     _W = st.selectbox("统计窗口（期）", [100, 200, 300, 500, 1000],
                       index=2, key="fq_win")
     _rows = load_excel_data("_index.csv", None) or []
-    _col0 = 1 if _tbl == "升序" else 8
     _seq = []
     for r in _rows[1:]:
         if len(r) < 8 or not str(r[0]).strip():
             continue
         try:
-            arr = [int(x) for x in r[_col0:_col0 + 7]]
+            arr = [int(x) for x in r[1:8]]
         except Exception:
             continue
         if all(1 <= x <= 49 for x in arr):
@@ -7720,8 +7708,7 @@ def render_freq_page():
         st.error("没有读到 _index.csv")
         return
     _tail = _seq[-int(_W):]
-    st.caption(f"口径：**{_tbl}**　样本：{_tail[0][0]} ~ {_tail[-1][0]}"
-               f"（{len(_tail)} 期）")
+    st.caption(f"样本：{_tail[0][0]} ~ {_tail[-1][0]}（{len(_tail)} 期）")
 
     _data = []
     for b in range(1, 7):
@@ -7809,7 +7796,7 @@ def render_freq_page():
         with _pc3:
             if st.button("📨 推送看板", key="fq_one_push"):
                 try:
-                    _board_add("频率预测", f"{_one} {_tbl} 单期{_No}码", _ptxt)
+                    _board_add("频率预测", f"{_one} 单期{_No}码", _ptxt)
                     st.success("已推送到汇总看板")
                 except Exception as e:
                     st.error(f"推送失败：{e}")
@@ -8000,8 +7987,68 @@ def render_freq_page():
                            f"{sum(_hb.values())}/{_tot2*6} = "
                            f"{sum(_hb.values())/(_tot2*6)*100:.1f}%")
 
+    # ===== 全局逐期回测（不分球位，默认 39 码）=====
+    with st.expander("🎯 全局逐期回测（不分球位，默认 39 码）", expanded=True):
+        st.caption("每个球位共用同一套号：窗口内 7 个号的合计频率排序取前 N 个；"
+                   "再看该期实际开出的 7 个号里有几个落在里面（4~6 个即算好用）。")
+        _bn1, _bn2 = st.columns(2)
+        with _bn1:
+            _gn2 = st.selectbox("每期取几个号",
+                                [20, 22, 25, 28, 30, 35, 39, 42], index=6,
+                                key="fq_bt_n")
+        with _bn2:
+            _span2 = st.number_input("回测最近多少期", 5, 500, 50, 5,
+                                     key="fq_bt_span")
+        if st.button("▶ 逐期回测（全局）", key="fq_bt_global_go",
+                     type="primary"):
+            _from = max(int(_W), len(_seq) - int(_span2))
+            _det2, _cnt2 = [], 0
+            _sum_hit = 0
+            _ge = {3: 0, 4: 0, 5: 0, 6: 0}
+            with st.spinner("逐期回测中…"):
+                for i in range(_from, len(_seq)):
+                    win = _seq[max(0, i - int(_W)):i]
+                    if len(win) < 20:
+                        continue
+                    c = _Cf(x[1][b] for x in win for b in range(7))
+                    pick = sorted(range(1, 50),
+                                  key=lambda v: (-c.get(v, 0), v))[:_gn2]
+                    act = sorted(_seq[i][1])
+                    inter = sorted(set(pick) & set(act))
+                    _cnt2 += 1
+                    _sum_hit += len(inter)
+                    for _g in _ge:
+                        if len(inter) >= _g:
+                            _ge[_g] += 1
+                    _det2.append({"期号": _seq[i][0], "命中数": len(inter),
+                                  "命中号码": "、".join(f"{v:02d}" for v in inter)
+                                  or "无",
+                                  "≥4": "✅" if len(inter) >= 4 else "",
+                                  "≥5": "✅" if len(inter) >= 5 else "",
+                                  "≥6": "✅" if len(inter) >= 6 else ""})
+            if _cnt2:
+                _m1b, _m2b, _m3b, _m4b = st.columns(4)
+                _m1b.metric("平均命中", f"{_sum_hit/_cnt2:.2f} 个")
+                _m2b.metric("≥4 个", f"{_ge[4]/_cnt2*100:.1f}%")
+                _m3b.metric("≥5 个", f"{_ge[5]/_cnt2*100:.1f}%")
+                _m4b.metric("≥6 个", f"{_ge[6]/_cnt2*100:.1f}%")
+                st.caption(f"回测 {_cnt2} 期（{_det2[0]['期号']} ~ "
+                           f"{_det2[-1]['期号']}）｜每期取 {_gn2} 个号｜"
+                           f"窗口 {_W} 期")
+                _dd2 = pd.DataFrame(_det2[::-1])
+                try:
+                    _sty2 = _dd2.style.map(
+                        lambda v: ("background-color:#d4f8d4;color:#0a6b2d;"
+                                   "font-weight:bold" if v == "✅" else ""),
+                        subset=["≥4", "≥5", "≥6"])
+                    st.dataframe(_sty2, use_container_width=True,
+                                 hide_index=True, height=360)
+                except Exception:
+                    st.dataframe(_dd2, use_container_width=True,
+                                 hide_index=True, height=360)
+
     # 打印 / 保存
-    _txt = f"频率预测（{_tbl}）　窗口 {_W} 期　{_tail[0][0]} ~ {_tail[-1][0]}\n\n"
+    _txt = f"频率预测　窗口 {_W} 期　{_tail[0][0]} ~ {_tail[-1][0]}\n\n"
     for d in _data:
         _txt += (f"{d['球位']}（{d['区间']}）\n"
                  f"  5个 ：{d['5个']}\n  8个 ：{d['8个']}\n"
@@ -8031,7 +8078,7 @@ def render_freq_page():
     with c3:
         if st.button("📨 推送看板", key="fq_push"):
             try:
-                _board_add("频率预测", f"{_tail[-1][0]} {_tbl} 1~6球", _txt)
+                _board_add("频率预测", f"{_tail[-1][0]} 1~6球", _txt)
                 st.success("已推送到汇总看板")
             except Exception as e:
                 st.error(f"推送失败：{e}")
