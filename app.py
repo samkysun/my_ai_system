@@ -9351,29 +9351,44 @@ def render_fx_board_compare():
                        "波色单双 **≥7**；方位/物象/四宝 **≥10**；"
                        "**相生相克触发行 ≥15 直接必杀**；"
                        "**其它属性组（含相生相克的入门线）按 ≥12**。")
-            _parse_cache = {}
-            _mk_opts = []
-            for _i5, _e5 in enumerate(items):
-                _t5 = str(_e5.get("text") or "")
-                if "第1球" not in _t5 and "基准行排列" not in _t5:
-                    continue
-                try:
-                    _b5 = _parse_multi_blocks(_t5)
-                except Exception:
-                    _b5 = []
-                if not _b5:
-                    continue
-                _parse_cache[_i5] = _b5
-                _mk_opts.append(_i5)
+            # 解析看板全部条目（不只挑「第1球」字样），让佐证能选到所有可解析文件
+            _sig5 = (len(items),
+                     sum(len(str(e.get("text") or "")) for e in items))
+            _pc5 = st.session_state.get("_u_parse_cache")
+            if (not _pc5) or (_pc5[0] != _sig5):
+                _pc = {}
+                for _i5, _e5 in enumerate(items):
+                    try:
+                        _pc[_i5] = _parse_multi_blocks(str(_e5.get("text") or ""))
+                    except Exception:
+                        _pc[_i5] = []
+                st.session_state["_u_parse_cache"] = (_sig5, _pc)
+            _parse_cache = (st.session_state.get("_u_parse_cache") or (None, {}))[1]
+            # 看板全部条目都可选（含没有属性块的，会在选择后提示无效）
+            _mk_opts = list(range(len(items)))
+            _ok_cnt = sum(1 for i in _mk_opts if _parse_cache.get(i))
+            _empty_cnt = len(items) - _ok_cnt
             if not _mk_opts:
-                st.info("看板里没有可用的多维分析文件（需要含「第N球」的属性报告）。")
+                st.info("看板里没有可解析的属性报告文件。")
             else:
+                st.caption(f"看板共 {len(items)} 条（全部可选）：可解析 {_ok_cnt} 条"
+                           + (f"，另 {_empty_cnt} 条无属性块（选了不参与杀号）"
+                              if _empty_cnt else ""))
                 _aux5 = st.multiselect("辅助杀号（主选，多维分析结果，可多选）",
-                                       _mk_opts, default=[], format_func=_lab,
+                                       _mk_opts, default=[],
+                                       format_func=lambda i: f"{_lab(i)}"
+                                       f"（{len(_parse_cache.get(i) or [])} 块）",
                                        key="u_aux5")
                 _ev5 = st.multiselect("佐证（多维分析结果，可多选）",
-                                      _mk_opts, default=[], format_func=_lab,
+                                      _mk_opts, default=[],
+                                      format_func=lambda i: f"{_lab(i)}"
+                                      f"（{len(_parse_cache.get(i) or [])} 块）",
                                       key="u_ev5")
+                _no_blk = [i for i in (list(_aux5 or []) + list(_ev5 or []))
+                           if not _parse_cache.get(i)]
+                if _no_blk:
+                    st.warning("以下所选条目没有属性块、不会产生杀号："
+                               + "；".join(_lab(i) for i in _no_blk))
                 _boost5 = st.checkbox(
                     "带「近6期/近7期一致」标记的杀号直接算必杀", value=True,
                     key="u_boost5")
