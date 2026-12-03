@@ -9410,14 +9410,10 @@ def render_fx_board_compare():
                               if _empty_cnt else ""))
                 _aux5 = st.multiselect("辅助杀号（主选，多维分析结果，可多选）",
                                        _mk_opts, default=[],
-                                       format_func=lambda i: f"{_lab(i)}"
-                                       f"（{len(_parse_cache.get(i) or [])} 块）",
-                                       key="u_aux5")
+                                       format_func=_lab, key="u_aux5")
                 _ev5 = st.multiselect("佐证（多维分析结果，可多选）",
                                       _mk_opts, default=[],
-                                      format_func=lambda i: f"{_lab(i)}"
-                                      f"（{len(_parse_cache.get(i) or [])} 块）",
-                                      key="u_ev5")
+                                      format_func=_lab, key="u_ev5")
                 _no_blk = [i for i in (list(_aux5 or []) + list(_ev5 or []))
                            if not _parse_cache.get(i)]
                 if _no_blk:
