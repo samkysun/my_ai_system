@@ -296,6 +296,27 @@ _BOARD_TABLE = "ai_board"
 _BOARD_MAX = 80            # 最多显示 80 条，防止页面变卡
 
 
+def _board_fetch_prefix(prefix, limit=300):
+    """按来源前缀从云端补取条目（不受看板 80 条上限影响）
+    用于「杀号参考」这类会被新条目挤出的来源。"""
+    client = get_supabase_client()
+    if not client:
+        return []
+    try:
+        q = (client.table(_BOARD_TABLE)
+             .select("source,title,content,updated_at")
+             .like("source", prefix + "*")
+             .order("updated_at", desc=True).limit(limit))
+        rows = q.execute().data or []
+    except Exception:
+        return []
+    out = []
+    for r in rows:
+        out.append({"source": r.get("source", ""), "title": r.get("title", ""),
+                    "text": r.get("content", "") or ""})
+    return out
+
+
 def _board_cloud_read():
     """从 Supabase 读看板 -> items 列表"""
     client = get_supabase_client()
@@ -9166,10 +9187,20 @@ def _kill_cov_stats(seq, ks, amap, pools, t_list, W, kk):
 
 def render_fx_board_compare():
     """看板两条结果对比取交集"""
-    items = _board_sync_load() or []
+    items = list(_board_sync_load() or [])
     if not items:
         st.info("看板为空：请先到「🔢 频率预测」和「🧬 属性融合」各算一次并推送看板。")
         return
+    # 杀号参考会被看板 80 条上限挤出，这里按来源直接补取，保证③永远选得到
+    try:
+        _seen_k = {(str(e.get("source")), str(e.get("title"))) for e in items}
+        for _e_k in _board_fetch_prefix("杀号参考", 300):
+            _k = (str(_e_k.get("source")), str(_e_k.get("title")))
+            if _k not in _seen_k:
+                items.append(_e_k)
+                _seen_k.add(_k)
+    except Exception:
+        pass
 
     def _lab(i):
         e = items[i]
@@ -9621,6 +9652,13 @@ def render_fx_board_compare():
                     _surv_default = [int(r["号码"]) for r in _rows5
                                      if not r["必杀"]]
                     _sd_txt = "、".join(f"{x:02d}" for x in _surv_default)
+                    st.session_state["_u_surv_default"] = _sd_txt
+
+                    def _reset_surv_txt():
+                        """重置按钮：在下一轮渲染前改写控件值（不能在控件创建后直接赋值）"""
+                        st.session_state["u_surv_txt"] = st.session_state.get(
+                            "_u_surv_default", "")
+
                     _sc1, _sc2 = st.columns([4, 1])
                     with _sc1:
                         _surv_txt = st.text_input(
@@ -9628,10 +9666,9 @@ def render_fx_board_compare():
                             "保存/打印均以此为准）",
                             value=_sd_txt, key="u_surv_txt")
                     with _sc2:
-                        if st.button("↩ 重置为系统结果", key="u_surv_reset",
-                                     use_container_width=True):
-                            st.session_state["u_surv_txt"] = _sd_txt
-                            st.rerun()
+                        st.button("↩ 重置为系统结果", key="u_surv_reset",
+                                  use_container_width=True,
+                                  on_click=_reset_surv_txt)
                     _surv5 = sorted({int(t) for t in re.split(r"[、,，\s]+", _surv_txt or "")
                                      if t.strip().isdigit()})
                     _bad_surv = [x for x in _surv5 if x not in _all_u_nums]
