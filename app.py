@@ -9080,15 +9080,20 @@ def render_fx_board_compare():
     _freq_def = _last_idx(lambda s: "频率" in s)
     _fuse_def = _last_idx(lambda s: s == "属性融合")
 
+    _opt_freq = [i for i, e in enumerate(items)
+                 if "频率" in str(e.get("source", ""))] or list(range(len(items)))
+    _opt_fuse = [i for i, e in enumerate(items)
+                 if str(e.get("source", "")) == "属性融合"] or list(range(len(items)))
+
     _c1, _c2 = st.columns(2)
     with _c1:
-        _ia = st.selectbox("① 频率（请选「频率预测」条目）", list(range(len(items))),
-                           index=_freq_def, format_func=_lab,
+        _ia = st.selectbox("① 频率（只列「频率预测」条目）", _opt_freq,
+                           index=len(_opt_freq) - 1, format_func=_lab,
                            key="fxb_a")
     with _c2:
-        _ib = st.selectbox("② 融合（请选「属性融合」条目，含球位）",
-                           list(range(len(items))), index=_fuse_def,
-                           format_func=_lab, key="fxb_b")
+        _ib = st.selectbox("② 融合（只列「属性融合」条目，带球位）", _opt_fuse,
+                           index=len(_opt_fuse) - 1, format_func=_lab,
+                           key="fxb_b")
     _src_a = str(items[_ia].get("source") or "")
     _src_b = str(items[_ib].get("source") or "")
     if "频率" not in _src_a:
@@ -9570,15 +9575,18 @@ def render_fx_board_compare():
         else:
             _u_rows, _u_all = [], []
             for _b in _u_balls:
-                _F = set(_uf_balls.get(_b, []))
-                _G = set(_ufreq)
-                _K = set(_urem.get(_b, set()))
+                _plo, _phi = _KILL_POOL_UP.get(int(_b), (1, 49))
+                # 频率是全局 39 号，也要按该球位的池裁剪，否则第1球会出现 21~49
+                _F = {x for x in _uf_balls.get(_b, []) if _plo <= x <= _phi}
+                _G = {x for x in _ufreq if _plo <= x <= _phi}
+                _K = {x for x in _urem.get(_b, set()) if _plo <= x <= _phi}
                 _U = _F | _G | _K
                 _u_all += sorted(_U)
                 _cnt = {x: (x in _F) + (x in _G) + (x in _K) for x in _U}
                 _all3 = sorted(_F & _G & _K)
                 _u_rows.append({
                     "球位": f"第{_b}球",
+                    "号码池": f"{_plo}~{_phi}",
                     "融合数": len(_F), "频率数": len(_G),
                     "杀号剩余数": len(_K),
                     "并集数": len(_U),
