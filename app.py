@@ -9175,14 +9175,14 @@ def render_fx_board_compare():
         e = items[i]
         return f"{e.get('source', '?')}｜{e.get('title', '未命名')}"
 
-    # 看板条目一变（新增/删除），清掉按序号保存的旧选择，避免“选第1球却显示第7球”
+    # 看板条目变化时只重置「计算结果」，不动控件状态
+    # （强清控件会让前端组件被中途移除，出现 removeChild 报错）
     _sig_items = tuple((str(e.get("source", "")), str(e.get("title", "")))
                        for e in items)
     if st.session_state.get("fxb_items_sig") != _sig_items:
-        for _k0 in ("fxb_a", "fxb_b", "fxb_ksrc", "fxb_kballs",
-                    "u_fuse", "u_freq", "u_kill"):
-            st.session_state.pop(_k0, None)
         st.session_state.pop("fxb_res", None)
+        st.session_state.pop("u_must5", None)
+        st.session_state.pop("u_union", None)
         st.session_state["fxb_items_sig"] = _sig_items
 
     def _last_idx(pred):
@@ -9232,9 +9232,8 @@ def render_fx_board_compare():
                "括号里的数字＝该号出现在几方，3＝三方都有。")
     _rem_all = [i for i, e in enumerate(items)
                 if _kill_remaining_of(e.get("text"))]
-    _rem_opts = ([i for i in _rem_all
-                  if (not _tgt_p) or (_tgt_p in str(items[i].get("title") or ""))]
-                 or _rem_all)
+    # 选项保持「全部带剩余号的条目」稳定，避免选项随①②切换而增减导致前端重渲染异常
+    _rem_opts = _rem_all
     if not _rem_all:
         st.info("看板里还没有带「剩余号」的杀号参考条目 —— 先去杀号页点"
                 "「🚀 一键：核算 + 分拆7球推送」。")
@@ -9247,8 +9246,7 @@ def render_fx_board_compare():
                              default=[i for i in _rem_opts
                                       if _tgt_p and _tgt_p in str(items[i].get("title") or "")]
                              or _rem_opts,
-                             format_func=_lab, key="u_kill")
-        # 融合号（按球位）
+                             format_func=_lab, key="u_kill")        # 融合号（按球位）
         _uf_balls = {}
         for _i in (_uf or []):
             _pp = _fx_parse_entry(items[_i].get("text"),
