@@ -9333,6 +9333,155 @@ def render_fx_board_compare():
                                    mime="text/plain", key="u_save")
             st.text_area("并集清单（可复制）", _u_txt, height=220, key="u_txt")
 
+            # ---------- ⑤ 辅助/佐证杀号 → 针对并集数字的必杀筛选 ----------
+            st.markdown("---")
+            st.markdown("### ⑤ 辅助 / 佐证杀号 → 必杀筛选（只针对上面的并集数字）")
+            st.caption("从看板选「多维分析」结果（升序、按序都可）作为辅助与佐证；"
+                       "它们的杀号**只作用在上面并集里的号码**上，不碰池外号。")
+            _parse_cache = {}
+            _mk_opts = []
+            for _i5, _e5 in enumerate(items):
+                _t5 = str(_e5.get("text") or "")
+                if "第1球" not in _t5 and "基准行排列" not in _t5:
+                    continue
+                try:
+                    _b5 = _parse_multi_blocks(_t5)
+                except Exception:
+                    _b5 = []
+                if not _b5:
+                    continue
+                _parse_cache[_i5] = _b5
+                _mk_opts.append(_i5)
+            if not _mk_opts:
+                st.info("看板里没有可用的多维分析文件（需要含「第N球」的属性报告）。")
+            else:
+                _aux5 = st.multiselect("辅助杀号（主选，多维分析结果，可多选）",
+                                       _mk_opts, default=[], format_func=_lab,
+                                       key="u_aux5")
+                _ev5 = st.multiselect("佐证（多维分析结果，可多选）",
+                                      _mk_opts, default=[], format_func=_lab,
+                                      key="u_ev5")
+                _boost5 = st.checkbox(
+                    "带「近6期/近7期一致」标记的杀号直接算必杀", value=True,
+                    key="u_boost5")
+                _sel5 = list(dict.fromkeys(list(_aux5 or []) + list(_ev5 or [])))
+                _amap5 = _load_attr_map() or {}
+                _TH5 = {"生肖": 5, "尾数": 5, "合数": 5,
+                        "颜色肖": 12, "福禄寿": 12, "大小肖": 12, "波色": 12,
+                        "尾五行": 8, "波色单双": 7,
+                        "方位": 10, "物象": 10, "四宝": 10}
+                if st.button("🔎 开始必杀筛选（针对并集）", type="primary",
+                             key="u_must5_go"):
+                    _blocks5 = []
+                    _boost_groups = set()
+                    for _i5 in _sel5:
+                        _blocks5 += _parse_cache.get(_i5, [])
+                        if _boost5 and re.search(r"近\s*[67]\s*期一致",
+                                                 str(items[_i5].get("text") or "")):
+                            _boost_groups.update(_TH5.keys())
+                    _ks5 = kill_summary(_blocks5) if _blocks5 else []
+                    # 条件 → 号码
+                    _cond5 = []
+                    for _g5, _v5, _n5, _s5 in _ks5:
+                        _nums5 = kill_to_numbers(_v5, _amap5)
+                        if _nums5:
+                            _cond5.append((_g5, _v5, set(int(x) for x in _nums5),
+                                           _n5))
+                    _must_rows = []
+                    _surv_all = []
+                    for _r5 in _u_rows:
+                        _b5 = int(str(_r5["球位"]).replace("第", "").replace("球", ""))
+                        _plo5, _phi5 = _KILL_POOL_UP.get(_b5, (1, 49))
+                        _un5 = [x for x in range(_plo5, _phi5 + 1)
+                                if f"{x:02d}" in str(_r5["并集号码（出现次数）"])]
+                        for _x5 in _un5:
+                            _hit5 = [(g, v) for g, v, nums, _n in _cond5
+                                     if _x5 in nums]
+                            _tot5 = len(_hit5)
+                            _by_g5 = {}
+                            for _g6, _v6 in _hit5:
+                                _by_g5[_g6] = _by_g5.get(_g6, 0) + 1
+                            _why5 = []
+                            if _tot5 >= 3:
+                                _why5.append(f"合计{_tot5}条≥3")
+                            for _g6, _c6 in _by_g5.items():
+                                _th6 = _TH5.get(_g6)
+                                if _th6 and _c6 >= _th6:
+                                    _why5.append(f"{_g6}{_c6}条≥{_th6}")
+                                elif _boost5 and _g6 in _boost_groups:
+                                    _why5.append(f"{_g6}近6-7期一致")
+                            _is_must5 = bool(_why5)
+                            if not _is_must5:
+                                _surv_all.append(_x5)
+                            _must_rows.append({
+                                "球位": _r5["球位"], "号码": f"{_x5:02d}",
+                                "合计杀号条数": _tot5,
+                                "分组次数": "、".join(f"{g}{c}"
+                                                      for g, c in sorted(_by_g5.items())) or "—",
+                                "必杀": "⛔ 必杀" if _is_must5 else "",
+                                "依据": "；".join(_why5) or "—",
+                                "被哪些条件杀": "、".join(f"{g}{v}" for g, v in _hit5) or "—",
+                            })
+                    _must_rows.sort(key=lambda r: (-r["合计杀号条数"], r["号码"]))
+                    st.session_state["u_must5"] = {
+                        "rows": _must_rows, "period": _tgt_p,
+                        "src": [ _lab(i) for i in _sel5], "surv": sorted(set(_surv_all))}
+                _M5 = st.session_state.get("u_must5")
+                if _M5:
+                    _rows5 = _M5["rows"]
+                    _nm5 = [r for r in _rows5 if r["必杀"]]
+                    st.markdown(f"#### 筛选结果（{_M5['period'] or ''}　"
+                                f"辅助/佐证 {len(_M5['src'])} 个文件）")
+                    st.dataframe(pd.DataFrame(_rows5), use_container_width=True,
+                                 hide_index=True,
+                                 height=min(460, 60 + 24 * len(_rows5)))
+                    _c5a, _c5b, _c5c = st.columns(3)
+                    _c5a.metric("并集号码", f"{len(_rows5)} 个")
+                    _c5b.metric("必杀", f"{len(_nm5)} 个")
+                    _c5c.metric("剩余推荐", f"{len(_M5['surv'])} 个")
+                    if _M5["surv"]:
+                        st.success("✅ 并集里剔除必杀后剩余："
+                                   + "　".join(f"{x:02d}" for x in _M5["surv"]))
+                    if _nm5:
+                        st.error("⛔ 必杀号码：" +
+                                 "　".join(f"{r['号码']}({r['合计杀号条数']})"
+                                           for r in _nm5))
+                    _m5_txt = [f"并集必杀筛选（{_M5['period'] or ''}）", ""]
+                    _m5_txt.append("来源：" + "；".join(_M5["src"]))
+                    _m5_txt.append("")
+                    for _r5 in _rows5:
+                        _m5_txt.append(
+                            f"{_r5['球位']} {_r5['号码']}　合计{_r5['合计杀号条数']}条　"
+                            f"{_r5['必杀'] or '保留'}　{_r5['依据']}　← {_r5['被哪些条件杀']}")
+                    _m5_txt.append("")
+                    _m5_txt.append("剩余推荐：" + " ".join(f"{x:02d}" for x in _M5["surv"]))
+                    _m5_txt = "\n".join(_m5_txt)
+                    _mp1, _mp2 = st.columns(2)
+                    with _mp1:
+                        st.download_button("💾 保存必杀结果（TXT）",
+                                           _m5_txt.encode("utf-8-sig"),
+                                           file_name=f"并集必杀_{_M5['period'] or ''}.txt",
+                                           mime="text/plain", key="u_must5_txt")
+                    with _mp2:
+                        _m5_html = ("<!doctype html><html><head><meta charset='utf-8'>"
+                                    "<title>并集必杀</title><style>"
+                                    "body{font-family:'Microsoft YaHei',sans-serif;margin:14px}"
+                                    ".ln{font-size:13px;line-height:1.8;border-bottom:1px dotted #ccc}"
+                                    "button{margin:8px 0;padding:6px 16px}"
+                                    "@media print{button{display:none}}"
+                                    "</style></head><body>"
+                                    f"<h2>并集必杀筛选（{_M5['period'] or ''}）</h2>"
+                                    "<button onclick=\"window.print()\">🖨 打印</button>"
+                                    + "".join(f"<div class='ln'>{ln}</div>"
+                                              for ln in _m5_txt.splitlines())
+                                    + "</body></html>")
+                        st.download_button("🖨 打印必杀结果（HTML）",
+                                           _m5_html.encode("utf-8"),
+                                           file_name=f"并集必杀_{_M5['period'] or ''}.html",
+                                           mime="text/html", key="u_must5_html")
+                    st.text_area("必杀清单（可复制）", _m5_txt, height=200,
+                                 key="u_must5_area")
+
     _cut = st.selectbox("② 取前 N 个（顺序=推送时的推荐排名）",
                         ["全部", 5, 8, 10, 12, 15, 20, 25, 30], index=0,
                         key="fxb_cut")
