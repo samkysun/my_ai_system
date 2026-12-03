@@ -2929,6 +2929,8 @@ BALL_RANGES = {1: (1, 30), 2: (2, 35), 3: (5, 41),
 # 属性融合专用区间：升序第 k 球 ≥ k；第5球按实测放宽到 5~48
 FUSION_RANGES = {1: (1, 20), 2: (3, 27), 3: (8, 35), 4: (14, 42),
                  5: (20, 47), 6: (30, 49), 7: (1, 49)}
+# 按序口径：任何球位都可能开出 1~49，故不设经验区间
+FUSION_RANGES_DE = {b: (1, 49) for b in range(1, 8)}
 
 # 各属性推荐个数默认值（定稿设置）
 FUSION_K_DEFAULT = {
@@ -3269,7 +3271,7 @@ def _fusion_hitrate(data, periods, tb, attrs, kmap, d, lo, hi,
 def _fusion_ball_core(tb, periods, data, n, zodiac, zattrs, amap, dims, seqs,
                       tattr, d, idx0, all_attrs, multi_attrs, kmap, final_n,
                       cb_joint, cb_supp, cb_highsup, cb_gate, gate_v,
-                      cb_inter, n_inter_v):
+                      cb_inter, n_inter_v, ranges=None):
     """按页面「手工选球」的同一套算法算出某球位的最终号码
     注意：联动计数表 tabs 必须用「该球自己的目标属性序列」建立，
          不能套用页面上其它球位的表（否则同一球位结果会偏移）。
@@ -3279,8 +3281,9 @@ def _fusion_ball_core(tb, periods, data, n, zodiac, zattrs, amap, dims, seqs,
     import math as _m
     from collections import Counter as _C, defaultdict as _dd
 
+    _RG = ranges or FUSION_RANGES
     _ZOD = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪"]
-    lo, hi = FUSION_RANGES.get(int(tb), (int(tb), 43 + int(tb)))
+    lo, hi = _RG.get(int(tb), (int(tb), 43 + int(tb)))
 
     def v_at(i, ball, attr):
         val = _attr_of(data[i], ball, attr, zodiac, zattrs, amap)
@@ -3441,6 +3444,54 @@ def _exp_attr_fusion(loader):
     if not data:
         st.error("缺少 _index.csv")
         return
+
+    # ---- 升序 / 按序 口径切换（只换数据源与号码池，算法与功能全部不变）----
+    _tbl = st.selectbox("球位口径", ["升序", "按序"], index=0, key="lab_q_tbl",
+                        help="升序：每期 7 个号排序后第 N 球；"
+                             "按序：开奖顺序第 N 球。预测/回测/7球全自动/打印/推送"
+                             "逻辑完全相同，只是所用号码与生肖对应关系不同。")
+    _RNG = FUSION_RANGES
+    if _tbl == "按序":
+        _RNG = FUSION_RANGES_DE
+        try:
+            _rows_i = loader["load_excel_data"]("_index.csv", None) or []
+            _up_by, _de_by = {}, {}
+            for _r in _rows_i[1:]:
+                if len(_r) < 15:
+                    continue
+                _p = str(_r[0]).strip()
+                if not _p:
+                    continue
+                try:
+                    _u = [int(x) for x in _r[1:8]]
+                    _d = [int(x) for x in _r[8:15]]
+                except Exception:
+                    continue
+                if min(_d) < 1:
+                    continue
+                _up_by[_p] = _u
+                _de_by[_p] = _d
+            if _de_by:
+                data = [(p, _de_by[p]) for p, _ in data if p in _de_by]
+                _znew = {}
+                for _p, _u in _up_by.items():
+                    _zr = zodiac.get(_p)
+                    if not _zr or _p not in _de_by:
+                        continue
+                    _pos = {num: i for i, num in enumerate(_u)}
+                    _znew[_p] = [_zr[_pos[n]] if n in _pos else ""
+                                 for n in _de_by[_p]]
+                zodiac = _znew
+            else:
+                st.warning("该数据源缺少按序号码，已回退升序")
+                _tbl, _RNG = "升序", FUSION_RANGES
+        except Exception as _e_tbl:
+            st.warning(f"按序数据加载失败（{_e_tbl}），已回退升序")
+            _tbl, _RNG = "升序", FUSION_RANGES
+    st.caption(f"当前口径：**{_tbl}**"
+               + ("（号码池按 1~49 计算）" if _tbl == "按序"
+                  else "（号码池按经验区间计算）"))
+
     periods = [p2 for p2, _ in data]
     n = len(data)
     nball = len(data[0][1])
@@ -3535,7 +3586,7 @@ def _exp_attr_fusion(loader):
 
     uni = sorted({x for x in tseq if x})
     # 各球位号码区间（经验区间）
-    lo, hi = FUSION_RANGES.get(int(tb), (int(tb), 43 + int(tb)))
+    lo, hi = _RNG.get(int(tb), (int(tb), 43 + int(tb)))
     st.caption(f"本次号码池：{lo}~{hi}（1000 期实测，覆盖约 90% 开奖）　·　区间外的号码即使排名靠前也不采纳")
 
     def build_tables(upto):
@@ -4415,7 +4466,7 @@ def _exp_attr_fusion(loader):
                         _rows7.append(_fusion_ball_core(
                             _b7, periods, data, n, zodiac, zattrs, amap, dims, seqs,
                             tattr, d, _idx7, ATTRS, multi_attrs, _km7, _fn7,
-                            _j7, _s7, _h7, _g7, _gv7, _i7, _nv7))
+                            _j7, _s7, _h7, _g7, _gv7, _i7, _nv7, ranges=_RNG))
                     except Exception as _e7:
                         _rows7.append({"ball": _b7,
                                        "error": f"{type(_e7).__name__}: {_e7}"})
@@ -4497,6 +4548,36 @@ def _exp_attr_fusion(loader):
                 st.dataframe(pd.DataFrame(_cmp7), use_container_width=True,
                              hide_index=True)
 
+            # 按球位分拆推送看板
+            if st.button("📨 推送 7 球到看板（按球位分拆）",
+                         key="lab_q_auto7_push", type="primary"):
+                _badd = loader.get("board_add")
+                if not _badd:
+                    st.warning("当前环境没有看板接口")
+                else:
+                    _np7 = 0
+                    for _r7 in _rw7:
+                        if _r7.get("error"):
+                            continue
+                        _bb7 = int(_r7["ball"])
+                        _body7 = (f"期号 {_A7['period']}　{_tbl}　第{_bb7}球\n"
+                                  f"排序：{_r7['rank_way']}　"
+                                  f"号码池：{_r7['lo']}~{_r7['hi']}\n"
+                                  f"推荐（{len(_r7['final_list'])} 个）："
+                                  + "、".join(f"{x:02d}" for x in _r7["final_list"])
+                                  + "\n推荐(带票数)："
+                                  + "、".join(f"{x}({_r7['support'].get(x, 0)})"
+                                              for x in _r7["final_list"]) + "\n")
+                        if _r7.get("act") is not None:
+                            _body7 += (f"实际：{_r7['act']}　"
+                                       + ("✅ 测中" if _r7["hit"] else "❌ 未中")
+                                       + "\n")
+                        _badd("属性融合", f"{_A7['period']} {_tbl} 第{_bb7}球",
+                              _body7)
+                        _np7 += 1
+                    st.success(f"✅ 已按球位分拆推送 {_np7} 条"
+                               f"（来源：属性融合｜{_tbl}）")
+
             # 打印 / 保存
             _txt7 = [f"属性融合 · 7 球全自动核算　{_A7['period']} 期"
                      f"（每球取 {_A7['final_n']} 个）"]
@@ -4561,7 +4642,7 @@ def _exp_attr_fusion(loader):
                         _rr = _fusion_ball_core(
                             _b7, periods, data, n, zodiac, zattrs, amap, dims, seqs,
                             tattr, d, _t7, ATTRS, multi_attrs, _km7, _fn7,
-                            _j7, _s7, _h7, _g7, _gv7, _i7, _nv7)
+                            _j7, _s7, _h7, _g7, _gv7, _i7, _nv7, ranges=_RNG)
                         _act7 = data[_t7 + 1][1][_b7 - 1]
                         _ok7 = _act7 in _rr["final_list"]
                         _pos7 = (_rr["final_list"].index(_act7) + 1) if _ok7 else None
