@@ -4538,11 +4538,16 @@ def _exp_attr_fusion(loader):
                                        "error": f"{type(_e7).__name__}: {_e7}"})
             st.session_state["lab_q_auto7"] = {
                 "period": _pick7, "idx0": _idx7, "final_n": _fn7,
+                "tbl": _tbl,
                 "rows": _rows7, "d": d, "attrs": list(multi_attrs or []),
                 "tattr": tattr}
         _A7 = st.session_state.get("lab_q_auto7")
         if _A7:
             _rw7 = _A7["rows"]
+            if _A7.get("tbl") and _A7["tbl"] != _tbl:
+                st.warning(f"下面是「{_A7['tbl']}」口径算出的结果；"
+                           f"你当前选择的是「{_tbl}」。要按当前口径请重新点"
+                           "「🚀 全自动核算」再推送。")
             st.markdown(f"#### {_A7['period']} 期 · 7 球全自动结果"
                         f"（每球取 {_A7['final_n']} 个）")
             _tbl7 = []
@@ -4626,7 +4631,8 @@ def _exp_attr_fusion(loader):
                         if _r7.get("error"):
                             continue
                         _bb7 = int(_r7["ball"])
-                        _body7 = (f"期号 {_A7['period']}　{_tbl}　第{_bb7}球\n"
+                        _tb7 = _A7.get("tbl", _tbl)
+                        _body7 = (f"期号 {_A7['period']}　{_tb7} 第{_bb7}球\n"
                                   f"排序：{_r7['rank_way']}　"
                                   f"号码池：{_r7['lo']}~{_r7['hi']}\n"
                                   f"推荐（{len(_r7['final_list'])} 个）："
@@ -4638,15 +4644,16 @@ def _exp_attr_fusion(loader):
                             _body7 += (f"实际：{_r7['act']}　"
                                        + ("✅ 测中" if _r7["hit"] else "❌ 未中")
                                        + "\n")
-                        _badd("属性融合", f"{_A7['period']} {_tbl} 第{_bb7}球",
+                        _badd("属性融合", f"{_A7['period']} {_tb7} 第{_bb7}球",
                               _body7)
                         _np7 += 1
                     st.success(f"✅ 已按球位分拆推送 {_np7} 条"
                                f"（来源：属性融合｜{_tbl}）")
 
             # 打印 / 保存
+            _tb7p = _A7.get("tbl", _tbl)
             _txt7 = [f"属性融合 · 7 球全自动核算　{_A7['period']} 期"
-                     f"（每球取 {_A7['final_n']} 个）"]
+                     f"（{_tb7p}｜每球取 {_A7['final_n']} 个）"]
             for _r7 in _rw7:
                 if _r7.get("error"):
                     _txt7.append(f"第{_r7['ball']}球：计算失败 {_r7['error']}")
