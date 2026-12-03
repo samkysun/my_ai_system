@@ -9179,7 +9179,9 @@ def _fx_parse_entry(txt, title=""):
     import re as _re
 
     def nums_of(seg):
-        seg = _re.sub(r"[（(]?\s*\d+\s*个号\s*[）)]?", " ", seg)
+        # 去掉号码后面紧跟的票数/计数括号：06(12)、06（12）、06(票数12)
+        seg = _re.sub(r"(?<=\d)\s*[（(]\s*(?:票数|推荐数)?\s*\d+\s*[）)]", " ", seg)
+        seg = _re.sub(r"[（(]?\s*\d+\s*个(?:号)?\s*[）)]?", " ", seg)
         seg = _re.sub(r"共\s*\d+\s*个", " ", seg)
         out, seen = [], set()
         for x in _re.findall(r"(?<!\d)(\d{1,2})(?!\d)", seg):
@@ -9200,7 +9202,7 @@ def _fx_parse_entry(txt, title=""):
             cur = int(mb.group(1))
         if _re.match(r"^(杀号|实际|该期|命中|剩余|号码池|类型)", s):
             continue
-        if _re.match(r"^推荐\s*[：:]", s):
+        if _re.match(r"^推荐\s*(?:[（(][^）)]*[）)])?\s*[：:]", s):
             v = nums_of(s)
             if cur:
                 rec.setdefault(cur, []).extend(v)
