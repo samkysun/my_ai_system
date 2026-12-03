@@ -9267,6 +9267,7 @@ def render_fx_board_compare():
                     "指向同一个球位（如都是第7球）。")
         else:
             _u_rows, _u_all = [], []
+            _union_map, _common_map = {}, {}
             for _b in _u_balls:
                 _plo, _phi = _KILL_POOL_UP.get(int(_b), (1, 49))
                 # 频率是全局 39 号，也要按该球位的池裁剪，否则第1球会出现 21~49
@@ -9277,6 +9278,8 @@ def render_fx_board_compare():
                 _u_all += sorted(_U)
                 _cnt = {x: (x in _F) + (x in _G) + (x in _K) for x in _U}
                 _all3 = sorted(_F & _G & _K)
+                _union_map[int(_b)] = sorted(_U)
+                _common_map[int(_b)] = _all3
                 _u_rows.append({
                     "球位": f"第{_b}球",
                     "号码池": f"{_plo}~{_phi}",
@@ -9332,6 +9335,11 @@ def render_fx_board_compare():
                                    file_name=f"并集_{_tgt_p or 'now'}.txt",
                                    mime="text/plain", key="u_save")
             st.text_area("并集清单（可复制）", _u_txt, height=220, key="u_txt")
+            # 把并集结果存档，供下面「辅助/佐证必杀筛选」使用（必须先算并集）
+            st.session_state["u_union"] = {
+                "period": _tgt_p, "map": _union_map, "common": _common_map,
+                "sig": (tuple(sorted(_union_map)), len(_u_all)),
+                "ts": datetime.now().strftime("%H:%M:%S")}
 
             # ---------- ⑤ 辅助/佐证杀号 → 针对并集数字的必杀筛选 ----------
             st.markdown("---")
@@ -9366,13 +9374,22 @@ def render_fx_board_compare():
                     key="u_boost5")
                 _sel5 = list(dict.fromkeys(list(_aux5 or []) + list(_ev5 or [])))
                 _amap5 = _load_attr_map() or {}
+                _UU5 = st.session_state.get("u_union") or {}
+                if not _UU5.get("map"):
+                    st.warning("⚠️ 必须先算出**三方并集**（上面 ④ 的表格出现后），"
+                               "才能用辅助/佐证文件对并集数字做必杀筛选。")
+                else:
+                    _cnt5 = sum(len(v) for v in (_UU5.get("map") or {}).values())
+                    st.caption(f"当前并集：{_UU5.get('period') or ''}　"
+                               f"{len(_UU5['map'])} 个球位 / {_cnt5} 个号"
+                               "　→　下面的辅助/佐证只杀这些号")
                 _TH5 = {"生肖": 5, "尾数": 5, "合数": 5,
                         "颜色肖": 12, "福禄寿": 12, "大小肖": 12, "波色": 12,
                         "尾五行": 8, "波色单双": 7,
                         "方位": 10, "物象": 10, "四宝": 10}
                 _DEF5 = 12        # 其它属性组统一按 12 次算
-                if st.button("🔎 开始必杀筛选（针对并集）", type="primary",
-                             key="u_must5_go"):
+                if _UU5.get("map") and st.button("🔎 开始必杀筛选（针对并集）",
+                                                 type="primary", key="u_must5_go"):
                     _blocks5 = []
                     _boost_groups = set()
                     for _i5 in _sel5:
@@ -9396,9 +9413,7 @@ def render_fx_board_compare():
                     _surv_all = []
                     for _r5 in _u_rows:
                         _b5 = int(str(_r5["球位"]).replace("第", "").replace("球", ""))
-                        _plo5, _phi5 = _KILL_POOL_UP.get(_b5, (1, 49))
-                        _un5 = [x for x in range(_plo5, _phi5 + 1)
-                                if f"{x:02d}" in str(_r5["并集号码（出现次数）"])]
+                        _un5 = list((_UU5.get("map") or {}).get(int(_b5), []))
                         for _x5 in _un5:
                             _hit5 = [(g, v) for g, v, nums, _n in _cond5
                                      if _x5 in nums]
