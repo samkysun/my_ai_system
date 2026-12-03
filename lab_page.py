@@ -3267,14 +3267,17 @@ def _fusion_hitrate(data, periods, tb, attrs, kmap, d, lo, hi,
 
 
 def _fusion_ball_core(tb, periods, data, n, zodiac, zattrs, amap, dims, seqs,
-                      tabs, d, idx0, all_attrs, multi_attrs, kmap, final_n,
+                      tattr, d, idx0, all_attrs, multi_attrs, kmap, final_n,
                       cb_joint, cb_supp, cb_highsup, cb_gate, gate_v,
                       cb_inter, n_inter_v):
     """按页面「手工选球」的同一套算法算出某球位的最终号码
-    返回 dict：probs_all / support / rank / pool / ordered / final_list /
-              extra_sup / notes / rank_way / sc_all / lo / hi / act / sets_pa"""
+    注意：联动计数表 tabs 必须用「该球自己的目标属性序列」建立，
+         不能套用页面上其它球位的表（否则同一球位结果会偏移）。
+    返回 dict：probs_all / votes / support / rank / pool / ordered /
+              final_list / extra_sup / notes / rank_way / sc_all / lo / hi /
+              act / sets_pa"""
     import math as _m
-    from collections import Counter as _C
+    from collections import Counter as _C, defaultdict as _dd
 
     _ZOD = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪"]
     lo, hi = FUSION_RANGES.get(int(tb), (int(tb), 43 + int(tb)))
@@ -3282,6 +3285,14 @@ def _fusion_ball_core(tb, periods, data, n, zodiac, zattrs, amap, dims, seqs,
     def v_at(i, ball, attr):
         val = _attr_of(data[i], ball, attr, zodiac, zattrs, amap)
         return str(val) if val is not None else ""
+
+    # ---- 0) 用「本球」的目标属性序列建立联动计数表（与页面手工单选一致）----
+    tseq_t = [v_at(i, tb, tattr) for i in range(n)]
+    tabs = {k: _dd(_C) for k in dims}
+    for i in range(1, idx0 + 1):
+        if i >= d:
+            for k in dims:
+                tabs[k][tuple(seqs[k][i - d: i])][tseq_t[i]] += 1
 
     def na(x, attr):
         if attr == "生肖":
@@ -4376,7 +4387,7 @@ def _exp_attr_fusion(loader):
                 try:
                     _rows7.append(_fusion_ball_core(
                         _b7, periods, data, n, zodiac, zattrs, amap, dims, seqs,
-                        tabs, d, idx0, ATTRS, multi_attrs, _km7, _fn7,
+                        tattr, d, idx0, ATTRS, multi_attrs, _km7, _fn7,
                         _j7, _s7, _h7, _g7, _gv7, _i7, _nv7))
                 except Exception as _e7:
                     _rows7.append({"ball": _b7,
@@ -4414,6 +4425,19 @@ def _exp_attr_fusion(loader):
         st.dataframe(pd.DataFrame(_tbl7), use_container_width=True,
                      hide_index=True)
 
+        # 自检：自动结果 vs 本页当前所选球位的手工结果
+        try:
+            _cur7 = [x for x in _rw7 if int(x.get("ball", 0)) == int(tb)]
+            if _cur7 and "_final_list" in dir():
+                _same7 = list(_cur7[0]["final_list"]) == list(_final_list)
+                st.caption(
+                    (f"✅ 自检：当前所选第{int(tb)}球，自动结果与本页手工结果**完全一致**")
+                    if _same7 else
+                    (f"❌ 自检：当前所选第{int(tb)}球，自动与手工结果**不一致**，"
+                     f"请截图反馈（页面 {len(_final_list)} 个 / 自动 "
+                     f"{len(_cur7[0]['final_list'])} 个）"))
+        except Exception:
+            pass
         # 回测：每个球位实际开出了什么（号 + 属性）
         _o7 = _A7["idx0"] + 1
         if _o7 < n:
