@@ -9585,24 +9585,41 @@ def render_fx_board_compare():
                     _nm5 = [r for r in _rows5 if r["必杀"]]
                     st.markdown(f"#### 筛选结果（{_M5['period'] or ''}　"
                                 f"辅助/佐证 {len(_M5['src'])} 个文件）")
-                    st.caption("系统判定如下；「必杀」一列可以**手工勾选/取消**，"
-                               "打印与保存都以你调整后的结果为准。")
-                    _df5 = pd.DataFrame(_rows5)
-                    _df5["必杀"] = _df5["必杀"].astype(str).str.contains("必杀")
-                    _edit5 = st.data_editor(
-                        _df5, use_container_width=True, hide_index=True,
-                        num_rows="fixed", key="u_must5_edit",
-                        disabled=[c for c in _df5.columns if c != "必杀"],
-                        column_config={
-                            "必杀": st.column_config.CheckboxColumn(
-                                "必杀（可手改）", help="勾=必杀；取消=改为保留")})
-                    _manual = (_edit5["必杀"].astype(bool) !=
-                               _df5["必杀"].astype(bool)).sum()
-                    _rows5 = _edit5.to_dict("records")
-                    _nm5 = [r for r in _rows5 if bool(r["必杀"])]
+                    st.caption("系统判定如下。要改判就用下面两个下拉："
+                               "把必杀改回保留 / 把保留改为必杀；打印与保存以调整后为准。")
+                    _must_str = [r["号码"] for r in _rows5 if r["必杀"]]
+                    _keep_str = [r["号码"] for r in _rows5 if not r["必杀"]]
+                    _fc1, _fc2 = st.columns(2)
+                    with _fc1:
+                        _to_keep = st.multiselect(
+                            "✂ 认为不该杀 → 从必杀改回保留", _must_str,
+                            default=[], key="u_flip_keep")
+                    with _fc2:
+                        _to_kill = st.multiselect(
+                            "➕ 认为该杀 → 从保留改为必杀", _keep_str,
+                            default=[], key="u_flip_kill")
+                    for _r5 in _rows5:
+                        if _r5["号码"] in _to_keep:
+                            _r5["必杀"] = False
+                            _r5["依据"] = (_r5["依据"] + "；人工改回保留").strip("；")
+                        if _r5["号码"] in _to_kill:
+                            _r5["必杀"] = True
+                            _r5["依据"] = (_r5["依据"] + "；人工判必杀").strip("；")
+                    _manual = len(_to_keep) + len(_to_kill)
+                    st.dataframe(pd.DataFrame(
+                        [{"球位": r["球位"], "号码": r["号码"],
+                          "合计杀号条数": r["合计杀号条数"],
+                          "分组次数": r["分组次数"],
+                          "必杀": "⛔ 必杀" if r["必杀"] else "",
+                          "杀号参考": r.get("杀号参考", ""),
+                          "依据": r["依据"],
+                          "被哪些条件杀": r["被哪些条件杀"]} for r in _rows5]),
+                        use_container_width=True, hide_index=True,
+                        height=min(460, 60 + 24 * len(_rows5)))
+                    _nm5 = [r for r in _rows5 if r["必杀"]]
                     _all_u_nums = sorted(int(r["号码"]) for r in _rows5)
                     _surv_default = [int(r["号码"]) for r in _rows5
-                                     if not bool(r["必杀"])]
+                                     if not r["必杀"]]
                     _sd_txt = "、".join(f"{x:02d}" for x in _surv_default)
                     _sc1, _sc2 = st.columns([4, 1])
                     with _sc1:
