@@ -398,29 +398,20 @@ def _board_table_ok():
 
 
 def _board_sync_load():
-    """从 Supabase 载入看板（会话内缓存，不在交互中途重读）"""
+    """从 Supabase 载入看板（会话内缓存，不在交互中途重读）
+    注意：不再做条数裁剪 —— 看板必须保留全部历史条目（用户要求）。"""
     if "ai_board" in st.session_state:
         return st.session_state.ai_board
     items = _board_cloud_read()
-    # 裁剪时优先保留含【基准行排列】的报告，其余按时间保留最新的
-    if len(items) > _BOARD_MAX:
-        _reps = [e for e in items if "基准行排列" in (e.get("text") or "")]
-        _others = [e for e in items
-                   if "基准行排列" not in (e.get("text") or "")]
-        _room = max(0, _BOARD_MAX - len(_reps))
-        items = _reps + (_others[-_room:] if _room else [])
-        items.sort(key=lambda e: str(e.get("ts") or ""))
-    else:
-        items = items[-_BOARD_MAX:]
     st.session_state.ai_board = items
     return st.session_state.ai_board
 
 
 def _board_persist():
-    """整表重写（仅在需要时用；一般用增量写）"""
+    """整表重写（仅在需要时用；一般用增量写）——不做条数裁剪"""
     items = st.session_state.get("ai_board") or []
     _board_cloud_clear()
-    for e in items[-_BOARD_MAX:]:
+    for e in items:
         _board_cloud_upsert(e.get("source", ""), e.get("title", ""),
                             e.get("text", ""))
 def _board_add(source, title, text):
@@ -1613,11 +1604,17 @@ def _board_render():
                      or _k in str(e.get("source", ""))
                      or _k in str(e.get("text", ""))[:200]]
 
-        # ---- 表格化管理：全部可见 ----
+        # ---- 表格化管理：数据不限量，界面分页显示（避免一次渲染几百条卡顿）----
+        _total_b = len(board)
+        _show_n = st.selectbox(
+            f"显示条数（共 {_total_b} 条，数据全部保留）",
+            [50, 100, 200, 500, "全部"], index=1, key="board_show_n")
+        _view = board if _show_n == "全部" else board[-int(_show_n):]
+        _offset = _total_b - len(_view)
         _rows = [{"删除": False,
                   "来源": e.get("source", ""),
                   "标题": e.get("title", ""),
-                  "时间": str(e.get("ts", ""))[:16]} for e in board]
+                  "时间": str(e.get("ts", ""))[:16]} for e in _view]
         _df = pd.DataFrame(_rows)
         _edited = st.data_editor(
             _df, use_container_width=True, hide_index=True, height=min(420, 40 + 35 * max(1, len(_df))),
@@ -1628,7 +1625,7 @@ def _board_render():
                 "标题": st.column_config.TextColumn(width="large"),
                 "时间": st.column_config.TextColumn(width="small"),
             })
-        _sel_idx = [i for i, v in enumerate(_edited["删除"].tolist()) if v]
+        _sel_idx = [i + _offset for i, v in enumerate(_edited["删除"].tolist()) if v]
 
         _cc1, _cc2 = st.columns([1, 2])
         with _cc1:
