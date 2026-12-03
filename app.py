@@ -817,6 +817,17 @@ def kill_to_numbers(item, amap):
     return []
 
 
+def _group_of_value(v, default_g):
+    """按「杀值」修正属性组名：红波/绿波/蓝波属于「波色」，
+    带单数/双数的属于「波色单双」，避免一律显示成波色单双。"""
+    s = str(v or "").strip()
+    if s in ("红波", "绿波", "蓝波"):
+        return "波色"
+    if s.endswith("单数") or s.endswith("双数"):
+        return "波色单双"
+    return default_g
+
+
 def kill_summary(blocks):
     """返回 [(属性组, 杀值, 次数, 明细)]，按次数降序"""
     from collections import Counter, defaultdict
@@ -834,7 +845,7 @@ def kill_summary(blocks):
                         "数字五行" if it.endswith("号") else grp)
                 else:
                     g2 = grp
-                key = (g2, it)
+                key = (_group_of_value(it, g2), it)
                 cnt[key] += 1
                 src[key].add(f"第{b['ball']}球·{b['attr']}"
                              + ("（括号内）" if from_paren else ""))
@@ -984,7 +995,7 @@ def _render_kill_group(label, blocks, amap, range_label=None, bounds=None):
     for g, v, n, d in ks:
         conflict = False
         conf = "高" if n >= 2 else "中"
-        rows_k.append({"属性": g, "杀值": v, "上杀次数": n,
+        rows_k.append({"属性": g, "杀值": v, "触发行数": n,
                        "可信度": conf,
                        "必杀": "⚡必杀" if _is_must(g, v) else "",
                        "来自": "；".join(d)})
@@ -1005,7 +1016,7 @@ def _render_kill_group(label, blocks, amap, range_label=None, bounds=None):
             unmapped.append(f"{g}{v}")
             continue
         for x in nums:
-            num_kill[x] += n
+            num_kill[x] += 1          # 按「条件条数」计，一条条件算一次（不再乘触发行数）
             num_src[x].append(f"{g}{v}")
 
     if not num_kill:
