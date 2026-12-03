@@ -9469,11 +9469,12 @@ def render_fx_board_compare():
                     st.caption(f"当前底单：{_UU5.get('period') or ''}　{_scope5}　"
                                f"{len(_base_map5)} 个球位 / {_cnt5} 个号"
                                "　→　辅助/佐证只杀这些号")
-                _TH5 = {"生肖": 5, "尾数": 5, "合数": 5,
+                _TH5 = {"生肖": 5, "尾数": 5, "合数": 5, "数字五行": 7,
                         "颜色肖": 12, "福禄寿": 12, "大小肖": 12, "波色": 12,
-                        "尾五行": 8, "波色单双": 7,
-                        "方位": 10, "物象": 10, "四宝": 10,
-                        "相生相克": 12}      # 相生相克入门线 12（触发行≥15 另算必杀）
+                        "波色单双": 7, "相生相克": 15,
+                        "方位": 10, "物象": 10, "四宝": 10}
+                # 参考线：够不到必杀线、但达到这里的，列为「杀号参考」
+                _REF5 = {"相生相克": 12, "波色单双": 6, "四宝": 9, "物象": 9}
                 if _UU5.get("map") and st.button("🔎 开始必杀筛选（针对并集）",
                                                  type="primary", key="u_must5_go"):
                     _blocks5 = []
@@ -9523,23 +9524,25 @@ def render_fx_board_compare():
                                 _by_g5[_g6] = _by_g5.get(_g6, 0) + 1
                                 _rows_by_g5[_g6] = max(_rows_by_g5.get(_g6, 0), _r6)
                             _why5 = []
+                            _ref5 = []
                             if _x5 in _force5:
                                 _why5.append("相生相克15行")
                             if _tot5 >= 3:
                                 _why5.append(f"合计{_tot5}条≥3")
                             for _g6, _c6 in _by_g5.items():
                                 _th6 = _TH5.get(_g6)
-                                if not _th6:
-                                    continue          # 未设门槛的属性组不单独判
                                 _rw6 = _rows_by_g5.get(_g6, 0)
-                                if _c6 >= _th6:
-                                    _why5.append(f"{_g6}{_c6}条≥{_th6}")
-                                elif _rw6 >= _th6:
-                                    # 如原文「红波 12 行」→ 波色触发行 12 ≥ 12
-                                    _why5.append(f"{_g6}触发行{_rw6}≥{_th6}")
-                                elif any(v in _ln for _ln in _use_mark
-                                         for g2, v, _rws in _hit5 if g2 == _g6):
-                                    _why5.append(f"{_g6}近6-7期一致（原文）")
+                                if _th6 and (_c6 >= _th6 or _rw6 >= _th6):
+                                    _why5.append(
+                                        f"{_g6}{_rw6}行≥{_th6}" if _rw6 >= _th6
+                                        else f"{_g6}{_c6}条≥{_th6}")
+                                else:
+                                    _rth6 = _REF5.get(_g6)
+                                    if _rth6 and (_c6 >= _rth6 or _rw6 >= _rth6):
+                                        _ref5.append(f"{_g6}{max(_c6, _rw6)}≥{_rth6}")
+                                    elif any(v in _ln for _ln in _use_mark
+                                             for g2, v, _rws in _hit5 if g2 == _g6):
+                                        _why5.append(f"{_g6}近6-7期一致（原文）")
                             _is_must5 = bool(_why5)
                             if not _is_must5:
                                 _surv_all.append(_x5)
@@ -9549,6 +9552,7 @@ def render_fx_board_compare():
                                 "分组次数": "、".join(f"{g}{c}"
                                                       for g, c in sorted(_by_g5.items())) or "—",
                                 "必杀": "⛔ 必杀" if _is_must5 else "",
+                                "杀号参考": "；".join(_ref5) or "",
                                 "依据": "；".join(_why5) or "—",
                                 "被哪些条件杀": "、".join(
                                     f"{g}{v}({n}行)" for g, v, n in _hit5) or "—",
@@ -9587,7 +9591,14 @@ def render_fx_board_compare():
                                _df5["必杀"].astype(bool)).sum()
                     _rows5 = _edit5.to_dict("records")
                     _nm5 = [r for r in _rows5 if bool(r["必杀"])]
-                    _surv5 = [int(r["号码"]) for r in _rows5 if not bool(r["必杀"])]
+                    _all_u_nums = sorted(int(r["号码"]) for r in _rows5)
+                    _surv_default = [int(r["号码"]) for r in _rows5
+                                     if not bool(r["必杀"])]
+                    _surv5 = st.multiselect(
+                        "✅ 剩余号码（可手工增删：取消勾选=不要，再加回=保留；"
+                        "保存/打印以这里为准）",
+                        _all_u_nums, default=_surv_default, key="u_surv_pick")
+                    _surv5 = sorted(int(x) for x in _surv5)
                     _c5a, _c5b, _c5c = st.columns(3)
                     _c5a.metric("并集号码", f"{len(_rows5)} 个")
                     _c5b.metric("必杀（含手改）", f"{len(_nm5)} 个")
