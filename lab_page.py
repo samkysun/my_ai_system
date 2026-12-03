@@ -3430,6 +3430,43 @@ def _fusion_ball_core(tb, periods, data, n, zodiac, zattrs, amap, dims, seqs,
             "pos": (final_list.index(act) + 1) if (act is not None and act in final_list) else None}
 
 
+def _fusion_data_for(loader, tbl):
+    """按口径取（数据, 生肖表, 号码池）：供主页面与对照回测共用，保证同源同算法"""
+    data = _load_index6(loader)
+    zodiac = {r[0]: r[1:8] for r in _load_zodiac(loader)}
+    if tbl != "按序" or not data:
+        return data, zodiac, FUSION_RANGES
+    try:
+        rows = loader["load_excel_data"]("_index.csv", None) or []
+    except Exception:
+        return data, zodiac, FUSION_RANGES
+    up_by, de_by = {}, {}
+    for r in rows[1:]:
+        if len(r) < 15 or not str(r[0]).strip():
+            continue
+        try:
+            u = [int(x) for x in r[1:8]]
+            d = [int(x) for x in r[8:15]]
+        except Exception:
+            continue
+        if min(d) < 1:
+            continue
+        p = str(r[0]).strip()
+        up_by[p] = u
+        de_by[p] = d
+    if not de_by:
+        return data, zodiac, FUSION_RANGES
+    data_de = [(p, de_by[p]) for p, _ in data if p in de_by]
+    zod_de = {}
+    for p, u in up_by.items():
+        zr = zodiac.get(p)
+        if not zr or p not in de_by:
+            continue
+        pos = {n: i for i, n in enumerate(u)}
+        zod_de[p] = [zr[pos[n]] if n in pos else "" for n in de_by[p]]
+    return data_de, zod_de, FUSION_RANGES_DE
+
+
 def _exp_attr_fusion(loader):
     import math as _m
     from collections import Counter as _C, defaultdict as _dd
@@ -3439,7 +3476,6 @@ def _exp_attr_fusion(loader):
 
     data = _load_index6(loader)
     amap = _load_attr_map(loader)
-    zodiac = {r[0]: r[1:8] for r in _load_zodiac(loader)}
     zattrs = _load_zodiac_attrs(loader)
     if not data:
         st.error("缺少 _index.csv")
@@ -3450,44 +3486,10 @@ def _exp_attr_fusion(loader):
                         help="升序：每期 7 个号排序后第 N 球；"
                              "按序：开奖顺序第 N 球。预测/回测/7球全自动/打印/推送"
                              "逻辑完全相同，只是所用号码与生肖对应关系不同。")
-    _RNG = FUSION_RANGES
-    if _tbl == "按序":
-        _RNG = FUSION_RANGES_DE
-        try:
-            _rows_i = loader["load_excel_data"]("_index.csv", None) or []
-            _up_by, _de_by = {}, {}
-            for _r in _rows_i[1:]:
-                if len(_r) < 15:
-                    continue
-                _p = str(_r[0]).strip()
-                if not _p:
-                    continue
-                try:
-                    _u = [int(x) for x in _r[1:8]]
-                    _d = [int(x) for x in _r[8:15]]
-                except Exception:
-                    continue
-                if min(_d) < 1:
-                    continue
-                _up_by[_p] = _u
-                _de_by[_p] = _d
-            if _de_by:
-                data = [(p, _de_by[p]) for p, _ in data if p in _de_by]
-                _znew = {}
-                for _p, _u in _up_by.items():
-                    _zr = zodiac.get(_p)
-                    if not _zr or _p not in _de_by:
-                        continue
-                    _pos = {num: i for i, num in enumerate(_u)}
-                    _znew[_p] = [_zr[_pos[n]] if n in _pos else ""
-                                 for n in _de_by[_p]]
-                zodiac = _znew
-            else:
-                st.warning("该数据源缺少按序号码，已回退升序")
-                _tbl, _RNG = "升序", FUSION_RANGES
-        except Exception as _e_tbl:
-            st.warning(f"按序数据加载失败（{_e_tbl}），已回退升序")
-            _tbl, _RNG = "升序", FUSION_RANGES
+    data, zodiac, _RNG = _fusion_data_for(loader, _tbl)
+    if _tbl == "按序" and _RNG is FUSION_RANGES:
+        st.warning("该数据源缺少按序号码，已回退升序")
+        _tbl = "升序"
     st.caption(f"当前口径：**{_tbl}**"
                + ("（号码池按 1~49 计算）" if _tbl == "按序"
                   else "（号码池按经验区间计算）"))
@@ -4411,6 +4413,70 @@ def _exp_attr_fusion(loader):
             except Exception as _e_hr:
                 st.warning(f"回测失败：{type(_e_hr).__name__}: {_e_hr}")
 
+
+    with st.expander("📊 升序 / 按序 对照回测（同参数、同期数）", expanded=False):
+        st.caption("同一套参数、同样期数，分别用升序/按序数据各跑一遍 7 球，比较命中率。"
+                   "这只是对照工具，不改上面的预测结果。")
+        _cm1, _cm2 = st.columns(2)
+        _cmp_k = _cm1.selectbox("回测期数", [5, 10, 15, 20], index=1,
+                                key="lab_q_cmp_k")
+        _cmp_fn = _cm2.number_input("每球取几个号", 1, 20, 20, 1,
+                                    key="lab_q_cmp_fn")
+        if st.button("▶ 开始对照回测", key="lab_q_cmp_go", type="primary"):
+            _out = {}
+            for _mode in ("升序", "按序"):
+                _d2, _z2, _r2 = _fusion_data_for(loader, _mode)
+                if not _d2:
+                    continue
+                _p2 = [x[0] for x in _d2]
+                _n2 = len(_d2)
+                _dm2 = [(b, a) for b in range(1, 8) for a in ATTRS]
+                _sq2 = {k: [_attr_of(_d2[i], k[0], k[1], _z2, zattrs, amap)
+                            for i in range(_n2)] for k in _dm2}
+                _hit2 = {b: [0, 0] for b in range(1, 8)}
+                _sz2 = []
+                _prog2 = st.progress(0.0, text=f"{_mode} 回测中…")
+                for _t2 in range(_n2 - 1 - int(_cmp_k), _n2 - 1):
+                    _tb2 = {k: _dd(_C) for k in _dm2}
+                    _ts2 = [_attr_of(_d2[i], 1, tattr, _z2, zattrs, amap)
+                            for i in range(_n2)]
+                    for i in range(1, _t2 + 1):
+                        for k in _dm2:
+                            _tb2[k][tuple(_sq2[k][i - D: i])][_ts2[i]] += 1
+                    for b in range(1, 8):
+                        _rr2 = _fusion_ball_core(
+                            b, _p2, _d2, _n2, _z2, zattrs, amap, _dm2, _sq2,
+                            tattr, D, _t2, ATTRS, multi_attrs, _km7,
+                            int(_cmp_fn), _j7, _s7, _h7, _g7, _gv7, _i7, _nv7,
+                            ranges=_r2)
+                        _act2 = _d2[_t2 + 1][1][b - 1]
+                        _hit2[b][0] += _act2 in _rr2["final_list"]
+                        _hit2[b][1] += 1
+                        _sz2.append(len(_rr2["final_list"]))
+                    _prog2.progress(
+                        (_t2 - (_n2 - 1 - int(_cmp_k)) + 1) / int(_cmp_k))
+                _out[_mode] = (_hit2, (sum(_sz2) / len(_sz2)) if _sz2 else 0)
+            st.session_state["lab_q_cmp"] = {"k": int(_cmp_k),
+                                             "fn": int(_cmp_fn), "out": _out}
+        _CMP2 = st.session_state.get("lab_q_cmp")
+        if _CMP2 and _CMP2.get("out"):
+            _rows_c = []
+            for b in range(1, 8):
+                _u = _CMP2["out"].get("升序", ({}, 0))[0].get(b, [0, 0])
+                _d = _CMP2["out"].get("按序", ({}, 0))[0].get(b, [0, 0])
+                _rows_c.append({
+                    "球位": f"第{b}球",
+                    "升序命中": f"{_u[0]}/{_u[1]}",
+                    "升序命中率": f"{_u[0] / max(1, _u[1]) * 100:.0f}%",
+                    "按序命中": f"{_d[0]}/{_d[1]}",
+                    "按序命中率": f"{_d[0] / max(1, _d[1]) * 100:.0f}%",
+                })
+            st.dataframe(pd.DataFrame(_rows_c), use_container_width=True,
+                         hide_index=True)
+            _avg_u = _CMP2["out"].get("升序", (0, 0))[1]
+            _avg_d = _CMP2["out"].get("按序", (0, 0))[1]
+            st.caption(f"期数 {_CMP2['k']}｜每球取 {_CMP2['fn']} 个｜"
+                       f"升序平均 {_avg_u:.1f} 个号｜按序平均 {_avg_d:.1f} 个号")
 
     with st.expander("🗂 上次计算结果（自动保存）", expanded=False):
         _last = st.session_state.get("_lab_q_last")
