@@ -414,9 +414,19 @@ def _board_persist():
     for e in items:
         _board_cloud_upsert(e.get("source", ""), e.get("title", ""),
                             e.get("text", ""))
+def _board_clean_title(t, limit=40):
+    """标题只保留一行、限长；防止把整张表/号码串塞进标题"""
+    t = str(t or "").replace("\r", " ").replace("\n", " ")
+    t = re.sub(r"\s+", " ", t).strip()
+    if len(t) > limit:
+        t = t[:limit] + "…"
+    return t
+
+
 def _board_add(source, title, text):
     """把一段结果放进看板；同一个 source+title 会覆盖，并写入云端"""
     _board_sync_load()
+    title = _board_clean_title(title)
     text = (text or "").strip()
     if not text:
         return
@@ -436,6 +446,7 @@ def _board_add(source, title, text):
 def _board_append(source, title, text):
     """按 source+title 追加：同一个球号多次推送合并成一条。"""
     _board_sync_load()
+    title = _board_clean_title(title)
     text = (text or "").strip()
     if not text:
         return
@@ -9401,7 +9412,7 @@ def render_fx_board_compare():
                     "指向同一个球位（如都是第7球）。")
         else:
             _u_rows, _u_all = [], []
-            _union_map, _common_map = {}, {}
+            _union_map, _common_map, _u_src = {}, {}, {}
             for _b in _u_balls:
                 _plo, _phi = _KILL_POOL_UP.get(int(_b), (1, 49))
                 # 频率是全局 39 号，也要按该球位的池裁剪，否则第1球会出现 21~49
@@ -9414,6 +9425,7 @@ def render_fx_board_compare():
                 _all3 = sorted(_F & _G & _K)
                 _union_map[int(_b)] = sorted(_U)
                 _common_map[int(_b)] = _all3
+                _u_src[int(_b)] = (sorted(_F), sorted(_G), sorted(_K))
                 _u_rows.append({
                     "球位": f"第{_b}球",
                     "号码池": f"{_plo}~{_phi}",
@@ -9433,15 +9445,50 @@ def render_fx_board_compare():
             _u_c2.metric("三方共有个数（合计）",
                          f"{sum(r['三方共有数'] for r in _u_rows)} 个")
             _u_c3.metric("涉及球位", f"{len(_u_rows)} 个")
+            st.markdown("#### 📋 各球位取号明细（融合 / 频率 / 杀号剩余 → 并集）")
+            for _b, _three in _u_src.items():
+                _fs, _gs, _ks = _three
+                _uni = _union_map.get(_b, [])
+                _com = _common_map.get(_b, [])
+                with st.expander(
+                        f"第{_b}球　融合 {len(_fs)}｜频率 {len(_gs)}｜"
+                        f"杀号剩余 {len(_ks)}｜并集 {len(_uni)}｜三方共有 {len(_com)}",
+                        expanded=(_b == sorted(_u_src)[0])):
+                    _s1, _s2, _s3 = st.columns(3)
+                    _s1.markdown(f"**① 融合第{_b}球（{len(_fs)}）**\n\n"
+                                 + ("  ".join(f"{x:02d}" for x in _fs) or "无"))
+                    _s2.markdown(f"**② 频率39（{len(_gs)}）**\n\n"
+                                 + ("  ".join(f"{x:02d}" for x in _gs) or "无"))
+                    _s3.markdown(f"**③ 杀号剩余第{_b}球（{len(_ks)}）**\n\n"
+                                 + ("  ".join(f"{x:02d}" for x in _ks) or "无"))
+                    _com_set = set(_com)
+                    st.markdown(f"**并集（{len(_uni)}）** ★＝三方共有：\n\n"
+                                + ("  ".join(
+                                    (f"**{x:02d}★**" if x in _com_set else f"{x:02d}")
+                                    for x in _uni) or "无"))
+                    st.caption("★ 标记的号码＝融合、频率、杀号剩余三方都包含（最稳的候选）；"
+                               "未标记的只被 1~2 方包含。")
+
             _u_txt = [f"【频率×融合 并集】{_tgt_p or ''}", ""]
             _u_txt.append("① 融合：" + ("；".join(_lab(i) for i in (_uf or [])) or "无"))
             _u_txt.append("② 频率：" + ("；".join(_lab(i) for i in (_ufr or [])) or "无"))
             _u_txt.append("③ 杀号剩余：" + ("；".join(_lab(i) for i in (_uk or [])) or "无"))
             _u_txt.append("")
             for _r in _u_rows:
-                _u_txt.append(f"{_r['球位']}：并集 "
-                              f"{_r['并集号码（出现次数）']}")
-                _u_txt.append(f"　　三方共有：{_r['三方共有']}")
+                _b = int(str(_r["球位"]).replace("第", "").replace("球", ""))
+                _fs, _gs, _ks = _u_src.get(_b, ([], [], []))
+                _u_txt.append(f"{_tgt_p}期 融合第{_b}球（{len(_fs)}）："
+                              + "，".join(f"{x:02d}" for x in _fs))
+                _u_txt.append(f"{_tgt_p}期 频率39（{len(_gs)}）："
+                              + "，".join(f"{x:02d}" for x in _gs))
+                _u_txt.append(f"{_tgt_p}期 杀号参考第{_b}球（{len(_ks)}）："
+                              + "，".join(f"{x:02d}" for x in _ks))
+                _u_txt.append(f"→ {_r['球位']} 并集（{_r['并集数']}）："
+                              + "，".join(f"{x:02d}" for x in _union_map.get(_b, [])))
+                _u_txt.append(f"→ {_r['球位']} 三方共有（{_r['三方共有数']}）："
+                              + ("，".join(f"{x:02d}" for x in _common_map.get(_b, []))
+                                 or "无"))
+                _u_txt.append("")
             _u_txt.append("")
             _u_txt.append(f"并集去重总计：{_u_tot} 个")
             _u_txt = "\n".join(_u_txt)
