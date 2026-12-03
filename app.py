@@ -9411,15 +9411,29 @@ def render_fx_board_compare():
                             _force5 |= _ns5
                     _must_rows = []
                     _surv_all = []
+                    _detail5 = []          # 逐号 × 每条杀号的明细（留证据）
+                    _cond_hit5 = []        # 条件级：命中并集哪些号
+                    _union_all5 = set()
+                    for _v5 in (_UU5.get("map") or {}).values():
+                        _union_all5 |= set(_v5)
+                    for _g5, _v5, _ns5, _n5 in _cond5:
+                        _in5 = sorted(_ns5 & _union_all5)
+                        if _in5:
+                            _cond_hit5.append({
+                                "属性组": _g5, "杀号条件": _v5,
+                                "触发行数": _n5,
+                                "命中并集号数": len(_in5),
+                                "命中并集号码": "、".join(f"{x:02d}" for x in _in5)})
+                    _cond_hit5.sort(key=lambda r: (-r["触发行数"], r["属性组"]))
                     for _r5 in _u_rows:
                         _b5 = int(str(_r5["球位"]).replace("第", "").replace("球", ""))
                         _un5 = list((_UU5.get("map") or {}).get(int(_b5), []))
                         for _x5 in _un5:
-                            _hit5 = [(g, v) for g, v, nums, _n in _cond5
+                            _hit5 = [(g, v, n) for g, v, nums, n in _cond5
                                      if _x5 in nums]
                             _tot5 = len(_hit5)
                             _by_g5 = {}
-                            for _g6, _v6 in _hit5:
+                            for _g6, _v6, _n6 in _hit5:
                                 _by_g5[_g6] = _by_g5.get(_g6, 0) + 1
                             _why5 = []
                             if _x5 in _force5:
@@ -9442,11 +9456,21 @@ def render_fx_board_compare():
                                                       for g, c in sorted(_by_g5.items())) or "—",
                                 "必杀": "⛔ 必杀" if _is_must5 else "",
                                 "依据": "；".join(_why5) or "—",
-                                "被哪些条件杀": "、".join(f"{g}{v}" for g, v in _hit5) or "—",
+                                "被哪些条件杀": "、".join(
+                                    f"{g}{v}({n}行)" for g, v, n in _hit5) or "—",
                             })
+                            for _g6, _v6, _n6 in _hit5:
+                                _detail5.append({
+                                    "球位": _r5["球位"], "号码": f"{_x5:02d}",
+                                    "杀号条件": f"{_g6}{_v6}",
+                                    "触发行数": _n6,
+                                    "该号合计条数": _tot5,
+                                    "结论": "⛔ 必杀" if _is_must5 else "保留",
+                                })
                     _must_rows.sort(key=lambda r: (-r["合计杀号条数"], r["号码"]))
                     st.session_state["u_must5"] = {
                         "rows": _must_rows, "period": _tgt_p,
+                        "detail": _detail5, "conds": _cond_hit5,
                         "src": [ _lab(i) for i in _sel5], "surv": sorted(set(_surv_all))}
                 _M5 = st.session_state.get("u_must5")
                 if _M5:
@@ -9468,6 +9492,25 @@ def render_fx_board_compare():
                         st.error("⛔ 必杀号码：" +
                                  "　".join(f"{r['号码']}({r['合计杀号条数']})"
                                            for r in _nm5))
+                    with st.expander("🧾 杀号条件汇总（哪些辅助/佐证条件命中了并集号）",
+                                     expanded=True):
+                        if _M5.get("conds"):
+                            st.dataframe(pd.DataFrame(_M5["conds"]),
+                                         use_container_width=True,
+                                         hide_index=True)
+                        else:
+                            st.caption("所选文件在并集范围内没有命中任何条件")
+                    with st.expander("🔍 逐号杀号明细（每个号被哪几条杀、每条触发行数）",
+                                     expanded=True):
+                        if _M5.get("detail"):
+                            st.dataframe(pd.DataFrame(_M5["detail"]),
+                                         use_container_width=True,
+                                         hide_index=True,
+                                         height=min(460, 60 + 22 * len(_M5["detail"])))
+                            st.caption("「触发行数」是该条杀号在原报告里对应的触发行数量；"
+                                       "「该号合计条数」= 这个号被几条杀号条件命中（用于判定必杀）。")
+                        else:
+                            st.caption("没有命中明细")
                     _m5_txt = [f"并集必杀筛选（{_M5['period'] or ''}）", ""]
                     _m5_txt.append("来源：" + "；".join(_M5["src"]))
                     _m5_txt.append("")
