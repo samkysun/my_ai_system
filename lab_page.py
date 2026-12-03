@@ -3445,6 +3445,19 @@ def _exp_attr_fusion(loader):
     n = len(data)
     nball = len(data[0][1])
 
+    # ---- 数据版本指纹：数据源一变（新期录入/云更新），派生缓存自动失效 ----
+    _DSIG = (n, periods[-1] if periods else "", periods[0] if periods else "")
+    if st.session_state.get("_lab_q_dsig") != _DSIG:
+        for _kold in ("lab_q_seq_cache", "lab_q_tab_cache", "lab_q_allprobs",
+                      "lab_q_auto7", "lab_q_auto7_bt", "_lab_q_last"):
+            try:
+                st.session_state.pop(_kold, None)
+            except Exception:
+                pass
+        st.session_state["_lab_q_dsig"] = _DSIG
+        st.caption(f"🔄 数据已更新：共 {n} 期，最新 "
+                   f"{periods[-1] if periods else '—'}（相关缓存已自动刷新）")
+
     ATTRS = ["生肖", "尾数", "3模", "数字合", "四宝", "物象", "方位",
              "数字五行", "尾五行", "生肖五行", "颜色肖", "阴阳天地",
              "福禄寿", "大小肖",
@@ -3510,7 +3523,7 @@ def _exp_attr_fusion(loader):
 
     d = int(depth)
     dims = [(b, a) for b in base_balls for a in used]
-    _ck = (tuple(dims), n, tb, tattr)
+    _ck = (tuple(dims), n, tb, tattr, _DSIG)
     _cache = st.session_state.get("_lab_q_seq_cache")
     if _cache and _cache[0] == _ck:
         seqs, tseq = _cache[1], _cache[2]
@@ -3541,7 +3554,7 @@ def _exp_attr_fusion(loader):
 
     # ===== 所有属性的推荐概率（供⑤⑥使用，不依赖按钮）=====
     # 联动表缓存
-    _tk = ("tabs", tuple(dims), idx0, d, n)
+    _tk = ("tabs", tuple(dims), idx0, d, n, _DSIG)
     _tc = st.session_state.get("_lab_q_tab_cache")
     if _tc and _tc[0] == _tk:
         tabs = _tc[1]
@@ -3550,7 +3563,7 @@ def _exp_attr_fusion(loader):
         st.session_state["_lab_q_tab_cache"] = (_tk, tabs)
 
     # 所有属性推荐概率（供⑤⑥使用）
-    _pk2 = ("all", idx0, d, tb, n)
+    _pk2 = ("all", idx0, d, tb, n, _DSIG)
     _pc2 = st.session_state.get("_lab_q_allprobs")
     if _pc2 and _pc2[0] == _pk2:
         _probs_all = _pc2[1]
@@ -4370,7 +4383,9 @@ def _exp_attr_fusion(loader):
     st.markdown("---")
     st.markdown("### 🚀 全自动核算（7 个球位一次算完，不用逐球选择）")
     st.caption("与上面手工单选某个球位用的是**同一套算法与参数**，"
-               "所以每一球的结果与手工逐个算完全一致。")
+               "所以每一球的结果与手工逐个算完全一致。"
+               f"　当前数据：**{n} 期**，最新 **{periods[-1] if periods else '—'}**"
+               "（数据源更新后这里与期数下拉会自动刷新）")
     _km7 = _kmap if "_kmap" in dir() else {}
     _fn7 = int(_final_n) if "_final_n" in dir() else 15
     _j7 = _cb_joint if "_cb_joint" in dir() else (int(tb) != 7)
