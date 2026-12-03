@@ -1069,6 +1069,32 @@ def _render_kill_group(label, blocks, amap, range_label=None, bounds=None):
     _rate = (len(kill_final) / _span2 * 100) if _span2 else 0
     st.caption(f"区间 {_lo}~{_hi}（{_span2} 个号）｜被杀 {len(kill_final)} 个"
                f"｜保留 {len(keep)} 个｜杀号率 {_rate:.1f}%")
+
+    # ==== 全区间一览：每个号码被杀几次 + 推荐剩余（主导+辅助+佐证合并后的结果）====
+    _full_rows = []
+    for _n in range(_lo, _hi + 1):
+        _c = num_kill.get(_n, 0)
+        _kept = _n in keep_nums
+        _full_rows.append({
+            "号码": f"{_n:02d}",
+            "被杀次数": _c,
+            "结论": "✅ 推荐保留" if _kept else "⛔ 杀",
+            "被这些条件杀": "、".join(num_src.get(_n, [])) or "—",
+        })
+    st.markdown("#### 📊 全区间号码：被杀次数 + 推荐剩余")
+    st.caption("合并了主导球位 / 辅助球位 / 佐证资料里的全部杀号；"
+               "「被杀次数」越高越该杀，「推荐保留」就是剩下的号。")
+    st.dataframe(pd.DataFrame(_full_rows), use_container_width=True,
+                 hide_index=True, height=min(420, 60 + 24 * len(_full_rows)))
+    _rec_rows = sorted([r for r in _full_rows if r["结论"].startswith("✅")],
+                       key=lambda r: (r["被杀次数"], r["号码"]))
+    if _rec_rows:
+        st.success(
+            f"✅ 推荐剩余号码（{len(_rec_rows)} 个）："
+            + "　".join(f"{r['号码']}({r['被杀次数']}次)" for r in _rec_rows))
+    else:
+        st.warning("本区间没有剩余号码（全部被杀）")
+
     if keep:
         st.success(f"✅ 本组保留号码（{len(keep)} 个）：" + " ".join(keep))
     else:
@@ -1100,6 +1126,15 @@ def _render_kill_group(label, blocks, amap, range_label=None, bounds=None):
     if keep:
         _lines.append("")
         _lines.append(f"【保留号码 {len(keep)} 个】" + " ".join(keep))
+    # 全区间：号码(被杀次数) + 推荐剩余
+    _lines.append("")
+    _lines.append("【全区间一览】")
+    for _r in _full_rows:
+        _lines.append(f"  {_r['号码']}  被杀 {_r['被杀次数']} 次  {_r['结论']}")
+    if _rec_rows:
+        _lines.append(f"【推荐剩余 {len(_rec_rows)} 个】"
+                      + " ".join(f"{r['号码']}({r['被杀次数']})"
+                                 for r in _rec_rows))
     _save_txt = "\n".join(_lines)
     if st.button(f"📌 保存「{label}」结果到看板", key=f"save_{label}"):
         try:
