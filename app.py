@@ -9370,6 +9370,7 @@ def render_fx_board_compare():
                         "颜色肖": 12, "福禄寿": 12, "大小肖": 12, "波色": 12,
                         "尾五行": 8, "波色单双": 7,
                         "方位": 10, "物象": 10, "四宝": 10}
+                _DEF5 = 12        # 其它属性组统一按 12 次算
                 if st.button("🔎 开始必杀筛选（针对并集）", type="primary",
                              key="u_must5_go"):
                     _blocks5 = []
@@ -9382,11 +9383,15 @@ def render_fx_board_compare():
                     _ks5 = kill_summary(_blocks5) if _blocks5 else []
                     # 条件 → 号码
                     _cond5 = []
+                    _force5 = set()      # 相生相克「15 行」直接必杀的号码
                     for _g5, _v5, _n5, _s5 in _ks5:
                         _nums5 = kill_to_numbers(_v5, _amap5)
-                        if _nums5:
-                            _cond5.append((_g5, _v5, set(int(x) for x in _nums5),
-                                           _n5))
+                        if not _nums5:
+                            continue
+                        _ns5 = set(int(x) for x in _nums5)
+                        _cond5.append((_g5, _v5, _ns5, _n5))
+                        if ("相生" in str(_g5) or "相克" in str(_g5)) and int(_n5) >= 15:
+                            _force5 |= _ns5
                     _must_rows = []
                     _surv_all = []
                     for _r5 in _u_rows:
@@ -9402,11 +9407,13 @@ def render_fx_board_compare():
                             for _g6, _v6 in _hit5:
                                 _by_g5[_g6] = _by_g5.get(_g6, 0) + 1
                             _why5 = []
+                            if _x5 in _force5:
+                                _why5.append("相生相克15行")
                             if _tot5 >= 3:
                                 _why5.append(f"合计{_tot5}条≥3")
                             for _g6, _c6 in _by_g5.items():
-                                _th6 = _TH5.get(_g6)
-                                if _th6 and _c6 >= _th6:
+                                _th6 = _TH5.get(_g6, _DEF5)
+                                if _c6 >= _th6:
                                     _why5.append(f"{_g6}{_c6}条≥{_th6}")
                                 elif _boost5 and _g6 in _boost_groups:
                                     _why5.append(f"{_g6}近6-7期一致")
