@@ -9186,6 +9186,153 @@ def render_fx_board_compare():
         st.warning(f"② 现在选的是「{_src_b}」，一般应选 **属性融合** 条目，"
                    "它才带按球位的号码。")
 
+    # ---------- ④ 并集（融合 ∪ 频率 ∪ 杀号剩余）—— 独立显示，不依赖上面的交集计算 ----------
+    _tgt_p_u = ""
+    for _src_u in (_ia, _ib):
+        _mu = re.search(r"(\d{6,8})", str(items[_src_u].get("title") or ""))
+        if _mu:
+            _tgt_p_u = _mu.group(1)
+            break
+    _tgt_p = _tgt_p_u or _tgt_p
+    st.markdown("---")
+    st.markdown("### ④ 并集（融合 ∪ 频率 ∪ 杀号剩余）")
+    st.caption("三方来源都可从看板任选：**融合（第N球）∪ 频率（全局）∪ 杀号剩余（第N球）**；"
+               "**只合并同一个球位**（第7球就只跟第7球并，不会拿第1球去比）。"
+               "括号里的数字＝该号出现在几方，3＝三方都有。")
+    _rem_all = [i for i, e in enumerate(items)
+                if _kill_remaining_of(e.get("text"))]
+    _rem_opts = ([i for i in _rem_all
+                  if (not _tgt_p) or (_tgt_p in str(items[i].get("title") or ""))]
+                 or _rem_all)
+    if not _rem_all:
+        st.info("看板里还没有带「剩余号」的杀号参考条目 —— 先去杀号页点"
+                "「🚀 一键：核算 + 分拆7球推送」。")
+    else:
+        _uf = st.multiselect("① 融合来源（按球位）", list(range(len(items))),
+                             default=[_ib], format_func=_lab, key="u_fuse")
+        _ufr = st.multiselect("② 频率来源（全局）", list(range(len(items))),
+                              default=[_ia], format_func=_lab, key="u_freq")
+        _uk = st.multiselect("③ 杀号参考条目（取它的剩余号）", _rem_opts,
+                             default=[i for i in _rem_opts
+                                      if _tgt_p and _tgt_p in str(items[i].get("title") or "")]
+                             or _rem_opts,
+                             format_func=_lab, key="u_kill")
+        # 融合号（按球位）
+        _uf_balls = {}
+        for _i in (_uf or []):
+            _pp = _fx_parse_entry(items[_i].get("text"),
+                                  items[_i].get("title", ""))
+            for _b, _lst in _pp["balls"].items():
+                _uf_balls.setdefault(int(_b), [])
+                _uf_balls[int(_b)] += list(_lst)
+        # 频率号（全局）
+        _ufreq = set()
+        for _i in (_ufr or []):
+            _pp = _fx_parse_entry(items[_i].get("text"),
+                                  items[_i].get("title", ""))
+            _ufreq |= set(_pp["global"])
+        # 期号校验：只允许与目标期一致（融合/频率所属的期），不同期直接排除
+        _u_bad = [i for i in (_uk or [])
+                  if _tgt_p and _tgt_p not in str(items[i].get("title") or "")]
+        if _u_bad:
+            st.warning("⚠️ 以下杀号条目**期号与目标期不一致**，已排除："
+                       + "；".join(_lab(i) for i in _u_bad)
+                       + f"（目标期 {_tgt_p}）")
+        _uk = [i for i in (_uk or []) if i not in _u_bad]
+        # 杀号剩余号（按球位）
+        _urem = {}
+        for _i in (_uk or []):
+            _mb = re.search(r"第\s*(\d)\s*球", str(items[_i].get("title") or ""))
+            if not _mb:
+                _mb = re.search(r"第\s*(\d)\s*球", str(items[_i].get("text") or "")[:200])
+            if not _mb:
+                continue
+            _bb2 = int(_mb.group(1))
+            _urem.setdefault(_bb2, set())
+            _urem[_bb2] |= _kill_remaining_of(items[_i].get("text"))
+        # 只允许「同一球位」的三方合并：融合第N球 ∪ 频率 ∪ 杀号剩余第N球
+        _only_fuse = sorted(set(_uf_balls) - set(_urem))
+        _only_rem = sorted(set(_urem) - set(_uf_balls))
+        _u_balls = sorted(set(_uf_balls) & set(_urem))
+        if _only_fuse or _only_rem:
+            st.warning("⚠️ 只合并同一球位：以下球位缺少对应来源，已排除 —— "
+                       + ("融合有但杀号剩余没有：" +
+                          "、".join(f"第{b}球" for b in _only_fuse) + "　"
+                          if _only_fuse else "")
+                       + ("杀号剩余有但融合没有：" +
+                          "、".join(f"第{b}球" for b in _only_rem)
+                          if _only_rem else ""))
+        if not _u_balls:
+            st.info("所选来源没有**同球位**可配对：请让「融合条目」与「杀号参考条目」"
+                    "指向同一个球位（如都是第7球）。")
+        else:
+            _u_rows, _u_all = [], []
+            for _b in _u_balls:
+                _plo, _phi = _KILL_POOL_UP.get(int(_b), (1, 49))
+                # 频率是全局 39 号，也要按该球位的池裁剪，否则第1球会出现 21~49
+                _F = {x for x in _uf_balls.get(_b, []) if _plo <= x <= _phi}
+                _G = {x for x in _ufreq if _plo <= x <= _phi}
+                _K = {x for x in _urem.get(_b, set()) if _plo <= x <= _phi}
+                _U = _F | _G | _K
+                _u_all += sorted(_U)
+                _cnt = {x: (x in _F) + (x in _G) + (x in _K) for x in _U}
+                _all3 = sorted(_F & _G & _K)
+                _u_rows.append({
+                    "球位": f"第{_b}球",
+                    "号码池": f"{_plo}~{_phi}",
+                    "融合数": len(_F), "频率数": len(_G),
+                    "杀号剩余数": len(_K),
+                    "并集数": len(_U),
+                    "并集号码（出现次数）": "、".join(
+                        f"{x:02d}({_cnt[x]})" for x in sorted(_U)),
+                    "三方共有": "、".join(f"{x:02d}" for x in _all3) or "—",
+                    "三方共有数": len(_all3),
+                })
+            st.dataframe(pd.DataFrame(_u_rows), use_container_width=True,
+                         hide_index=True)
+            _u_tot = len(set(_u_all))
+            _u_c1, _u_c2, _u_c3 = st.columns(3)
+            _u_c1.metric("并集去重总号数", f"{_u_tot} 个")
+            _u_c2.metric("三方共有个数（合计）",
+                         f"{sum(r['三方共有数'] for r in _u_rows)} 个")
+            _u_c3.metric("涉及球位", f"{len(_u_rows)} 个")
+            _u_txt = [f"【频率×融合 并集】{_tgt_p or ''}", ""]
+            _u_txt.append("① 融合：" + ("；".join(_lab(i) for i in (_uf or [])) or "无"))
+            _u_txt.append("② 频率：" + ("；".join(_lab(i) for i in (_ufr or [])) or "无"))
+            _u_txt.append("③ 杀号剩余：" + ("；".join(_lab(i) for i in (_uk or [])) or "无"))
+            _u_txt.append("")
+            for _r in _u_rows:
+                _u_txt.append(f"{_r['球位']}：并集 "
+                              f"{_r['并集号码（出现次数）']}")
+                _u_txt.append(f"　　三方共有：{_r['三方共有']}")
+            _u_txt.append("")
+            _u_txt.append(f"并集去重总计：{_u_tot} 个")
+            _u_txt = "\n".join(_u_txt)
+            _u_html = ("<!doctype html><html><head><meta charset='utf-8'>"
+                       "<title>并集</title><style>"
+                       "body{font-family:'Microsoft YaHei',sans-serif;margin:14px}"
+                       ".ln{font-size:13px;line-height:1.9;border-bottom:1px dotted #ccc}"
+                       "button{margin:8px 0;padding:6px 16px}"
+                       "@media print{button{display:none}}"
+                       "</style></head><body>"
+                       f"<h2>频率×融合 并集（{_tgt_p or ''}）</h2>"
+                       "<button onclick=\"window.print()\">🖨 打印</button>"
+                       + "".join(f"<div class='ln'>{ln}</div>"
+                                 for ln in _u_txt.splitlines())
+                       + "</body></html>")
+            _u_p1, _u_p2 = st.columns(2)
+            with _u_p1:
+                st.download_button("🖨 打印并集（HTML）",
+                                   _u_html.encode("utf-8"),
+                                   file_name=f"并集_{_tgt_p or 'now'}.html",
+                                   mime="text/html", key="u_print")
+            with _u_p2:
+                st.download_button("💾 保存并集（TXT）",
+                                   _u_txt.encode("utf-8-sig"),
+                                   file_name=f"并集_{_tgt_p or 'now'}.txt",
+                                   mime="text/plain", key="u_save")
+            st.text_area("并集清单（可复制）", _u_txt, height=220, key="u_txt")
+
     _cut = st.selectbox("② 取前 N 个（顺序=推送时的推荐排名）",
                         ["全部", 5, 8, 10, 12, 15, 20, 25, 30], index=0,
                         key="fxb_cut")
@@ -9582,146 +9729,6 @@ def render_fx_board_compare():
                     use_container_width=True, hide_index=True)
                 st.caption("例：04 同时是 兔 / 琴 / 红肖 / 美女 / 蓝波，就会被 5 条杀号覆盖 → 直接淘汰。")
         _rows = _final_rows
-
-    # ---------- ④ 并集（融合 ∪ 频率 ∪ 杀号剩余） ----------
-    st.markdown("---")
-    st.markdown("### ④ 并集（融合 ∪ 频率 ∪ 杀号剩余）")
-    st.caption("三方来源都可从看板任选：**融合（第N球）∪ 频率（全局）∪ 杀号剩余（第N球）**；"
-               "**只合并同一个球位**（第7球就只跟第7球并，不会拿第1球去比）。"
-               "括号里的数字＝该号出现在几方，3＝三方都有。")
-    _rem_all = [i for i, e in enumerate(items)
-                if _kill_remaining_of(e.get("text"))]
-    _rem_opts = ([i for i in _rem_all
-                  if (not _tgt_p) or (_tgt_p in str(items[i].get("title") or ""))]
-                 or _rem_all)
-    if not _rem_all:
-        st.info("看板里还没有带「剩余号」的杀号参考条目 —— 先去杀号页点"
-                "「🚀 一键：核算 + 分拆7球推送」。")
-    else:
-        _uf = st.multiselect("① 融合来源（按球位）", list(range(len(items))),
-                             default=[_ib], format_func=_lab, key="u_fuse")
-        _ufr = st.multiselect("② 频率来源（全局）", list(range(len(items))),
-                              default=[_ia], format_func=_lab, key="u_freq")
-        _uk = st.multiselect("③ 杀号参考条目（取它的剩余号）", _rem_opts,
-                             default=[i for i in _rem_opts
-                                      if _tgt_p and _tgt_p in str(items[i].get("title") or "")]
-                             or _rem_opts,
-                             format_func=_lab, key="u_kill")
-        # 融合号（按球位）
-        _uf_balls = {}
-        for _i in (_uf or []):
-            _pp = _fx_parse_entry(items[_i].get("text"),
-                                  items[_i].get("title", ""))
-            for _b, _lst in _pp["balls"].items():
-                _uf_balls.setdefault(int(_b), [])
-                _uf_balls[int(_b)] += list(_lst)
-        # 频率号（全局）
-        _ufreq = set()
-        for _i in (_ufr or []):
-            _pp = _fx_parse_entry(items[_i].get("text"),
-                                  items[_i].get("title", ""))
-            _ufreq |= set(_pp["global"])
-        # 期号校验：只允许与目标期一致（融合/频率所属的期），不同期直接排除
-        _u_bad = [i for i in (_uk or [])
-                  if _tgt_p and _tgt_p not in str(items[i].get("title") or "")]
-        if _u_bad:
-            st.warning("⚠️ 以下杀号条目**期号与目标期不一致**，已排除："
-                       + "；".join(_lab(i) for i in _u_bad)
-                       + f"（目标期 {_tgt_p}）")
-        _uk = [i for i in (_uk or []) if i not in _u_bad]
-        # 杀号剩余号（按球位）
-        _urem = {}
-        for _i in (_uk or []):
-            _mb = re.search(r"第\s*(\d)\s*球", str(items[_i].get("title") or ""))
-            if not _mb:
-                _mb = re.search(r"第\s*(\d)\s*球", str(items[_i].get("text") or "")[:200])
-            if not _mb:
-                continue
-            _bb2 = int(_mb.group(1))
-            _urem.setdefault(_bb2, set())
-            _urem[_bb2] |= _kill_remaining_of(items[_i].get("text"))
-        # 只允许「同一球位」的三方合并：融合第N球 ∪ 频率 ∪ 杀号剩余第N球
-        _only_fuse = sorted(set(_uf_balls) - set(_urem))
-        _only_rem = sorted(set(_urem) - set(_uf_balls))
-        _u_balls = sorted(set(_uf_balls) & set(_urem))
-        if _only_fuse or _only_rem:
-            st.warning("⚠️ 只合并同一球位：以下球位缺少对应来源，已排除 —— "
-                       + ("融合有但杀号剩余没有：" +
-                          "、".join(f"第{b}球" for b in _only_fuse) + "　"
-                          if _only_fuse else "")
-                       + ("杀号剩余有但融合没有：" +
-                          "、".join(f"第{b}球" for b in _only_rem)
-                          if _only_rem else ""))
-        if not _u_balls:
-            st.info("所选来源没有**同球位**可配对：请让「融合条目」与「杀号参考条目」"
-                    "指向同一个球位（如都是第7球）。")
-        else:
-            _u_rows, _u_all = [], []
-            for _b in _u_balls:
-                _plo, _phi = _KILL_POOL_UP.get(int(_b), (1, 49))
-                # 频率是全局 39 号，也要按该球位的池裁剪，否则第1球会出现 21~49
-                _F = {x for x in _uf_balls.get(_b, []) if _plo <= x <= _phi}
-                _G = {x for x in _ufreq if _plo <= x <= _phi}
-                _K = {x for x in _urem.get(_b, set()) if _plo <= x <= _phi}
-                _U = _F | _G | _K
-                _u_all += sorted(_U)
-                _cnt = {x: (x in _F) + (x in _G) + (x in _K) for x in _U}
-                _all3 = sorted(_F & _G & _K)
-                _u_rows.append({
-                    "球位": f"第{_b}球",
-                    "号码池": f"{_plo}~{_phi}",
-                    "融合数": len(_F), "频率数": len(_G),
-                    "杀号剩余数": len(_K),
-                    "并集数": len(_U),
-                    "并集号码（出现次数）": "、".join(
-                        f"{x:02d}({_cnt[x]})" for x in sorted(_U)),
-                    "三方共有": "、".join(f"{x:02d}" for x in _all3) or "—",
-                    "三方共有数": len(_all3),
-                })
-            st.dataframe(pd.DataFrame(_u_rows), use_container_width=True,
-                         hide_index=True)
-            _u_tot = len(set(_u_all))
-            _u_c1, _u_c2, _u_c3 = st.columns(3)
-            _u_c1.metric("并集去重总号数", f"{_u_tot} 个")
-            _u_c2.metric("三方共有个数（合计）",
-                         f"{sum(r['三方共有数'] for r in _u_rows)} 个")
-            _u_c3.metric("涉及球位", f"{len(_u_rows)} 个")
-            _u_txt = [f"【频率×融合 并集】{_tgt_p or ''}", ""]
-            _u_txt.append("① 融合：" + ("；".join(_lab(i) for i in (_uf or [])) or "无"))
-            _u_txt.append("② 频率：" + ("；".join(_lab(i) for i in (_ufr or [])) or "无"))
-            _u_txt.append("③ 杀号剩余：" + ("；".join(_lab(i) for i in (_uk or [])) or "无"))
-            _u_txt.append("")
-            for _r in _u_rows:
-                _u_txt.append(f"{_r['球位']}：并集 "
-                              f"{_r['并集号码（出现次数）']}")
-                _u_txt.append(f"　　三方共有：{_r['三方共有']}")
-            _u_txt.append("")
-            _u_txt.append(f"并集去重总计：{_u_tot} 个")
-            _u_txt = "\n".join(_u_txt)
-            _u_html = ("<!doctype html><html><head><meta charset='utf-8'>"
-                       "<title>并集</title><style>"
-                       "body{font-family:'Microsoft YaHei',sans-serif;margin:14px}"
-                       ".ln{font-size:13px;line-height:1.9;border-bottom:1px dotted #ccc}"
-                       "button{margin:8px 0;padding:6px 16px}"
-                       "@media print{button{display:none}}"
-                       "</style></head><body>"
-                       f"<h2>频率×融合 并集（{_tgt_p or ''}）</h2>"
-                       "<button onclick=\"window.print()\">🖨 打印</button>"
-                       + "".join(f"<div class='ln'>{ln}</div>"
-                                 for ln in _u_txt.splitlines())
-                       + "</body></html>")
-            _u_p1, _u_p2 = st.columns(2)
-            with _u_p1:
-                st.download_button("🖨 打印并集（HTML）",
-                                   _u_html.encode("utf-8"),
-                                   file_name=f"并集_{_tgt_p or 'now'}.html",
-                                   mime="text/html", key="u_print")
-            with _u_p2:
-                st.download_button("💾 保存并集（TXT）",
-                                   _u_txt.encode("utf-8-sig"),
-                                   file_name=f"并集_{_tgt_p or 'now'}.txt",
-                                   mime="text/plain", key="u_save")
-            st.text_area("并集清单（可复制）", _u_txt, height=220, key="u_txt")
 
     _txt = [f"【频率×融合 看板对比交集】",
             f"① {_lab(_ia)}",
