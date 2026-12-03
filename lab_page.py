@@ -4361,282 +4361,283 @@ def _exp_attr_fusion(loader):
                 st.warning(f"回测失败：{type(_e_hr).__name__}: {_e_hr}")
 
 
-    _last = st.session_state.get("_lab_q_last")
-    if _last:
-        # 兼容旧版本存档：把推荐过的号从杀号里剔除，避免重叠
-        _last["杀号"] = [x for x in (_last.get("杀号") or [])
-                          if x not in (_last.get("推荐") or [])]
+    with st.expander("🗂 上次计算结果（自动保存）", expanded=False):
+        _last = st.session_state.get("_lab_q_last")
+        if _last:
+            # 兼容旧版本存档：把推荐过的号从杀号里剔除，避免重叠
+            _last["杀号"] = [x for x in (_last.get("杀号") or [])
+                              if x not in (_last.get("推荐") or [])]
+            st.markdown("---")
+            st.markdown("### 🗂 上次计算结果（自动保存）")
+            st.caption(f"{_last['时间']}　期号 {_last['期号']}　第{_last['球位']}球"
+                       f"　杀号上限 ≤{_last['杀号上限']} 票")
+            st.success("推荐：" + "、".join(str(x) for x in _last["推荐"]))
+            st.error("杀号：" + "、".join(str(x) for x in _last["杀号"]))
+            if _last.get("实际") is not None:
+                st.info(f"实际开 {_last['实际']}　→　"
+                        f"推荐{'测中 ✅' if _last['命中'] else '未中 ❌'}　｜　"
+                        f"杀号{'杀错 ❌' if _last['杀错'] else '安全 ✅'}")
+
+    # -*- coding: utf-8 -*-
+    # -*- coding: utf-8 -*-
+    with st.expander("🚀 全自动核算（7 个球位一次算完）", expanded=False):
+        # ================= 全自动核算（7 球一次算完） =================
         st.markdown("---")
-        st.markdown("### 🗂 上次计算结果（自动保存）")
-        st.caption(f"{_last['时间']}　期号 {_last['期号']}　第{_last['球位']}球"
-                   f"　杀号上限 ≤{_last['杀号上限']} 票")
-        st.success("推荐：" + "、".join(str(x) for x in _last["推荐"]))
-        st.error("杀号：" + "、".join(str(x) for x in _last["杀号"]))
-        if _last.get("实际") is not None:
-            st.info(f"实际开 {_last['实际']}　→　"
-                    f"推荐{'测中 ✅' if _last['命中'] else '未中 ❌'}　｜　"
-                    f"杀号{'杀错 ❌' if _last['杀错'] else '安全 ✅'}")
+        st.markdown("### 🚀 全自动核算（7 个球位一次算完，不用逐球选择）")
+        st.caption("与上面手工单选某个球位用的是**同一套算法与参数**，"
+                   "所以每一球的结果与手工逐个算完全一致。"
+                   f"　当前数据：**{n} 期**，最新 **{periods[-1] if periods else '—'}**"
+                   "（数据源更新后这里与期数下拉会自动刷新）")
+        _km7 = _kmap if "_kmap" in dir() else {}
+        _fn7 = int(_final_n) if "_final_n" in dir() else 15
+        _j7 = _cb_joint if "_cb_joint" in dir() else (int(tb) != 7)
+        _s7 = _cb_supp if "_cb_supp" in dir() else (int(tb) == 7)
+        _h7 = _cb_highsup if "_cb_highsup" in dir() else True
+        _g7 = _cb_gate if "_cb_gate" in dir() else False
+        _gv7 = _gate_v if "_gate_v" in dir() else 10
+        _i7 = _cb_inter if "_cb_inter" in dir() else False
+        _nv7 = _n_inter_v if "_n_inter_v" in dir() else 7
 
-# -*- coding: utf-8 -*-
-# -*- coding: utf-8 -*-
-    # ================= 全自动核算（7 球一次算完） =================
-    st.markdown("---")
-    st.markdown("### 🚀 全自动核算（7 个球位一次算完，不用逐球选择）")
-    st.caption("与上面手工单选某个球位用的是**同一套算法与参数**，"
-               "所以每一球的结果与手工逐个算完全一致。"
-               f"　当前数据：**{n} 期**，最新 **{periods[-1] if periods else '—'}**"
-               "（数据源更新后这里与期数下拉会自动刷新）")
-    _km7 = _kmap if "_kmap" in dir() else {}
-    _fn7 = int(_final_n) if "_final_n" in dir() else 15
-    _j7 = _cb_joint if "_cb_joint" in dir() else (int(tb) != 7)
-    _s7 = _cb_supp if "_cb_supp" in dir() else (int(tb) == 7)
-    _h7 = _cb_highsup if "_cb_highsup" in dir() else True
-    _g7 = _cb_gate if "_cb_gate" in dir() else False
-    _gv7 = _gate_v if "_gate_v" in dir() else 10
-    _i7 = _cb_inter if "_cb_inter" in dir() else False
-    _nv7 = _n_inter_v if "_n_inter_v" in dir() else 7
-
-    # ---- 逐期选择：核算哪一期都行（回测就选历史期，预测就选最新期）----
-    _pick7 = st.selectbox("逐期选择：要核算哪一期（基准期）",
-                          list(reversed(periods)), index=0,
-                          key="lab_q_auto7_pick")
-    _idx7 = periods.index(_pick7)
-    _next7 = periods[_idx7 + 1] if _idx7 + 1 < n else "（下一期尚未开奖）"
-    st.caption(f"基准期 **{_pick7}** → 核对/预测 **{_next7}**"
-               + ("　（历史期 → 回测显示实际开出）"
-                  if _idx7 + 1 < n else "　（最新期 → 只给推荐，无实际可核）"))
-    if st.button("🚀 全自动核算 7 个球位", type="primary", key="lab_q_auto7_go"):
-        _rows7 = []
-        with st.spinner(f"计算 {_pick7} 的 7 个球位…"):
-            for _b7 in range(1, nball + 1):
-                try:
-                    _rows7.append(_fusion_ball_core(
-                        _b7, periods, data, n, zodiac, zattrs, amap, dims, seqs,
-                        tattr, d, _idx7, ATTRS, multi_attrs, _km7, _fn7,
-                        _j7, _s7, _h7, _g7, _gv7, _i7, _nv7))
-                except Exception as _e7:
-                    _rows7.append({"ball": _b7,
-                                   "error": f"{type(_e7).__name__}: {_e7}"})
-        st.session_state["lab_q_auto7"] = {
-            "period": _pick7, "idx0": _idx7, "final_n": _fn7,
-            "rows": _rows7, "d": d, "attrs": list(multi_attrs or []),
-            "tattr": tattr}
-    _A7 = st.session_state.get("lab_q_auto7")
-    if _A7:
-        _rw7 = _A7["rows"]
-        st.markdown(f"#### {_A7['period']} 期 · 7 球全自动结果"
-                    f"（每球取 {_A7['final_n']} 个）")
-        _tbl7 = []
-        for _r7 in _rw7:
-            if _r7.get("error"):
-                _tbl7.append({"球位": f"第{_r7['ball']}球", "号码池": "—",
-                              "排序": "—", "推荐号码": "❌ " + _r7["error"],
-                              "个数": 0, "实际开出": "—", "是否测中": "—",
-                              "位置": "—"})
-                continue
-            _tbl7.append({
-                "球位": f"第{_r7['ball']}球",
-                "号码池": f"{_r7['lo']}~{_r7['hi']}",
-                "排序": _r7["rank_way"],
-                "推荐号码": "、".join(
-                    f"{x}({_r7['support'].get(x, 0)})"
-                    for x in _r7["final_list"]),
-                "个数": len(_r7["final_list"]),
-                "实际开出": ("—" if _r7["act"] is None else str(_r7["act"])),
-                "是否测中": ("—" if _r7["hit"] is None
-                             else ("✅ 测中" if _r7["hit"] else "❌ 未中")),
-                "位置": ("—" if not _r7["pos"] else f"第{_r7['pos']}位"),
-            })
-        st.dataframe(pd.DataFrame(_tbl7), use_container_width=True,
-                     hide_index=True)
-
-        # 自检：自动结果 vs 本页当前所选球位的手工结果
-        try:
-            _cur7 = [x for x in _rw7 if int(x.get("ball", 0)) == int(tb)]
-            if _cur7 and "_final_list" in dir():
-                _same7 = list(_cur7[0]["final_list"]) == list(_final_list)
-                st.caption(
-                    (f"✅ 自检：当前所选第{int(tb)}球，自动结果与本页手工结果**完全一致**")
-                    if _same7 else
-                    (f"❌ 自检：当前所选第{int(tb)}球，自动与手工结果**不一致**，"
-                     f"请截图反馈（页面 {len(_final_list)} 个 / 自动 "
-                     f"{len(_cur7[0]['final_list'])} 个）"))
-        except Exception:
-            pass
-        # 回测：每个球位实际开出了什么（号 + 属性）
-        _o7 = _A7["idx0"] + 1
-        if _o7 < n:
-            st.markdown(f"##### 🔍 回测对照：{periods[_o7]} 期各球实际开出")
-            _cmp7 = []
+        # ---- 逐期选择：核算哪一期都行（回测就选历史期，预测就选最新期）----
+        _pick7 = st.selectbox("逐期选择：要核算哪一期（基准期）",
+                              list(reversed(periods)), index=0,
+                              key="lab_q_auto7_pick")
+        _idx7 = periods.index(_pick7)
+        _next7 = periods[_idx7 + 1] if _idx7 + 1 < n else "（下一期尚未开奖）"
+        st.caption(f"基准期 **{_pick7}** → 核对/预测 **{_next7}**"
+                   + ("　（历史期 → 回测显示实际开出）"
+                      if _idx7 + 1 < n else "　（最新期 → 只给推荐，无实际可核）"))
+        if st.button("🚀 全自动核算 7 个球位", type="primary", key="lab_q_auto7_go"):
+            _rows7 = []
+            with st.spinner(f"计算 {_pick7} 的 7 个球位…"):
+                for _b7 in range(1, nball + 1):
+                    try:
+                        _rows7.append(_fusion_ball_core(
+                            _b7, periods, data, n, zodiac, zattrs, amap, dims, seqs,
+                            tattr, d, _idx7, ATTRS, multi_attrs, _km7, _fn7,
+                            _j7, _s7, _h7, _g7, _gv7, _i7, _nv7))
+                    except Exception as _e7:
+                        _rows7.append({"ball": _b7,
+                                       "error": f"{type(_e7).__name__}: {_e7}"})
+            st.session_state["lab_q_auto7"] = {
+                "period": _pick7, "idx0": _idx7, "final_n": _fn7,
+                "rows": _rows7, "d": d, "attrs": list(multi_attrs or []),
+                "tattr": tattr}
+        _A7 = st.session_state.get("lab_q_auto7")
+        if _A7:
+            _rw7 = _A7["rows"]
+            st.markdown(f"#### {_A7['period']} 期 · 7 球全自动结果"
+                        f"（每球取 {_A7['final_n']} 个）")
+            _tbl7 = []
             for _r7 in _rw7:
                 if _r7.get("error"):
+                    _tbl7.append({"球位": f"第{_r7['ball']}球", "号码池": "—",
+                                  "排序": "—", "推荐号码": "❌ " + _r7["error"],
+                                  "个数": 0, "实际开出": "—", "是否测中": "—",
+                                  "位置": "—"})
                     continue
-                _b7 = int(_r7["ball"])
-                _an7 = data[_o7][1][_b7 - 1]
-                _av7 = label(_attr_of(data[_o7], _b7, _A7["tattr"], zodiac,
-                                      zattrs, amap) or "", _A7["tattr"])
-                _rec_attr = []
-                for _a7 in (_A7["attrs"] or []):
-                    _info7 = (_r7.get("votes") or {}).get(_a7) or {}
-                    _top7 = [v for v, _sc in (_info7.get("rk") or [])]
-                    _act_v = _attr_of(data[_o7], _b7, _a7, zodiac, zattrs, amap) or ""
-                    if _act_v in _top7:
-                        _rec_attr.append(f"{_a7}:{label(_act_v, _a7)}")
-                _cmp7.append({
-                    "球位": f"第{_b7}球",
-                    "实际号码": _an7,
-                    f"实际{_A7['tattr']}": _av7,
-                    "是否在推荐里": ("✅ 测中" if _an7 in _r7["final_list"]
-                                     else "❌ 未中"),
-                    "排第几": (f"{_r7['final_list'].index(_an7) + 1}"
-                               if _an7 in _r7["final_list"] else "未进"),
-                    "该球命中的属性": "；".join(_rec_attr) or "—",
+                _tbl7.append({
+                    "球位": f"第{_r7['ball']}球",
+                    "号码池": f"{_r7['lo']}~{_r7['hi']}",
+                    "排序": _r7["rank_way"],
+                    "推荐号码": "、".join(
+                        f"{x}({_r7['support'].get(x, 0)})"
+                        for x in _r7["final_list"]),
+                    "个数": len(_r7["final_list"]),
+                    "实际开出": ("—" if _r7["act"] is None else str(_r7["act"])),
+                    "是否测中": ("—" if _r7["hit"] is None
+                                 else ("✅ 测中" if _r7["hit"] else "❌ 未中")),
+                    "位置": ("—" if not _r7["pos"] else f"第{_r7['pos']}位"),
                 })
-            st.dataframe(pd.DataFrame(_cmp7), use_container_width=True,
+            st.dataframe(pd.DataFrame(_tbl7), use_container_width=True,
                          hide_index=True)
 
-        # 打印 / 保存
-        _txt7 = [f"属性融合 · 7 球全自动核算　{_A7['period']} 期"
-                 f"（每球取 {_A7['final_n']} 个）"]
-        for _r7 in _rw7:
-            if _r7.get("error"):
-                _txt7.append(f"第{_r7['ball']}球：计算失败 {_r7['error']}")
-                continue
-            _line = (f"第{_r7['ball']}球（{_r7['lo']}~{_r7['hi']}）"
-                     f"[{_r7['rank_way']}]："
-                     + "、".join(f"{x}({_r7['support'].get(x, 0)})"
-                                 for x in _r7["final_list"]))
-            if _r7["act"] is not None:
-                _line += (f"　实际 {_r7['act']} → "
-                          + ("✅ 测中" if _r7["hit"] else "❌ 未中"))
-            _txt7.append(_line)
-        _txt7 = "\n".join(_txt7)
-        _html7 = ("<!doctype html><html><head><meta charset='utf-8'>"
-                  "<title>属性融合 7 球</title><style>"
-                  "body{font-family:'Microsoft YaHei',sans-serif;margin:14px}"
-                  ".ln{font-size:13.5px;line-height:1.9;border-bottom:1px dotted #ccc}"
-                  "button{margin:8px 0;padding:6px 16px}@media print{button{display:none}}"
-                  "</style></head><body>"
-                  f"<h2>属性融合 · 7 球全自动核算 · {_A7['period']} 期</h2>"
-                  "<button onclick=\"window.print()\">🖨 打印</button>"
-                  + "".join(f"<div class='ln'>{ln}</div>" for ln in _txt7.splitlines())
-                  + "</body></html>")
-        _p1, _p2 = st.columns(2)
-        with _p1:
-            st.download_button("🖨 打印 7 球结果（HTML）",
-                               _html7.encode("utf-8"),
-                               file_name=f"属性融合7球_{_A7['period']}.html",
-                               mime="text/html", key="lab_q_auto7_print")
-        with _p2:
-            st.download_button("💾 保存 7 球结果（TXT）",
-                               _txt7.encode("utf-8-sig"),
-                               file_name=f"属性融合7球_{_A7['period']}.txt",
-                               mime="text/plain", key="lab_q_auto7_save")
-        st.text_area("7 球清单（可复制）", _txt7, height=220,
-                     key="lab_q_auto7_txt")
+            # 自检：自动结果 vs 本页当前所选球位的手工结果
+            try:
+                _cur7 = [x for x in _rw7 if int(x.get("ball", 0)) == int(tb)]
+                if _cur7 and "_final_list" in dir():
+                    _same7 = list(_cur7[0]["final_list"]) == list(_final_list)
+                    st.caption(
+                        (f"✅ 自检：当前所选第{int(tb)}球，自动结果与本页手工结果**完全一致**")
+                        if _same7 else
+                        (f"❌ 自检：当前所选第{int(tb)}球，自动与手工结果**不一致**，"
+                         f"请截图反馈（页面 {len(_final_list)} 个 / 自动 "
+                         f"{len(_cur7[0]['final_list'])} 个）"))
+            except Exception:
+                pass
+            # 回测：每个球位实际开出了什么（号 + 属性）
+            _o7 = _A7["idx0"] + 1
+            if _o7 < n:
+                st.markdown(f"##### 🔍 回测对照：{periods[_o7]} 期各球实际开出")
+                _cmp7 = []
+                for _r7 in _rw7:
+                    if _r7.get("error"):
+                        continue
+                    _b7 = int(_r7["ball"])
+                    _an7 = data[_o7][1][_b7 - 1]
+                    _av7 = label(_attr_of(data[_o7], _b7, _A7["tattr"], zodiac,
+                                          zattrs, amap) or "", _A7["tattr"])
+                    _rec_attr = []
+                    for _a7 in (_A7["attrs"] or []):
+                        _info7 = (_r7.get("votes") or {}).get(_a7) or {}
+                        _top7 = [v for v, _sc in (_info7.get("rk") or [])]
+                        _act_v = _attr_of(data[_o7], _b7, _a7, zodiac, zattrs, amap) or ""
+                        if _act_v in _top7:
+                            _rec_attr.append(f"{_a7}:{label(_act_v, _a7)}")
+                    _cmp7.append({
+                        "球位": f"第{_b7}球",
+                        "实际号码": _an7,
+                        f"实际{_A7['tattr']}": _av7,
+                        "是否在推荐里": ("✅ 测中" if _an7 in _r7["final_list"]
+                                         else "❌ 未中"),
+                        "排第几": (f"{_r7['final_list'].index(_an7) + 1}"
+                                   if _an7 in _r7["final_list"] else "未进"),
+                        "该球命中的属性": "；".join(_rec_attr) or "—",
+                    })
+                st.dataframe(pd.DataFrame(_cmp7), use_container_width=True,
+                             hide_index=True)
 
-# -*- coding: utf-8 -*-
-    st.markdown("---")
-    st.markdown("#### 📈 逐期回测（7 球 × N 期，walk-forward）")
-    st.caption("逐期回测=每一期只用该期之前的数据选号，再看下一期实际开奖是否在推荐里。")
-    _nbt = st.selectbox("回测期数", [5, 10, 15, 20], index=1,
-                        key="lab_q_auto7_n")
-    st.caption(f"预计耗时约 {int(_nbt) * 7 * 0.8:.0f} 秒"
-               f"（{int(_nbt)} 期 × 7 球，实测约 0.8 秒/球期）")
-    if st.button("📈 开始逐期回测", type="primary", key="lab_q_auto7_bt"):
-        _idxs7 = list(range(n - 1 - int(_nbt), n - 1))
-        _tot7 = max(1, len(_idxs7) * nball)
-        _done7 = 0
-        _prog7 = st.progress(0.0)
-        _per7 = {b: {"hit": 0, "n": 0, "sz": []} for b in range(1, nball + 1)}
-        _rows_bt = []
-        for _t7 in _idxs7:
-            _row7 = {"基准期": periods[_t7], "开奖期": periods[_t7 + 1]}
-            _hitn = 0
-            for _b7 in range(1, nball + 1):
-                try:
-                    _rr = _fusion_ball_core(
-                        _b7, periods, data, n, zodiac, zattrs, amap, dims, seqs,
-                        tattr, d, _t7, ATTRS, multi_attrs, _km7, _fn7,
-                        _j7, _s7, _h7, _g7, _gv7, _i7, _nv7)
-                    _act7 = data[_t7 + 1][1][_b7 - 1]
-                    _ok7 = _act7 in _rr["final_list"]
-                    _pos7 = (_rr["final_list"].index(_act7) + 1) if _ok7 else None
-                    _per7[_b7]["hit"] += _ok7
-                    _per7[_b7]["n"] += 1
-                    _per7[_b7]["sz"].append(len(_rr["final_list"]))
-                    _row7[f"第{_b7}球"] = (f"{_act7}｜" +
-                                           ("✅" + (f"({_pos7})" if _pos7 else "")
-                                            if _ok7 else "❌"))
-                    _hitn += _ok7
-                except Exception as _e7b:
-                    _row7[f"第{_b7}球"] = f"⚠️{type(_e7b).__name__}"
-                _done7 += 1
-                _prog7.progress(min(1.0, _done7 / _tot7))
-            _row7["命中球数"] = f"{_hitn}/{nball}"
-            _rows_bt.append(_row7)
-        _prog7.empty()
-        st.session_state["lab_q_auto7_bt"] = {
-            "n": int(_nbt), "per": _per7, "rows": _rows_bt,
-            "periods": [periods[i] for i in _idxs7],
-            "open": [periods[i + 1] for i in _idxs7]}
-    _BT7 = st.session_state.get("lab_q_auto7_bt")
-    if _BT7:
-        _sum7 = []
-        for _b7, _d7 in _BT7["per"].items():
-            _n7 = max(1, _d7["n"])
-            _sum7.append({
-                "球位": f"第{_b7}球",
-                "回测期数": _d7["n"],
-                "命中次数": _d7["hit"],
-                "命中率": f"{_d7['hit'] / _n7 * 100:.1f}%",
-                "平均推荐号数": f"{(sum(_d7['sz']) / _n7):.1f}" if _d7["sz"] else "—",
-            })
-        _tot_hit = sum(d["hit"] for d in _BT7["per"].values())
-        _tot_n = sum(d["n"] for d in _BT7["per"].values())
-        st.markdown(f"##### 回测汇总（{_BT7['n']} 期 × 7 球，"
-                    f"总命中率 {_tot_hit / max(1, _tot_n) * 100:.1f}%）")
-        st.dataframe(pd.DataFrame(_sum7), use_container_width=True,
-                     hide_index=True)
-        st.markdown("##### 逐期明细（每球：开出号｜是否测中(排第几)）")
-        st.dataframe(pd.DataFrame(_BT7["rows"]), use_container_width=True,
-                     hide_index=True)
-        _bt_txt = [f"属性融合 · 7 球逐期回测（{_BT7['n']} 期）",
-                   f"参数：联动 {d} 行｜最终取 {_fn7} 个｜"
-                   f"属性 {len(multi_attrs or ATTRS)} 个", ""]
-        for _row in _sum7:
-            _bt_txt.append(f"{_row['球位']}：命中 {_row['命中次数']}/{_row['回测期数']}"
-                           f"（{_row['命中率']}）｜平均 {_row['平均推荐号数']} 个号")
-        _bt_txt.append("")
-        for _row in _BT7["rows"]:
-            _bt_txt.append(f"{_row['开奖期']}：" + "　".join(
-                f"{k}={v}" for k, v in _row.items()
-                if k.startswith("第") or k == "命中球数"))
-        _bt_txt = "\n".join(_bt_txt)
-        _bt_html = ("<!doctype html><html><head><meta charset='utf-8'>"
-                    "<title>7球逐期回测</title><style>"
-                    "body{font-family:'Microsoft YaHei',sans-serif;margin:14px}"
-                    ".ln{font-size:13px;line-height:1.8;border-bottom:1px dotted #ccc}"
-                    "button{margin:8px 0;padding:6px 16px}@media print{button{display:none}}"
-                    "</style></head><body>"
-                    f"<h2>属性融合 · 7 球逐期回测（{_BT7['n']} 期）</h2>"
-                    "<button onclick=\"window.print()\">🖨 打印</button>"
-                    + "".join(f"<div class='ln'>{ln}</div>"
-                              for ln in _bt_txt.splitlines())
-                    + "</body></html>")
-        _q1, _q2 = st.columns(2)
-        with _q1:
-            st.download_button("🖨 打印回测（HTML）", _bt_html.encode("utf-8"),
-                               file_name=f"7球回测_{_BT7['n']}期.html",
-                               mime="text/html", key="lab_q_bt_print")
-        with _q2:
-            st.download_button("💾 保存回测（TXT）",
-                               _bt_txt.encode("utf-8-sig"),
-                               file_name=f"7球回测_{_BT7['n']}期.txt",
-                               mime="text/plain", key="lab_q_bt_save")
+            # 打印 / 保存
+            _txt7 = [f"属性融合 · 7 球全自动核算　{_A7['period']} 期"
+                     f"（每球取 {_A7['final_n']} 个）"]
+            for _r7 in _rw7:
+                if _r7.get("error"):
+                    _txt7.append(f"第{_r7['ball']}球：计算失败 {_r7['error']}")
+                    continue
+                _line = (f"第{_r7['ball']}球（{_r7['lo']}~{_r7['hi']}）"
+                         f"[{_r7['rank_way']}]："
+                         + "、".join(f"{x}({_r7['support'].get(x, 0)})"
+                                     for x in _r7["final_list"]))
+                if _r7["act"] is not None:
+                    _line += (f"　实际 {_r7['act']} → "
+                              + ("✅ 测中" if _r7["hit"] else "❌ 未中"))
+                _txt7.append(_line)
+            _txt7 = "\n".join(_txt7)
+            _html7 = ("<!doctype html><html><head><meta charset='utf-8'>"
+                      "<title>属性融合 7 球</title><style>"
+                      "body{font-family:'Microsoft YaHei',sans-serif;margin:14px}"
+                      ".ln{font-size:13.5px;line-height:1.9;border-bottom:1px dotted #ccc}"
+                      "button{margin:8px 0;padding:6px 16px}@media print{button{display:none}}"
+                      "</style></head><body>"
+                      f"<h2>属性融合 · 7 球全自动核算 · {_A7['period']} 期</h2>"
+                      "<button onclick=\"window.print()\">🖨 打印</button>"
+                      + "".join(f"<div class='ln'>{ln}</div>" for ln in _txt7.splitlines())
+                      + "</body></html>")
+            _p1, _p2 = st.columns(2)
+            with _p1:
+                st.download_button("🖨 打印 7 球结果（HTML）",
+                                   _html7.encode("utf-8"),
+                                   file_name=f"属性融合7球_{_A7['period']}.html",
+                                   mime="text/html", key="lab_q_auto7_print")
+            with _p2:
+                st.download_button("💾 保存 7 球结果（TXT）",
+                                   _txt7.encode("utf-8-sig"),
+                                   file_name=f"属性融合7球_{_A7['period']}.txt",
+                                   mime="text/plain", key="lab_q_auto7_save")
+            st.text_area("7 球清单（可复制）", _txt7, height=220,
+                         key="lab_q_auto7_txt")
 
-    st.caption("说明：推荐值用目标属性表达；对应号码按球位区间换算，"
-               "最终仍可交给系统转成具体数字下注。")
+    # -*- coding: utf-8 -*-
+    with st.expander("📈 逐期回测（7 球 × N 期）", expanded=False):
+        st.markdown("---")
+        st.markdown("#### 📈 逐期回测（7 球 × N 期，walk-forward）")
+        st.caption("逐期回测=每一期只用该期之前的数据选号，再看下一期实际开奖是否在推荐里。")
+        _nbt = st.selectbox("回测期数", [5, 10, 15, 20], index=1,
+                            key="lab_q_auto7_n")
+        st.caption(f"预计耗时约 {int(_nbt) * 7 * 0.8:.0f} 秒"
+                   f"（{int(_nbt)} 期 × 7 球，实测约 0.8 秒/球期）")
+        if st.button("📈 开始逐期回测", type="primary", key="lab_q_auto7_bt"):
+            _idxs7 = list(range(n - 1 - int(_nbt), n - 1))
+            _tot7 = max(1, len(_idxs7) * nball)
+            _done7 = 0
+            _prog7 = st.progress(0.0)
+            _per7 = {b: {"hit": 0, "n": 0, "sz": []} for b in range(1, nball + 1)}
+            _rows_bt = []
+            for _t7 in _idxs7:
+                _row7 = {"基准期": periods[_t7], "开奖期": periods[_t7 + 1]}
+                _hitn = 0
+                for _b7 in range(1, nball + 1):
+                    try:
+                        _rr = _fusion_ball_core(
+                            _b7, periods, data, n, zodiac, zattrs, amap, dims, seqs,
+                            tattr, d, _t7, ATTRS, multi_attrs, _km7, _fn7,
+                            _j7, _s7, _h7, _g7, _gv7, _i7, _nv7)
+                        _act7 = data[_t7 + 1][1][_b7 - 1]
+                        _ok7 = _act7 in _rr["final_list"]
+                        _pos7 = (_rr["final_list"].index(_act7) + 1) if _ok7 else None
+                        _per7[_b7]["hit"] += _ok7
+                        _per7[_b7]["n"] += 1
+                        _per7[_b7]["sz"].append(len(_rr["final_list"]))
+                        _row7[f"第{_b7}球"] = (f"{_act7}｜" +
+                                               ("✅" + (f"({_pos7})" if _pos7 else "")
+                                                if _ok7 else "❌"))
+                        _hitn += _ok7
+                    except Exception as _e7b:
+                        _row7[f"第{_b7}球"] = f"⚠️{type(_e7b).__name__}"
+                    _done7 += 1
+                    _prog7.progress(min(1.0, _done7 / _tot7))
+                _row7["命中球数"] = f"{_hitn}/{nball}"
+                _rows_bt.append(_row7)
+            _prog7.empty()
+            st.session_state["lab_q_auto7_bt"] = {
+                "n": int(_nbt), "per": _per7, "rows": _rows_bt,
+                "periods": [periods[i] for i in _idxs7],
+                "open": [periods[i + 1] for i in _idxs7]}
+        _BT7 = st.session_state.get("lab_q_auto7_bt")
+        if _BT7:
+            _sum7 = []
+            for _b7, _d7 in _BT7["per"].items():
+                _n7 = max(1, _d7["n"])
+                _sum7.append({
+                    "球位": f"第{_b7}球",
+                    "回测期数": _d7["n"],
+                    "命中次数": _d7["hit"],
+                    "命中率": f"{_d7['hit'] / _n7 * 100:.1f}%",
+                    "平均推荐号数": f"{(sum(_d7['sz']) / _n7):.1f}" if _d7["sz"] else "—",
+                })
+            _tot_hit = sum(d["hit"] for d in _BT7["per"].values())
+            _tot_n = sum(d["n"] for d in _BT7["per"].values())
+            st.markdown(f"##### 回测汇总（{_BT7['n']} 期 × 7 球，"
+                        f"总命中率 {_tot_hit / max(1, _tot_n) * 100:.1f}%）")
+            st.dataframe(pd.DataFrame(_sum7), use_container_width=True,
+                         hide_index=True)
+            st.markdown("##### 逐期明细（每球：开出号｜是否测中(排第几)）")
+            st.dataframe(pd.DataFrame(_BT7["rows"]), use_container_width=True,
+                         hide_index=True)
+            _bt_txt = [f"属性融合 · 7 球逐期回测（{_BT7['n']} 期）",
+                       f"参数：联动 {d} 行｜最终取 {_fn7} 个｜"
+                       f"属性 {len(multi_attrs or ATTRS)} 个", ""]
+            for _row in _sum7:
+                _bt_txt.append(f"{_row['球位']}：命中 {_row['命中次数']}/{_row['回测期数']}"
+                               f"（{_row['命中率']}）｜平均 {_row['平均推荐号数']} 个号")
+            _bt_txt.append("")
+            for _row in _BT7["rows"]:
+                _bt_txt.append(f"{_row['开奖期']}：" + "　".join(
+                    f"{k}={v}" for k, v in _row.items()
+                    if k.startswith("第") or k == "命中球数"))
+            _bt_txt = "\n".join(_bt_txt)
+            _bt_html = ("<!doctype html><html><head><meta charset='utf-8'>"
+                        "<title>7球逐期回测</title><style>"
+                        "body{font-family:'Microsoft YaHei',sans-serif;margin:14px}"
+                        ".ln{font-size:13px;line-height:1.8;border-bottom:1px dotted #ccc}"
+                        "button{margin:8px 0;padding:6px 16px}@media print{button{display:none}}"
+                        "</style></head><body>"
+                        f"<h2>属性融合 · 7 球逐期回测（{_BT7['n']} 期）</h2>"
+                        "<button onclick=\"window.print()\">🖨 打印</button>"
+                        + "".join(f"<div class='ln'>{ln}</div>"
+                                  for ln in _bt_txt.splitlines())
+                        + "</body></html>")
+            _q1, _q2 = st.columns(2)
+            with _q1:
+                st.download_button("🖨 打印回测（HTML）", _bt_html.encode("utf-8"),
+                                   file_name=f"7球回测_{_BT7['n']}期.html",
+                                   mime="text/html", key="lab_q_bt_print")
+            with _q2:
+                st.download_button("💾 保存回测（TXT）",
+                                   _bt_txt.encode("utf-8-sig"),
+                                   file_name=f"7球回测_{_BT7['n']}期.txt",
+                                   mime="text/plain", key="lab_q_bt_save")
+
 
 
 # =====================================================================
