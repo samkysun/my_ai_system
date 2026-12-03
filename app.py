@@ -1418,12 +1418,16 @@ def _multi_ai_ui():
                     _render_kill_group(k, _kg, _amap, bounds=_bd)
 
         with _t2:
-            if not _merge and not _extra_blocks:
-                st.info("在上方「辅助球位」里勾选球位、或在「📄 并入汇总看板条目」"
-                        "里选文件后，这里显示合并结果")
-            elif not _amap:
+            if not _amap:
                 st.info("缺少属性对照表")
+            elif not (_groups.get(_dom) or _lib.get(_dom)) and not _merge \
+                    and not _extra_blocks:
+                st.warning(f"主导球位 {_dom} 没有解析到属性块，"
+                           "请换一个看板文件，或在下面并入文件")
             else:
+                if not _merge and not _extra_blocks:
+                    st.caption(f"只按主导球位 **{_dom}** 计算"
+                               "（辅助球位可不选；想并入更多就勾选上面的辅助球位或文件）")
                 _allk = [_dom] + _merge
                 _mb = [b for k in _allk
                        for b in (_groups.get(k) or _lib.get(k) or [])]
