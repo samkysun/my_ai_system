@@ -3430,6 +3430,15 @@ def _fusion_ball_core(tb, periods, data, n, zodiac, zattrs, amap, dims, seqs,
             "pos": (final_list.index(act) + 1) if (act is not None and act in final_list) else None}
 
 
+def _next_label(p):
+    """把期号 +1，作为「下一期/待开奖」的标签"""
+    p = str(p or "")
+    try:
+        return p[:4] + str(int(p[4:]) + 1).zfill(3)
+    except Exception:
+        return p + "+1"
+
+
 def _fusion_data_for(loader, tbl):
     """按口径取（数据, 生肖表, 号码池）：供主页面与对照回测共用，保证同源同算法"""
     data = _load_index6(loader)
@@ -4072,7 +4081,7 @@ def _exp_attr_fusion(loader):
                         if loader.get("board_add"):
                             loader["board_add"](
                                 "属性融合",
-                                f"{periods[idx0]} 第{int(tb)}球",
+                                f"{periods[idx0]} {_eff_tbl} 第{int(tb)}球",
                                 _sum_txt + "\n" + _tbl.to_string(index=False))
                             st.success("已推送到汇总看板（全自动智能分析 / AI推演 顶部）")
                         else:
@@ -4523,7 +4532,7 @@ def _exp_attr_fusion(loader):
                               list(reversed(periods)), index=0,
                               key="lab_q_auto7_pick")
         _idx7 = periods.index(_pick7)
-        _next7 = periods[_idx7 + 1] if _idx7 + 1 < n else "（下一期尚未开奖）"
+        _next7 = periods[_idx7 + 1] if _idx7 + 1 < n else _next_label(_pick7)
         st.caption(f"基准期 **{_pick7}** → 核对/预测 **{_next7}**"
                    + ("　（历史期 → 回测显示实际开出）"
                       if _idx7 + 1 < n else "　（最新期 → 只给推荐，无实际可核）"))
@@ -4540,7 +4549,8 @@ def _exp_attr_fusion(loader):
                         _rows7.append({"ball": _b7,
                                        "error": f"{type(_e7).__name__}: {_e7}"})
             st.session_state["lab_q_auto7"] = {
-                "period": _pick7, "idx0": _idx7, "final_n": _fn7,
+                "period": _pick7, "target": _next7,
+                "idx0": _idx7, "final_n": _fn7,
                 "tbl": _eff_tbl,
                 "rows": _rows7, "d": d, "attrs": list(multi_attrs or []),
                 "tattr": tattr}
@@ -4639,7 +4649,9 @@ def _exp_attr_fusion(loader):
                             continue
                         _bb7 = int(_r7["ball"])
                         _tb7 = _A7.get("tbl") or _eff_tbl
-                        _body7 = (f"期号 {_A7['period']}　{_tb7} 第{_bb7}球\n"
+                        _tg7 = _A7.get("target") or _A7["period"]
+                        _body7 = (f"预测 {_tg7}（基准 {_A7['period']}）　"
+                                  f"{_tb7} 第{_bb7}球\n"
                                   f"排序：{_r7['rank_way']}　"
                                   f"号码池：{_r7['lo']}~{_r7['hi']}\n"
                                   f"推荐（{len(_r7['final_list'])} 个）："
@@ -4651,7 +4663,7 @@ def _exp_attr_fusion(loader):
                             _body7 += (f"实际：{_r7['act']}　"
                                        + ("✅ 测中" if _r7["hit"] else "❌ 未中")
                                        + "\n")
-                        _badd("属性融合", f"{_A7['period']} {_tb7} 第{_bb7}球",
+                        _badd("属性融合", f"{_tg7} {_tb7} 第{_bb7}球",
                               _body7)
                         _np7 += 1
                     st.success(f"✅ 已按球位分拆推送 {_np7} 条"
@@ -4659,8 +4671,10 @@ def _exp_attr_fusion(loader):
 
             # 打印 / 保存
             _tb7p = _A7.get("tbl") or _eff_tbl
-            _txt7 = [f"属性融合 · 7 球全自动核算　{_A7['period']} 期"
-                     f"（{_tb7p}｜每球取 {_A7['final_n']} 个）"]
+            _txt7 = [f"属性融合 · 7 球全自动核算　"
+                     f"预测 {_A7.get('target') or _A7['period']} 期"
+                     f"（基准 {_A7['period']}｜{_tb7p}｜"
+                     f"每球取 {_A7['final_n']} 个）"]
             for _r7 in _rw7:
                 if _r7.get("error"):
                     _txt7.append(f"第{_r7['ball']}球：计算失败 {_r7['error']}")
