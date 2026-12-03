@@ -8075,6 +8075,15 @@ def _kill_int(x):
 def _kill_dataset(_ver=None):
     """[(期号)], 升序 7 球, 按序 7 球（_ver = 数据版本，变了就重算）"""
     rows = load_excel_data("_index.csv", None) or []
+    if not rows:      # 云端取数偶发失败时，退回本地 _index.csv，避免整页空白
+        try:
+            import csv as _csv
+            import os as _os
+            _fp = _os.path.join(_os.getcwd(), "_index.csv")
+            with open(_fp, encoding="utf-8-sig") as _f:
+                rows = list(_csv.reader(_f))
+        except Exception:
+            rows = []
     per, up, de = [], [], []
     for r in rows[1:]:
         if not r:
