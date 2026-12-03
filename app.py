@@ -9399,10 +9399,17 @@ def render_fx_board_compare():
                     st.warning("⚠️ 必须先算出**三方并集**（上面 ④ 的表格出现后），"
                                "才能用辅助/佐证文件对并集数字做必杀筛选。")
                 else:
-                    _cnt5 = sum(len(v) for v in (_UU5.get("map") or {}).values())
-                    st.caption(f"当前并集：{_UU5.get('period') or ''}　"
-                               f"{len(_UU5['map'])} 个球位 / {_cnt5} 个号"
-                               "　→　下面的辅助/佐证只杀这些号")
+                    _scope5 = st.radio(
+                        "筛选范围（用哪个当底）",
+                        ["三方共有（融合∩频率∩杀号剩余）", "全部并集"],
+                        index=0, horizontal=True, key="u_scope5")
+                    _base_map5 = ((_UU5.get("common")
+                                   if _scope5.startswith("三方共有")
+                                   else _UU5.get("map")) or {})
+                    _cnt5 = sum(len(v) for v in _base_map5.values())
+                    st.caption(f"当前底单：{_UU5.get('period') or ''}　{_scope5}　"
+                               f"{len(_base_map5)} 个球位 / {_cnt5} 个号"
+                               "　→　辅助/佐证只杀这些号")
                 _TH5 = {"生肖": 5, "尾数": 5, "合数": 5,
                         "颜色肖": 12, "福禄寿": 12, "大小肖": 12, "波色": 12,
                         "尾五行": 8, "波色单双": 7,
@@ -9447,7 +9454,7 @@ def render_fx_board_compare():
                     _cond_hit5.sort(key=lambda r: (-r["触发行数"], r["属性组"]))
                     for _r5 in _u_rows:
                         _b5 = int(str(_r5["球位"]).replace("第", "").replace("球", ""))
-                        _un5 = list((_UU5.get("map") or {}).get(int(_b5), []))
+                        _un5 = list(_base_map5.get(int(_b5), []))
                         for _x5 in _un5:
                             _hit5 = [(g, v, n) for g, v, nums, n in _cond5
                                      if _x5 in nums]
