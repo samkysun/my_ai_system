@@ -3518,7 +3518,7 @@ def _exp_attr_fusion(loader):
                     f"{_a2} 推荐几个", 1, 8,
                     FUSION_K_DEFAULT.get(_a2, 3),
                     1, key=f"lab_q_k_{_a2}")
-        _final_n = st.number_input("最终号码个数（可扩到 15）", 1, 15, 15, 1,
+        _final_n = st.number_input("最终号码个数（可扩到 20）", 1, 20, 15, 1,
                                    key="lab_q_finaln")
         # 第 7 球（特码）实测「支持度」更优，默认切过去；其它球位默认联合概率
         _is_ball7 = (int(tb) == 7)
