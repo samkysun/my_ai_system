@@ -9286,13 +9286,16 @@ def render_fx_board_compare():
         _only_rem = sorted(set(_urem) - set(_uf_balls))
         _u_balls = sorted(set(_uf_balls) & set(_urem))
         if _only_fuse or _only_rem:
-            st.warning("⚠️ 只合并同一球位：以下球位缺少对应来源，已排除 —— "
-                       + ("融合有但杀号剩余没有：" +
-                          "、".join(f"第{b}球" for b in _only_fuse) + "　"
+            st.warning("⚠️ 只合并同一球位，已排除不配对的球位 —— "
+                       f"融合条目提供：{'、'.join(f'第{b}球' for b in sorted(_uf_balls)) or '无'}；"
+                       f"杀号剩余提供：{'、'.join(f'第{b}球' for b in sorted(_urem)) or '无'}"
+                       + ("　｜　融合有但杀号剩余没有：" +
+                          "、".join(f"第{b}球" for b in _only_fuse)
                           if _only_fuse else "")
-                       + ("杀号剩余有但融合没有：" +
+                       + ("　｜　杀号剩余有但融合没有：" +
                           "、".join(f"第{b}球" for b in _only_rem)
-                          if _only_rem else ""))
+                          if _only_rem else "")
+                       + "。请让②融合条目与③杀号条目指向同一个球位。")
         if not _u_balls:
             st.info("所选来源没有**同球位**可配对：请让「融合条目」与「杀号参考条目」"
                     "指向同一个球位（如都是第7球）。")
@@ -9427,7 +9430,8 @@ def render_fx_board_compare():
                     _t5 = str(items[_i5].get("text") or "")
                     _found = False
                     for _ln5 in _t5.splitlines():
-                        if re.search(r"近\s*[67]\s*期一致", _ln5):
+                        if re.search(r"近\s*[67]\s*(?:[-~－—、至到]\s*[67]\s*)?期一致",
+                                     _ln5):
                             _found = True
                             _mark_lines.append(_ln5)
                     if _found:
