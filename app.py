@@ -536,6 +536,12 @@ _MULTI_RULES = """【硬规则·违反即视为错误】
 
 def _parse_multi_blocks(text):
     """按行解析多维分析报告"""
+    # 深度联动报告（含【基准期数】）优先按联动格式解析，
+    # 这类文件常是单球位（如「第7球」），不能只靠「第1球」判断
+    if text and "【基准期数】" in text:
+        _lb0 = _parse_link_blocks(text)
+        if _lb0:
+            return _lb0
     if text and "【基准行排列】" not in text and "第1球" in text:
         _lb = _parse_link_blocks(text)
         if _lb:
@@ -9551,20 +9557,35 @@ def render_fx_board_compare():
                     _nm5 = [r for r in _rows5 if r["必杀"]]
                     st.markdown(f"#### 筛选结果（{_M5['period'] or ''}　"
                                 f"辅助/佐证 {len(_M5['src'])} 个文件）")
-                    st.dataframe(pd.DataFrame(_rows5), use_container_width=True,
-                                 hide_index=True,
-                                 height=min(460, 60 + 24 * len(_rows5)))
+                    st.caption("系统判定如下；「必杀」一列可以**手工勾选/取消**，"
+                               "打印与保存都以你调整后的结果为准。")
+                    _df5 = pd.DataFrame(_rows5)
+                    _df5["必杀"] = _df5["必杀"].astype(str).str.contains("必杀")
+                    _edit5 = st.data_editor(
+                        _df5, use_container_width=True, hide_index=True,
+                        num_rows="fixed", key="u_must5_edit",
+                        disabled=[c for c in _df5.columns if c != "必杀"],
+                        column_config={
+                            "必杀": st.column_config.CheckboxColumn(
+                                "必杀（可手改）", help="勾=必杀；取消=改为保留")})
+                    _manual = (_edit5["必杀"].astype(bool) !=
+                               _df5["必杀"].astype(bool)).sum()
+                    _rows5 = _edit5.to_dict("records")
+                    _nm5 = [r for r in _rows5 if bool(r["必杀"])]
+                    _surv5 = [int(r["号码"]) for r in _rows5 if not bool(r["必杀"])]
                     _c5a, _c5b, _c5c = st.columns(3)
                     _c5a.metric("并集号码", f"{len(_rows5)} 个")
-                    _c5b.metric("必杀", f"{len(_nm5)} 个")
-                    _c5c.metric("剩余推荐", f"{len(_M5['surv'])} 个")
-                    if _M5["surv"]:
-                        st.success("✅ 并集里剔除必杀后剩余："
-                                   + "　".join(f"{x:02d}" for x in _M5["surv"]))
+                    _c5b.metric("必杀（含手改）", f"{len(_nm5)} 个")
+                    _c5c.metric("剩余推荐", f"{len(_surv5)} 个")
+                    if _manual:
+                        st.info(f"✍️ 你手工调整了 {_manual} 个号的必杀状态，"
+                                "下面的打印/保存会使用调整后的结果。")
+                    if _surv5:
+                        st.success("✅ 剔除必杀后剩余："
+                                   + "　".join(f"{x:02d}" for x in sorted(_surv5)))
                     if _nm5:
                         st.error("⛔ 必杀号码：" +
-                                 "　".join(f"{r['号码']}({r['合计杀号条数']})"
-                                           for r in _nm5))
+                                 "　".join(f"{r['号码']}" for r in _nm5))
                     with st.expander("🧾 杀号条件汇总（哪些辅助/佐证条件命中了并集号）",
                                      expanded=True):
                         if _M5.get("conds"):
@@ -9586,13 +9607,16 @@ def render_fx_board_compare():
                             st.caption("没有命中明细")
                     _m5_txt = [f"并集必杀筛选（{_M5['period'] or ''}）", ""]
                     _m5_txt.append("来源：" + "；".join(_M5["src"]))
+                    if _manual:
+                        _m5_txt.append(f"（含人工调整 {_manual} 个号）")
                     _m5_txt.append("")
                     for _r5 in _rows5:
                         _m5_txt.append(
                             f"{_r5['球位']} {_r5['号码']}　合计{_r5['合计杀号条数']}条　"
-                            f"{_r5['必杀'] or '保留'}　{_r5['依据']}　← {_r5['被哪些条件杀']}")
+                            f"{'⛔ 必杀' if _r5['必杀'] else '保留'}　{_r5['依据']}　"
+                            f"← {_r5['被哪些条件杀']}")
                     _m5_txt.append("")
-                    _m5_txt.append("剩余推荐：" + " ".join(f"{x:02d}" for x in _M5["surv"]))
+                    _m5_txt.append("剩余推荐：" + " ".join(f"{x:02d}" for x in sorted(_surv5)))
                     _m5_txt = "\n".join(_m5_txt)
                     _mp1, _mp2 = st.columns(2)
                     with _mp1:
