@@ -9567,6 +9567,7 @@ def render_fx_board_compare():
             # 把并集结果存档，供下面「辅助/佐证必杀筛选」使用（必须先算并集）
             st.session_state["u_union"] = {
                 "period": _tgt_p, "map": _union_map, "common": _common_map,
+                "src4": _u_src, "freq_all": sorted(_ufreq),
                 "sig": (tuple(sorted(_union_map)), len(_u_all)),
                 "ts": datetime.now().strftime("%H:%M:%S")}
 
@@ -9854,12 +9855,42 @@ def render_fx_board_compare():
                     if _manual:
                         _m5_txt.append(f"（含人工调整 {_manual} 个号）")
                     _m5_txt.append("")
-                    for _r5 in _rows5:
-                        _m5_txt.append(
-                            f"{_r5['球位']} {_r5['号码']}　合计{_r5['合计杀号条数']}条　"
-                            f"{'⛔ 必杀' if _r5['必杀'] else '保留'}　{_r5['依据']}　"
-                            f"← {_r5['被哪些条件杀']}")
-                    _m5_txt.append("")
+                    # ---- 先按球位列清各套号码（融合 / 频率 / 杀号剩余 / 并集 / 三方共有）----
+                    _src4 = _UU5.get("src4") or {}
+                    _gall_f = _UU5.get("freq_all") or []
+                    _per = _M5['period'] or ""
+                    for _b5k in sorted(_src4):
+                        _four = _src4[_b5k]
+                        _fs = _four[0]
+                        _gs = _four[1]
+                        _ks = _four[2]
+                        _gall = _four[3] if len(_four) > 3 else _gs
+                        _uni = (_UU5.get("map") or {}).get(_b5k, [])
+                        _com = (_UU5.get("common") or {}).get(_b5k, [])
+                        _m5_txt.append(f"【第{_b5k}球】")
+                        _m5_txt.append(f"  {_per}期 融合第{_b5k}球（{len(_fs)}）："
+                                       + "，".join(f"{x:02d}" for x in _fs))
+                        _m5_txt.append(f"  {_per}期 频率39（全 {len(_gall)}，"
+                                       f"池内 {len(_gs)}）："
+                                       + "，".join(f"{x:02d}" for x in _gs))
+                        _gout = [x for x in _gall if x not in set(_gs)]
+                        if _gout:
+                            _m5_txt.append(f"　  （池外未计入 {len(_gout)}："
+                                           + "，".join(f"{x:02d}" for x in _gout) + "）")
+                        _m5_txt.append(f"  {_per}期 杀号剩余第{_b5k}球（{len(_ks)}）："
+                                       + "，".join(f"{x:02d}" for x in _ks))
+                        _m5_txt.append(f"  → 并集（{len(_uni)}）："
+                                       + "，".join(f"{x:02d}" for x in _uni))
+                        _m5_txt.append(f"  → 三方共有（{len(_com)}）："
+                                       + ("，".join(f"{x:02d}" for x in _com) or "无"))
+                        # 该球的必杀/保留判定
+                        for _r5 in [r for r in _rows5
+                                    if str(r["球位"]) == f"第{_b5k}球"]:
+                            _m5_txt.append(
+                                f"     {_r5['号码']}　合计{_r5['合计杀号条数']}条　"
+                                f"{'⛔ 必杀' if _r5['必杀'] else '保留'}　"
+                                f"{_r5['依据']}　← {_r5['被哪些条件杀']}")
+                        _m5_txt.append("")
                     _m5_txt.append("剩余推荐：" + " ".join(f"{x:02d}" for x in sorted(_surv5)))
                     _m5_txt = "\n".join(_m5_txt)
                     _mp1, _mp2, _mp3 = st.columns(3)
