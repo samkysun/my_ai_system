@@ -1775,11 +1775,12 @@ def _clear_data_caches(reason=""):
         except Exception:
             pass
     # 各页面自己算出来的「数据派生缓存」（缓存键里不含数据版本，必须一起清）
+    # 注意：calc_data_* / calc_result_preview / predicted_nums_* 是主控台首页
+    # 直接以属性方式访问的会话变量，删了会让首页 AttributeError，故不在此清除。
     _derived_prefix = (
-        "_lab_q_", "lab_q_", "deep_linkage_", "all_balls_", "_multi_text",
-        "multi_result_text", "auto_stats", "auto_text", "auto_doc",
-        "synced_df", "calc_data_", "calc_result_preview", "predicted_nums_",
-        "_board_cache", "kp_auto",
+        "_lab_q_", "lab_q_", "deep_linkage_", "all_balls_",
+        "auto_stats", "auto_text", "auto_doc",
+        "synced_df", "_board_cache", "kp_auto",
     )
     for k in list(st.session_state.keys()):
         ks = str(k)
@@ -1788,6 +1789,13 @@ def _clear_data_caches(reason=""):
                 st.session_state.pop(k, None)
             except Exception:
                 pass
+    # 兜底：确保首页依赖的会话变量一定存在
+    for _k0, _v0 in (("calc_data_single", None), ("calc_data_multi", None),
+                     ("calc_result_preview", None),
+                     ("predicted_nums_single", None),
+                     ("predicted_nums_multi", None)):
+        if _k0 not in st.session_state:
+            st.session_state[_k0] = _v0
     # 杀号页的全自动结果依赖当期数据，重算一次即可（其余页面结果不动）
     if reason and reason != "soft":
         st.session_state["_data_refresh_msg"] = reason
@@ -5309,7 +5317,7 @@ def render_console(df_data):
             else: st.session_state.calc_data_multi = (df_triggers, df_counts); st.session_state.predicted_nums_multi = predicted_nums
             st.success(f"✅ 分析完成！找到 {len(df_triggers)} 处触发。")
     if result_btn:
-        predicted_nums = st.session_state.predicted_nums_single if analysis_mode == "单排分析" else st.session_state.predicted_nums_multi
+        predicted_nums = (st.session_state.get("predicted_nums_single") if analysis_mode == "单排分析" else st.session_state.get("predicted_nums_multi"))
         if not predicted_nums: st.warning("请先点击【批量联动分析】！")
         else:
             with st.spinner("比对中..."):
@@ -5322,15 +5330,15 @@ def render_console(df_data):
     col_lb1, col_lb2 = st.columns(2)
     with col_lb1:
         st.subheader("单排结果")
-        if st.session_state.calc_data_single is not None:
-            st.dataframe(st.session_state.calc_data_single[0], use_container_width=True, height=200)
-            st.dataframe(st.session_state.calc_data_single[1], use_container_width=True, height=200)
+        if st.session_state.get("calc_data_single") is not None:
+            st.dataframe(st.session_state["calc_data_single"][0], use_container_width=True, height=200)
+            st.dataframe(st.session_state["calc_data_single"][1], use_container_width=True, height=200)
         else: st.info("暂无单排数据。")
     with col_lb2:
         st.subheader("多排结果")
-        if st.session_state.calc_data_multi is not None:
-            st.dataframe(st.session_state.calc_data_multi[0], use_container_width=True, height=200)
-            st.dataframe(st.session_state.calc_data_multi[1], use_container_width=True, height=200)
+        if st.session_state.get("calc_data_multi") is not None:
+            st.dataframe(st.session_state["calc_data_multi"][0], use_container_width=True, height=200)
+            st.dataframe(st.session_state["calc_data_multi"][1], use_container_width=True, height=200)
         else: st.info("暂无多排数据。")
     st.divider()
     st.subheader("中出结果预览")
