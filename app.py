@@ -9471,8 +9471,9 @@ def render_fx_board_compare():
     # ---------- ④ 并集（融合 ∪ 频率 ∪ 杀号剩余） ----------
     st.markdown("---")
     st.markdown("### ④ 并集（融合 ∪ 频率 ∪ 杀号剩余）")
-    st.caption("三方来源都可从看板任选：**融合（按球位）∪ 频率（全局）∪ 杀号参考的剩余号**；"
-               "合并成并集，并单独列出**三方都含有的号码**。")
+    st.caption("三方来源都可从看板任选：**融合（第N球）∪ 频率（全局）∪ 杀号剩余（第N球）**；"
+               "**只合并同一个球位**（第7球就只跟第7球并，不会拿第1球去比）。"
+               "括号里的数字＝该号出现在几方，3＝三方都有。")
     _rem_opts = [i for i, e in enumerate(items)
                  if _kill_remaining_of(e.get("text"))]
     if not _rem_opts:
@@ -9513,9 +9514,21 @@ def render_fx_board_compare():
             _bb2 = int(_mb.group(1))
             _urem.setdefault(_bb2, set())
             _urem[_bb2] |= _kill_remaining_of(items[_i].get("text"))
-        _u_balls = sorted(set(_uf_balls) | set(_urem))
+        # 只允许「同一球位」的三方合并：融合第N球 ∪ 频率 ∪ 杀号剩余第N球
+        _only_fuse = sorted(set(_uf_balls) - set(_urem))
+        _only_rem = sorted(set(_urem) - set(_uf_balls))
+        _u_balls = sorted(set(_uf_balls) & set(_urem))
+        if _only_fuse or _only_rem:
+            st.warning("⚠️ 只合并同一球位：以下球位缺少对应来源，已排除 —— "
+                       + ("融合有但杀号剩余没有：" +
+                          "、".join(f"第{b}球" for b in _only_fuse) + "　"
+                          if _only_fuse else "")
+                       + ("杀号剩余有但融合没有：" +
+                          "、".join(f"第{b}球" for b in _only_rem)
+                          if _only_rem else ""))
         if not _u_balls:
-            st.warning("没有可合并的球位：请至少选一个融合条目或带剩余号的杀号条目")
+            st.info("所选来源没有**同球位**可配对：请让「融合条目」与「杀号参考条目」"
+                    "指向同一个球位（如都是第7球）。")
         else:
             _u_rows, _u_all = [], []
             for _b in _u_balls:
