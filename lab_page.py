@@ -4510,6 +4510,106 @@ def _exp_attr_fusion(loader):
         st.text_area("7 球清单（可复制）", _txt7, height=220,
                      key="lab_q_auto7_txt")
 
+# -*- coding: utf-8 -*-
+    st.markdown("---")
+    st.markdown("#### 📈 逐期回测（7 球 × N 期，walk-forward）")
+    st.caption("逐期回测=每一期只用该期之前的数据选号，再看下一期实际开奖是否在推荐里。")
+    _nbt = st.selectbox("回测期数", [5, 10, 15, 20], index=1,
+                        key="lab_q_auto7_n")
+    st.caption(f"预计耗时约 {int(_nbt) * 7 * 0.8:.0f} 秒"
+               f"（{int(_nbt)} 期 × 7 球，实测约 0.8 秒/球期）")
+    if st.button("📈 开始逐期回测", type="primary", key="lab_q_auto7_bt"):
+        _idxs7 = list(range(n - 1 - int(_nbt), n - 1))
+        _tot7 = max(1, len(_idxs7) * nball)
+        _done7 = 0
+        _prog7 = st.progress(0.0)
+        _per7 = {b: {"hit": 0, "n": 0, "sz": []} for b in range(1, nball + 1)}
+        _rows_bt = []
+        for _t7 in _idxs7:
+            _row7 = {"基准期": periods[_t7], "开奖期": periods[_t7 + 1]}
+            _hitn = 0
+            for _b7 in range(1, nball + 1):
+                try:
+                    _rr = _fusion_ball_core(
+                        _b7, periods, data, n, zodiac, zattrs, amap, dims, seqs,
+                        tattr, d, _t7, ATTRS, multi_attrs, _km7, _fn7,
+                        _j7, _s7, _h7, _g7, _gv7, _i7, _nv7)
+                    _act7 = data[_t7 + 1][1][_b7 - 1]
+                    _ok7 = _act7 in _rr["final_list"]
+                    _pos7 = (_rr["final_list"].index(_act7) + 1) if _ok7 else None
+                    _per7[_b7]["hit"] += _ok7
+                    _per7[_b7]["n"] += 1
+                    _per7[_b7]["sz"].append(len(_rr["final_list"]))
+                    _row7[f"第{_b7}球"] = (f"{_act7}｜" +
+                                           ("✅" + (f"({_pos7})" if _pos7 else "")
+                                            if _ok7 else "❌"))
+                    _hitn += _ok7
+                except Exception as _e7b:
+                    _row7[f"第{_b7}球"] = f"⚠️{type(_e7b).__name__}"
+                _done7 += 1
+                _prog7.progress(min(1.0, _done7 / _tot7))
+            _row7["命中球数"] = f"{_hitn}/{nball}"
+            _rows_bt.append(_row7)
+        _prog7.empty()
+        st.session_state["lab_q_auto7_bt"] = {
+            "n": int(_nbt), "per": _per7, "rows": _rows_bt,
+            "periods": [periods[i] for i in _idxs7],
+            "open": [periods[i + 1] for i in _idxs7]}
+    _BT7 = st.session_state.get("lab_q_auto7_bt")
+    if _BT7:
+        _sum7 = []
+        for _b7, _d7 in _BT7["per"].items():
+            _n7 = max(1, _d7["n"])
+            _sum7.append({
+                "球位": f"第{_b7}球",
+                "回测期数": _d7["n"],
+                "命中次数": _d7["hit"],
+                "命中率": f"{_d7['hit'] / _n7 * 100:.1f}%",
+                "平均推荐号数": f"{(sum(_d7['sz']) / _n7):.1f}" if _d7["sz"] else "—",
+            })
+        _tot_hit = sum(d["hit"] for d in _BT7["per"].values())
+        _tot_n = sum(d["n"] for d in _BT7["per"].values())
+        st.markdown(f"##### 回测汇总（{_BT7['n']} 期 × 7 球，"
+                    f"总命中率 {_tot_hit / max(1, _tot_n) * 100:.1f}%）")
+        st.dataframe(pd.DataFrame(_sum7), use_container_width=True,
+                     hide_index=True)
+        st.markdown("##### 逐期明细（每球：开出号｜是否测中(排第几)）")
+        st.dataframe(pd.DataFrame(_BT7["rows"]), use_container_width=True,
+                     hide_index=True)
+        _bt_txt = [f"属性融合 · 7 球逐期回测（{_BT7['n']} 期）",
+                   f"参数：联动 {d} 行｜最终取 {_fn7} 个｜"
+                   f"属性 {len(multi_attrs or ATTRS)} 个", ""]
+        for _row in _sum7:
+            _bt_txt.append(f"{_row['球位']}：命中 {_row['命中次数']}/{_row['回测期数']}"
+                           f"（{_row['命中率']}）｜平均 {_row['平均推荐号数']} 个号")
+        _bt_txt.append("")
+        for _row in _BT7["rows"]:
+            _bt_txt.append(f"{_row['开奖期']}：" + "　".join(
+                f"{k}={v}" for k, v in _row.items()
+                if k.startswith("第") or k == "命中球数"))
+        _bt_txt = "\n".join(_bt_txt)
+        _bt_html = ("<!doctype html><html><head><meta charset='utf-8'>"
+                    "<title>7球逐期回测</title><style>"
+                    "body{font-family:'Microsoft YaHei',sans-serif;margin:14px}"
+                    ".ln{font-size:13px;line-height:1.8;border-bottom:1px dotted #ccc}"
+                    "button{margin:8px 0;padding:6px 16px}@media print{button{display:none}}"
+                    "</style></head><body>"
+                    f"<h2>属性融合 · 7 球逐期回测（{_BT7['n']} 期）</h2>"
+                    "<button onclick=\"window.print()\">🖨 打印</button>"
+                    + "".join(f"<div class='ln'>{ln}</div>"
+                              for ln in _bt_txt.splitlines())
+                    + "</body></html>")
+        _q1, _q2 = st.columns(2)
+        with _q1:
+            st.download_button("🖨 打印回测（HTML）", _bt_html.encode("utf-8"),
+                               file_name=f"7球回测_{_BT7['n']}期.html",
+                               mime="text/html", key="lab_q_bt_print")
+        with _q2:
+            st.download_button("💾 保存回测（TXT）",
+                               _bt_txt.encode("utf-8-sig"),
+                               file_name=f"7球回测_{_BT7['n']}期.txt",
+                               mime="text/plain", key="lab_q_bt_save")
+
     st.caption("说明：推荐值用目标属性表达；对应号码按球位区间换算，"
                "最终仍可交给系统转成具体数字下注。")
 
