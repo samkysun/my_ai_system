@@ -4542,10 +4542,14 @@ def _exp_attr_fusion(loader):
                 "rows": _rows7, "d": d, "attrs": list(multi_attrs or []),
                 "tattr": tattr}
         _A7 = st.session_state.get("lab_q_auto7")
+        # 兼容旧会话：曾经误把结果表 DataFrame 存进 "tbl"，这里清掉，避免布尔歧义
+        if isinstance(_A7, dict) and not isinstance(_A7.get("tbl"), (str, type(None))):
+            _A7["tbl"] = None
         if _A7:
             _rw7 = _A7["rows"]
-            if _A7.get("tbl") and _A7["tbl"] != _q_tbl:
-                st.warning(f"下面是「{_A7['tbl']}」口径算出的结果；"
+            _tbl_used = _A7.get("tbl") if isinstance(_A7.get("tbl"), str) else None
+            if _tbl_used and _tbl_used != _q_tbl:
+                st.warning(f"下面是「{_tbl_used}」口径算出的结果；"
                            f"你当前选择的是「{_q_tbl}」。要按当前口径请重新点"
                            "「🚀 全自动核算」再推送。")
             st.markdown(f"#### {_A7['period']} 期 · 7 球全自动结果"
@@ -4631,7 +4635,7 @@ def _exp_attr_fusion(loader):
                         if _r7.get("error"):
                             continue
                         _bb7 = int(_r7["ball"])
-                        _tb7 = _A7.get("tbl", _q_tbl)
+                        _tb7 = _A7.get("tbl") or _q_tbl
                         _body7 = (f"期号 {_A7['period']}　{_tb7} 第{_bb7}球\n"
                                   f"排序：{_r7['rank_way']}　"
                                   f"号码池：{_r7['lo']}~{_r7['hi']}\n"
@@ -4651,7 +4655,7 @@ def _exp_attr_fusion(loader):
                                f"（来源：属性融合｜{_q_tbl}）")
 
             # 打印 / 保存
-            _tb7p = _A7.get("tbl", _q_tbl)
+            _tb7p = _A7.get("tbl") or _q_tbl
             _txt7 = [f"属性融合 · 7 球全自动核算　{_A7['period']} 期"
                      f"（{_tb7p}｜每球取 {_A7['final_n']} 个）"]
             for _r7 in _rw7:
