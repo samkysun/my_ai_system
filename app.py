@@ -828,6 +828,31 @@ def _group_of_value(v, default_g):
     return default_g
 
 
+def _kill_rows_map(blocks):
+    """(属性组, 杀值) → 该杀号条件对应的「触发行数」最大值
+    例如原文写「红波 12 行」，这里就是 12。"""
+    out = {}
+    for b in blocks:
+        grp = _attr_group(b["attr"])
+        for tg in b["triggers"]:
+            items, from_paren = _kill_items(grp, tg.get("up", ""), tg.get("kill", ""))
+            for it in items:
+                if not it:
+                    continue
+                if from_paren:
+                    g2 = "生肖" if it.endswith("肖") else (
+                        "数字五行" if it.endswith("号") else grp)
+                else:
+                    g2 = grp
+                key = (_group_of_value(it, g2), it)
+                try:
+                    _n = int(tg.get("n") or 0)
+                except Exception:
+                    _n = 0
+                out[key] = max(out.get(key, 0), _n)
+    return out
+
+
 def kill_summary(blocks):
     """返回 [(属性组, 杀值, 次数, 明细)]，按次数降序"""
     from collections import Counter, defaultdict
@@ -9389,33 +9414,24 @@ def render_fx_board_compare():
                 if _no_blk:
                     st.warning("以下所选条目没有属性块、不会产生杀号："
                                + "；".join(_lab(i) for i in _no_blk))
-                # 「近6-7期一致」只在多维分析原文里真的写了才用，且只作用于该行提到的属性
-                _mark_groups = set()
+                # 「近6-7期一致」只在原文确实写了、且同一行点名了该杀值才算
+                _mark_lines = []
                 _mark_files = []
                 for _i5 in list(dict.fromkeys(list(_aux5 or []) + list(_ev5 or []))):
                     _t5 = str(items[_i5].get("text") or "")
                     _found = False
                     for _ln5 in _t5.splitlines():
-                        if not re.search(r"近\s*[67]\s*期一致", _ln5):
-                            continue
-                        _found = True
-                        for _g5 in list(_TH5.keys()) + ["相生相克"]:
-                            if _g5 in _ln5:
-                                _mark_groups.add(_g5)
+                        if re.search(r"近\s*[67]\s*期一致", _ln5):
+                            _found = True
+                            _mark_lines.append(_ln5)
                     if _found:
                         _mark_files.append(_lab(_i5))
                 if _mark_files:
-                    st.caption("🔎 原文里检测到「近6-7期一致」标记："
+                    st.caption("🔎 原文里检测到「近6-7期一致」标记（自动生效，无需勾选）："
                                + "；".join(_mark_files)
-                               + "（涉及属性：" + ("、".join(sorted(_mark_groups))
-                                                 or "未能识别到具体属性") + "）")
+                               + f"（共 {len(_mark_lines)} 行；只有**同一行点名了该杀值**才算）")
                 else:
-                    st.caption("🔎 所选文件的原文里**没有**「近6-7期一致」标记 → "
-                               "该规则不启用（不会强加）")
-                _boost5 = st.checkbox(
-                    "把原文里确实带「近6-7期一致」标记的杀号也算必杀",
-                    value=bool(_mark_groups), key="u_boost5",
-                    disabled=not _mark_groups)
+                    st.caption("🔎 所选文件的原文里**没有**「近6-7期一致」标记 → 该规则不生效。")
                 _sel5 = list(dict.fromkeys(list(_aux5 or []) + list(_ev5 or [])))
                 _amap5 = _load_attr_map() or {}
                 _UU5 = st.session_state.get("u_union") or {}
@@ -9442,11 +9458,12 @@ def render_fx_board_compare():
                 if _UU5.get("map") and st.button("🔎 开始必杀筛选（针对并集）",
                                                  type="primary", key="u_must5_go"):
                     _blocks5 = []
-                    _boost_groups = set(_mark_groups) if _boost5 else set()
+                    _use_mark = list(_mark_lines)     # 原文有就自动生效，没有就不生效
                     for _i5 in _sel5:
                         _blocks5 += _parse_cache.get(_i5, [])
                     _ks5 = kill_summary(_blocks5) if _blocks5 else []
-                    # 条件 → 号码
+                    _rowsmap5 = _kill_rows_map(_blocks5) if _blocks5 else {}
+                    # 条件 → 号码（附带该条件的「触发行数」，如 红波12 → 12）
                     _cond5 = []
                     _force5 = set()      # 相生相克「15 行」直接必杀的号码
                     for _g5, _v5, _n5, _s5 in _ks5:
@@ -9454,8 +9471,9 @@ def render_fx_board_compare():
                         if not _nums5:
                             continue
                         _ns5 = set(int(x) for x in _nums5)
-                        _cond5.append((_g5, _v5, _ns5, _n5))
-                        if ("相生" in str(_g5) or "相克" in str(_g5)) and int(_n5) >= 15:
+                        _rws5 = int(_rowsmap5.get((_g5, _v5), 0))
+                        _cond5.append((_g5, _v5, _ns5, _n5, _rws5))
+                        if ("相生" in str(_g5) or "相克" in str(_g5)) and _rws5 >= 15:
                             _force5 |= _ns5
                     _must_rows = []
                     _surv_all = []
@@ -9464,12 +9482,12 @@ def render_fx_board_compare():
                     _union_all5 = set()
                     for _v5 in (_UU5.get("map") or {}).values():
                         _union_all5 |= set(_v5)
-                    for _g5, _v5, _ns5, _n5 in _cond5:
+                    for _g5, _v5, _ns5, _n5, _rws5 in _cond5:
                         _in5 = sorted(_ns5 & _union_all5)
                         if _in5:
                             _cond_hit5.append({
                                 "属性组": _g5, "杀号条件": _v5,
-                                "触发行数": _n5,
+                                "触发行数": _rws5,
                                 "命中并集号数": len(_in5),
                                 "命中并集号码": "、".join(f"{x:02d}" for x in _in5)})
                     _cond_hit5.sort(key=lambda r: (-r["触发行数"], r["属性组"]))
@@ -9477,12 +9495,14 @@ def render_fx_board_compare():
                         _b5 = int(str(_r5["球位"]).replace("第", "").replace("球", ""))
                         _un5 = list(_base_map5.get(int(_b5), []))
                         for _x5 in _un5:
-                            _hit5 = [(g, v, n) for g, v, nums, n in _cond5
+                            _hit5 = [(g, v, rws) for g, v, nums, _nc, rws in _cond5
                                      if _x5 in nums]
                             _tot5 = len(_hit5)
                             _by_g5 = {}
-                            for _g6, _v6, _n6 in _hit5:
+                            _rows_by_g5 = {}
+                            for _g6, _v6, _r6 in _hit5:
                                 _by_g5[_g6] = _by_g5.get(_g6, 0) + 1
+                                _rows_by_g5[_g6] = max(_rows_by_g5.get(_g6, 0), _r6)
                             _why5 = []
                             if _x5 in _force5:
                                 _why5.append("相生相克15行")
@@ -9490,10 +9510,15 @@ def render_fx_board_compare():
                                 _why5.append(f"合计{_tot5}条≥3")
                             for _g6, _c6 in _by_g5.items():
                                 _th6 = _TH5.get(_g6, _DEF5)
+                                _rw6 = _rows_by_g5.get(_g6, 0)
                                 if _c6 >= _th6:
                                     _why5.append(f"{_g6}{_c6}条≥{_th6}")
-                                elif _boost5 and _g6 in _boost_groups:
-                                    _why5.append(f"{_g6}近6-7期一致")
+                                elif _rw6 >= _th6:
+                                    # 如原文「红波 12 行」→ 波色触发行 12 ≥ 12
+                                    _why5.append(f"{_g6}触发行{_rw6}≥{_th6}")
+                                elif any(v in _ln for _ln in _use_mark
+                                         for g2, v, _rws in _hit5 if g2 == _g6):
+                                    _why5.append(f"{_g6}近6-7期一致（原文）")
                             _is_must5 = bool(_why5)
                             if not _is_must5:
                                 _surv_all.append(_x5)
