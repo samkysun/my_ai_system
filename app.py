@@ -9369,17 +9369,28 @@ def render_fx_board_compare():
             st.text_area("并集清单（可复制）", _u_txt, height=220, key="u_txt")
             _up1, _up2 = st.columns(2)
             with _up1:
-                if st.button("📨 推送并集到看板", key="u_push",
+                if st.button("📨 推送并集到看板（按球位分拆）", key="u_push",
                              use_container_width=True):
                     try:
-                        _board_add("并集结果",
-                                   f"{_tgt_p or '当前'} 三方并集", _u_txt)
-                        st.success("✅ 已推送到汇总看板（来源：并集结果）")
+                        _np = 0
+                        for _r in _u_rows:
+                            _body = (f"【并集】{_tgt_p or ''} · {_r['球位']}\n"
+                                     f"号码池：{_r['号码池']}\n"
+                                     f"融合 {_r['融合数']} 个｜频率 {_r['频率数']} 个｜"
+                                     f"杀号剩余 {_r['杀号剩余数']} 个\n"
+                                     f"并集（{_r['并集数']} 个，括号=出现次数）："
+                                     f"{_r['并集号码（出现次数）']}\n"
+                                     f"三方共有（{_r['三方共有数']} 个）：{_r['三方共有']}\n")
+                            _board_add("并集结果",
+                                       f"{_tgt_p or ''} {_r['球位']} 并集", _body)
+                            _np += 1
+                        st.success(f"✅ 已按球位分拆推送 {_np} 条（来源：并集结果），"
+                                   "看板里每条标题都带球位")
                     except Exception as _ep:
                         st.error(f"推送失败：{_ep}")
             with _up2:
-                st.caption("推送后可在「全自动智能分析 / AI推演」的看板里选到，"
-                           "也可作为辅助/佐证文件反过来使用。")
+                st.caption("按球位分拆推送：每个球位一条（标题含第N球），"
+                           "推送后可在看板里逐球查看，也可作为辅助/佐证文件反过来使用。")
             # 把并集结果存档，供下面「辅助/佐证必杀筛选」使用（必须先算并集）
             st.session_state["u_union"] = {
                 "period": _tgt_p, "map": _union_map, "common": _common_map,
@@ -9469,7 +9480,7 @@ def render_fx_board_compare():
                                "　→　辅助/佐证只杀这些号")
                 _TH5 = {"生肖": 5, "尾数": 5, "合数": 5, "数字五行": 7,
                         "颜色肖": 12, "福禄寿": 12, "大小肖": 12, "波色": 12,
-                        "波色单双": 7, "相生相克": 15,
+                        "波色单双": 7, "相生相克": 15, "3模": 12,
                         "方位": 10, "物象": 10, "四宝": 10}
                 # 参考线：够不到必杀线、但达到这里的，列为「杀号参考」
                 _REF5 = {"相生相克": 12, "波色单双": 6, "四宝": 9, "物象": 9}
@@ -9679,13 +9690,28 @@ def render_fx_board_compare():
                                            file_name=f"并集必杀_{_M5['period'] or ''}.html",
                                            mime="text/html", key="u_must5_html")
                     with _mp3:
-                        if st.button("📨 推送必杀结果到看板", key="u_must5_push",
-                                     use_container_width=True):
+                        if st.button("📨 推送必杀结果到看板（按球位分拆）",
+                                     key="u_must5_push", use_container_width=True):
                             try:
-                                _board_add("并集必杀",
-                                           f"{_M5['period'] or '当前'} 并集必杀",
-                                           _m5_txt)
-                                st.success("✅ 已推送到汇总看板（来源：并集必杀）")
+                                _nmp = 0
+                                for _bb5 in sorted({r["球位"] for r in _rows5}):
+                                    _sub5 = [r for r in _rows5 if r["球位"] == _bb5]
+                                    _kill5 = [r for r in _sub5 if r["必杀"]]
+                                    _keep5 = [r["号码"] for r in _sub5 if not r["必杀"]]
+                                    _b5t = [f"【并集必杀】{_M5['period'] or ''} · {_bb5}", ""]
+                                    _b5t.append("必杀（号码｜合计条数｜依据）：")
+                                    for _r5 in _kill5:
+                                        _b5t.append(f"  {_r5['号码']}｜{_r5['合计杀号条数']}条"
+                                                    f"｜{_r5['依据']}｜←{_r5['被哪些条件杀']}")
+                                    _b5t.append("")
+                                    _b5t.append(f"剩余推荐（{len(_keep5)} 个）："
+                                                + " ".join(_keep5))
+                                    _board_add("并集必杀",
+                                               f"{_M5['period'] or ''} {_bb5} 必杀",
+                                               "\n".join(_b5t))
+                                    _nmp += 1
+                                st.success(f"✅ 已按球位分拆推送 {_nmp} 条"
+                                           "（来源：并集必杀）")
                             except Exception as _ep5:
                                 st.error(f"推送失败：{_ep5}")
                     st.text_area("必杀清单（可复制）", _m5_txt, height=200,
