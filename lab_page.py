@@ -4395,20 +4395,30 @@ def _exp_attr_fusion(loader):
     _gv7 = _gate_v if "_gate_v" in dir() else 10
     _i7 = _cb_inter if "_cb_inter" in dir() else False
     _nv7 = _n_inter_v if "_n_inter_v" in dir() else 7
+
+    # ---- 逐期选择：核算哪一期都行（回测就选历史期，预测就选最新期）----
+    _pick7 = st.selectbox("逐期选择：要核算哪一期（基准期）",
+                          list(reversed(periods)), index=0,
+                          key="lab_q_auto7_pick")
+    _idx7 = periods.index(_pick7)
+    _next7 = periods[_idx7 + 1] if _idx7 + 1 < n else "（下一期尚未开奖）"
+    st.caption(f"基准期 **{_pick7}** → 核对/预测 **{_next7}**"
+               + ("　（历史期 → 回测显示实际开出）"
+                  if _idx7 + 1 < n else "　（最新期 → 只给推荐，无实际可核）"))
     if st.button("🚀 全自动核算 7 个球位", type="primary", key="lab_q_auto7_go"):
         _rows7 = []
-        with st.spinner("7 个球位计算中…"):
+        with st.spinner(f"计算 {_pick7} 的 7 个球位…"):
             for _b7 in range(1, nball + 1):
                 try:
                     _rows7.append(_fusion_ball_core(
                         _b7, periods, data, n, zodiac, zattrs, amap, dims, seqs,
-                        tattr, d, idx0, ATTRS, multi_attrs, _km7, _fn7,
+                        tattr, d, _idx7, ATTRS, multi_attrs, _km7, _fn7,
                         _j7, _s7, _h7, _g7, _gv7, _i7, _nv7))
                 except Exception as _e7:
                     _rows7.append({"ball": _b7,
                                    "error": f"{type(_e7).__name__}: {_e7}"})
         st.session_state["lab_q_auto7"] = {
-            "period": periods[idx0], "idx0": idx0, "final_n": _fn7,
+            "period": _pick7, "idx0": _idx7, "final_n": _fn7,
             "rows": _rows7, "d": d, "attrs": list(multi_attrs or []),
             "tattr": tattr}
     _A7 = st.session_state.get("lab_q_auto7")
