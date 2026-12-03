@@ -9389,9 +9389,33 @@ def render_fx_board_compare():
                 if _no_blk:
                     st.warning("以下所选条目没有属性块、不会产生杀号："
                                + "；".join(_lab(i) for i in _no_blk))
+                # 「近6-7期一致」只在多维分析原文里真的写了才用，且只作用于该行提到的属性
+                _mark_groups = set()
+                _mark_files = []
+                for _i5 in list(dict.fromkeys(list(_aux5 or []) + list(_ev5 or []))):
+                    _t5 = str(items[_i5].get("text") or "")
+                    _found = False
+                    for _ln5 in _t5.splitlines():
+                        if not re.search(r"近\s*[67]\s*期一致", _ln5):
+                            continue
+                        _found = True
+                        for _g5 in list(_TH5.keys()) + ["相生相克"]:
+                            if _g5 in _ln5:
+                                _mark_groups.add(_g5)
+                    if _found:
+                        _mark_files.append(_lab(_i5))
+                if _mark_files:
+                    st.caption("🔎 原文里检测到「近6-7期一致」标记："
+                               + "；".join(_mark_files)
+                               + "（涉及属性：" + ("、".join(sorted(_mark_groups))
+                                                 or "未能识别到具体属性") + "）")
+                else:
+                    st.caption("🔎 所选文件的原文里**没有**「近6-7期一致」标记 → "
+                               "该规则不启用（不会强加）")
                 _boost5 = st.checkbox(
-                    "带「近6期/近7期一致」标记的杀号直接算必杀", value=True,
-                    key="u_boost5")
+                    "把原文里确实带「近6-7期一致」标记的杀号也算必杀",
+                    value=bool(_mark_groups), key="u_boost5",
+                    disabled=not _mark_groups)
                 _sel5 = list(dict.fromkeys(list(_aux5 or []) + list(_ev5 or [])))
                 _amap5 = _load_attr_map() or {}
                 _UU5 = st.session_state.get("u_union") or {}
@@ -9418,12 +9442,9 @@ def render_fx_board_compare():
                 if _UU5.get("map") and st.button("🔎 开始必杀筛选（针对并集）",
                                                  type="primary", key="u_must5_go"):
                     _blocks5 = []
-                    _boost_groups = set()
+                    _boost_groups = set(_mark_groups) if _boost5 else set()
                     for _i5 in _sel5:
                         _blocks5 += _parse_cache.get(_i5, [])
-                        if _boost5 and re.search(r"近\s*[67]\s*期一致",
-                                                 str(items[_i5].get("text") or "")):
-                            _boost_groups.update(_TH5.keys())
                     _ks5 = kill_summary(_blocks5) if _blocks5 else []
                     # 条件 → 号码
                     _cond5 = []
