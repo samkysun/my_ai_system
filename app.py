@@ -9796,6 +9796,12 @@ def render_fx_board_compare():
                                      if not r["必杀"]]
                     _sd_txt = "、".join(f"{x:02d}" for x in _surv_default)
                     st.session_state["_u_surv_default"] = _sd_txt
+                    # 结果变了就同步（仅当用户没手工改过：当前值等于上一次的系统默认值）
+                    _prev_def = st.session_state.get("_u_surv_prev_def")
+                    _cur_txt = st.session_state.get("u_surv_txt")
+                    if (_cur_txt is None) or (_cur_txt == _prev_def):
+                        st.session_state["u_surv_txt"] = _sd_txt
+                    st.session_state["_u_surv_prev_def"] = _sd_txt
 
                     def _reset_surv_txt():
                         """重置按钮：在下一轮渲染前改写控件值（不能在控件创建后直接赋值）"""
@@ -9814,6 +9820,12 @@ def render_fx_board_compare():
                                   on_click=_reset_surv_txt)
                     _surv5 = sorted({int(t) for t in re.split(r"[、,，\s]+", _surv_txt or "")
                                      if t.strip().isdigit()})
+                    _auto_surv = sorted(int(r["号码"]) for r in _rows5
+                                        if not bool(r["必杀"]))
+                    if _surv5 != _auto_surv:
+                        st.caption("（剩余号已按你的手工修改显示；"
+                                   "系统判定剩余：" +
+                                   (" ".join(f"{x:02d}" for x in _auto_surv) or "无") + "）")
                     _bad_surv = [x for x in _surv5 if x not in _all_u_nums]
                     if _bad_surv:
                         st.caption("提示：这些号不在并集里，但仍按你填写保留 → "
