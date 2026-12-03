@@ -7689,17 +7689,29 @@ def render_freq_page():
     st.caption("按最近 N 期各球位号码出现频率排序取号。"
                "300 期回测：第6球取5个 42.0%、取8个 60.7%。")
 
-    _P = {1: (1, 20), 2: (3, 27), 3: (8, 35),
-          4: (14, 42), 5: (20, 47), 6: (30, 49)}
+    _P_UP = {1: (1, 20), 2: (3, 27), 3: (8, 35),
+             4: (14, 42), 5: (20, 47), 6: (30, 49)}
+    _P_DE = {b: (1, 49) for b in range(1, 7)}   # 按序：每个球位都可能 1~49
+    _c0o, _c0b = st.columns([1, 2])
+    with _c0o:
+        _tbl = st.selectbox("球位口径", ["升序", "按序"], index=0,
+                            key="fq_tbl",
+                            help="升序：每期 7 个号排序后第 N 个；"
+                                 "按序：开奖顺序第 N 个。核算方式完全相同，只是数据源不同。")
+    with _c0b:
+        st.caption("升序取 `升序全套`/`_index` 第1~7列；按序取第8~14列。"
+                   "两者的算法、排序、取号个数完全一致。")
+    _P = _P_UP if _tbl == "升序" else _P_DE
     _W = st.selectbox("统计窗口（期）", [100, 200, 300, 500, 1000],
                       index=2, key="fq_win")
     _rows = load_excel_data("_index.csv", None) or []
+    _col0 = 1 if _tbl == "升序" else 8
     _seq = []
     for r in _rows[1:]:
         if len(r) < 8 or not str(r[0]).strip():
             continue
         try:
-            arr = [int(x) for x in r[1:8]]
+            arr = [int(x) for x in r[_col0:_col0 + 7]]
         except Exception:
             continue
         if all(1 <= x <= 49 for x in arr):
@@ -7708,7 +7720,8 @@ def render_freq_page():
         st.error("没有读到 _index.csv")
         return
     _tail = _seq[-int(_W):]
-    st.caption(f"样本：{_tail[0][0]} ~ {_tail[-1][0]}（{len(_tail)} 期）")
+    st.caption(f"口径：**{_tbl}**　样本：{_tail[0][0]} ~ {_tail[-1][0]}"
+               f"（{len(_tail)} 期）")
 
     _data = []
     for b in range(1, 7):
@@ -7796,7 +7809,7 @@ def render_freq_page():
         with _pc3:
             if st.button("📨 推送看板", key="fq_one_push"):
                 try:
-                    _board_add("频率预测", f"{_one} 单期{_No}码", _ptxt)
+                    _board_add("频率预测", f"{_one} {_tbl} 单期{_No}码", _ptxt)
                     st.success("已推送到汇总看板")
                 except Exception as e:
                     st.error(f"推送失败：{e}")
@@ -7988,7 +8001,7 @@ def render_freq_page():
                            f"{sum(_hb.values())/(_tot2*6)*100:.1f}%")
 
     # 打印 / 保存
-    _txt = f"频率预测　窗口 {_W} 期　{_tail[0][0]} ~ {_tail[-1][0]}\n\n"
+    _txt = f"频率预测（{_tbl}）　窗口 {_W} 期　{_tail[0][0]} ~ {_tail[-1][0]}\n\n"
     for d in _data:
         _txt += (f"{d['球位']}（{d['区间']}）\n"
                  f"  5个 ：{d['5个']}\n  8个 ：{d['8个']}\n"
@@ -8018,7 +8031,7 @@ def render_freq_page():
     with c3:
         if st.button("📨 推送看板", key="fq_push"):
             try:
-                _board_add("频率预测", f"{_tail[-1][0]} 1~6球", _txt)
+                _board_add("频率预测", f"{_tail[-1][0]} {_tbl} 1~6球", _txt)
                 st.success("已推送到汇总看板")
             except Exception as e:
                 st.error(f"推送失败：{e}")
@@ -8557,8 +8570,13 @@ def render_kill_page():
                "用的是上面选的球位口径 / 窗口 / 每球杀几个。")
     _cg0, _cg1, _cg2 = st.columns([1.4, 1, 2])
     with _cg0:
-        _cov_rng = st.slider("绝杀区间：被几条杀号命中才杀（默认 7~17，1~6 不杀）",
-                             1, 17, (7, 17), key="kp_covrng")
+        # 按序口径规则不同：号码被重复杀 ≥9 次即为必杀，且不得作为推荐号
+        _rng_def = (9, 17) if _tbl == "按序" else (7, 17)
+        _rng_hint = ("（按序：重复被杀 ≥9 条即必杀，不能作为推荐号）"
+                     if _tbl == "按序"
+                     else "（升序默认 7~17，1~6 不杀）")
+        _cov_rng = st.slider(f"绝杀区间：被几条杀号命中才杀 {_rng_hint}",
+                             1, 17, _rng_def, key=f"kp_covrng_{_tbl}")
         _cov_lo, _cov_hi = int(_cov_rng[0]), int(_cov_rng[1])
     with _cg1:
         _auto_go = st.button("🚀 一键：核算 + 分拆7球推送", key="kp_auto_go",
