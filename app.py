@@ -9369,6 +9369,19 @@ def render_fx_board_compare():
                                    file_name=f"并集_{_tgt_p or 'now'}.txt",
                                    mime="text/plain", key="u_save")
             st.text_area("并集清单（可复制）", _u_txt, height=220, key="u_txt")
+            _up1, _up2 = st.columns(2)
+            with _up1:
+                if st.button("📨 推送并集到看板", key="u_push",
+                             use_container_width=True):
+                    try:
+                        _board_add("并集结果",
+                                   f"{_tgt_p or '当前'} 三方并集", _u_txt)
+                        st.success("✅ 已推送到汇总看板（来源：并集结果）")
+                    except Exception as _ep:
+                        st.error(f"推送失败：{_ep}")
+            with _up2:
+                st.caption("推送后可在「全自动智能分析 / AI推演」的看板里选到，"
+                           "也可作为辅助/佐证文件反过来使用。")
             # 把并集结果存档，供下面「辅助/佐证必杀筛选」使用（必须先算并集）
             st.session_state["u_union"] = {
                 "period": _tgt_p, "map": _union_map, "common": _common_map,
@@ -9618,7 +9631,7 @@ def render_fx_board_compare():
                     _m5_txt.append("")
                     _m5_txt.append("剩余推荐：" + " ".join(f"{x:02d}" for x in sorted(_surv5)))
                     _m5_txt = "\n".join(_m5_txt)
-                    _mp1, _mp2 = st.columns(2)
+                    _mp1, _mp2, _mp3 = st.columns(3)
                     with _mp1:
                         st.download_button("💾 保存必杀结果（TXT）",
                                            _m5_txt.encode("utf-8-sig"),
@@ -9641,6 +9654,16 @@ def render_fx_board_compare():
                                            _m5_html.encode("utf-8"),
                                            file_name=f"并集必杀_{_M5['period'] or ''}.html",
                                            mime="text/html", key="u_must5_html")
+                    with _mp3:
+                        if st.button("📨 推送必杀结果到看板", key="u_must5_push",
+                                     use_container_width=True):
+                            try:
+                                _board_add("并集必杀",
+                                           f"{_M5['period'] or '当前'} 并集必杀",
+                                           _m5_txt)
+                                st.success("✅ 已推送到汇总看板（来源：并集必杀）")
+                            except Exception as _ep5:
+                                st.error(f"推送失败：{_ep5}")
                     st.text_area("必杀清单（可复制）", _m5_txt, height=200,
                                  key="u_must5_area")
 
