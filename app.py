@@ -1271,13 +1271,46 @@ def _multi_ai_ui():
         st.caption(f"已解析 {len(_blocks)} 条属性报告；资料库共 {len(_labels)} 个球位可选")
 
         # ---- 设置区（常显、紧凑） ----
+        # 主导球位必须来自「汇总看板里的文件」：下拉直接列文件，文件名后注明它含哪些球位
+        _dom_files = []
+        for _i2, _e2 in enumerate(_items or []):
+            _t2 = str(_e2.get("text") or "")
+            if "第1球" not in _t2 and "基准行排列" not in _t2:
+                continue
+            try:
+                _bl2 = _parse_multi_blocks(_t2)
+            except Exception:
+                _bl2 = []
+            if not _bl2:
+                continue
+            _labs2 = sorted({f"{b['order']}第{b['ball']}球" for b in _bl2})
+            _dom_files.append({"idx": _i2,
+                               "name": f"{_e2.get('source', '')}｜{_e2.get('title', '')}",
+                               "labels": _labs2})
         _s1, _s2 = st.columns([1, 3])
         with _s1:
-            _dom = st.selectbox("★ 主导球位（决定取值区间）", _labels,
-                                index=0, key="multi_dom")
+            if _dom_files:
+                _dom_names = [d["name"] for d in _dom_files]
+                _dsel_i = st.selectbox("★ 主导球位（从汇总看板的文件里选）",
+                                       list(range(len(_dom_files))),
+                                       format_func=lambda i: _dom_names[i],
+                                       index=0, key="multi_dom_file")
+                _dsel = _dom_files[_dsel_i]
+                _dl = _dsel["labels"]
+                if len(_dl) > 1:
+                    _dom = st.selectbox("该文件包含多个球位，选一个作为主导",
+                                        _dl, index=0, key="multi_dom_ball")
+                else:
+                    _dom = _dl[0]
+                st.caption(f"主导来自：{_dsel['name']} → **{_dom}**"
+                           f"（区间 {_range_of(_dom)[0]}~{_range_of(_dom)[1]}）")
+            else:
+                st.info("看板里没有可用文件，下面用粘贴解析的球位")
+                _dom = st.selectbox("★ 主导球位（决定取值区间）", _labels,
+                                    index=0, key="multi_dom")
         with _s2:
             _merge_sel = st.multiselect(
-                "辅助球位（可多选，并入主导一起算；升序/按序都在这里）",
+                "辅助球位（可选可不选，多选后并入主导一起算；升序/按序都在这里）",
                 _labels, default=[], key="multi_merge")
         _merge = [k for k in _merge_sel if k != _dom]
         # ---- 直接按「看板文件」并入（不限球位，任意条目都可选）----
