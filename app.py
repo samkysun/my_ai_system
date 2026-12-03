@@ -9061,15 +9061,42 @@ def render_fx_board_compare():
         e = items[i]
         return f"{e.get('source', '?')}｜{e.get('title', '未命名')}"
 
+    # 看板条目一变（新增/删除），清掉按序号保存的旧选择，避免“选第1球却显示第7球”
+    _sig_items = tuple((str(e.get("source", "")), str(e.get("title", "")))
+                       for e in items)
+    if st.session_state.get("fxb_items_sig") != _sig_items:
+        for _k0 in ("fxb_a", "fxb_b", "fxb_ksrc", "fxb_kballs",
+                    "u_fuse", "u_freq", "u_kill"):
+            st.session_state.pop(_k0, None)
+        st.session_state.pop("fxb_res", None)
+        st.session_state["fxb_items_sig"] = _sig_items
+
+    def _last_idx(pred):
+        for i in range(len(items) - 1, -1, -1):
+            if pred(str(items[i].get("source", ""))):
+                return i
+        return len(items) - 1
+
+    _freq_def = _last_idx(lambda s: "频率" in s)
+    _fuse_def = _last_idx(lambda s: s == "属性融合")
+
     _c1, _c2 = st.columns(2)
     with _c1:
-        _ia = st.selectbox("① 频率（通常是全局号码）", list(range(len(items))),
-                           index=len(items) - 1, format_func=_lab,
+        _ia = st.selectbox("① 频率（请选「频率预测」条目）", list(range(len(items))),
+                           index=_freq_def, format_func=_lab,
                            key="fxb_a")
     with _c2:
-        _ib = st.selectbox("② 融合（按球位）", list(range(len(items))),
-                           index=len(items) - 1, format_func=_lab,
-                           key="fxb_b")
+        _ib = st.selectbox("② 融合（请选「属性融合」条目，含球位）",
+                           list(range(len(items))), index=_fuse_def,
+                           format_func=_lab, key="fxb_b")
+    _src_a = str(items[_ia].get("source") or "")
+    _src_b = str(items[_ib].get("source") or "")
+    if "频率" not in _src_a:
+        st.warning(f"① 现在选的是「{_src_a}」，一般应选 **频率预测** 条目，"
+                   "否则解析不到全局 39 号。")
+    if "属性融合" not in _src_b:
+        st.warning(f"② 现在选的是「{_src_b}」，一般应选 **属性融合** 条目，"
+                   "它才带按球位的号码。")
 
     _cut = st.selectbox("② 取前 N 个（顺序=推送时的推荐排名）",
                         ["全部", 5, 8, 10, 12, 15, 20, 25, 30], index=0,
@@ -9474,9 +9501,12 @@ def render_fx_board_compare():
     st.caption("三方来源都可从看板任选：**融合（第N球）∪ 频率（全局）∪ 杀号剩余（第N球）**；"
                "**只合并同一个球位**（第7球就只跟第7球并，不会拿第1球去比）。"
                "括号里的数字＝该号出现在几方，3＝三方都有。")
-    _rem_opts = [i for i, e in enumerate(items)
-                 if _kill_remaining_of(e.get("text"))]
-    if not _rem_opts:
+    _rem_all = [i for i, e in enumerate(items)
+                if _kill_remaining_of(e.get("text"))]
+    _rem_opts = ([i for i in _rem_all
+                  if (not _tgt_p) or (_tgt_p in str(items[i].get("title") or ""))]
+                 or _rem_all)
+    if not _rem_all:
         st.info("看板里还没有带「剩余号」的杀号参考条目 —— 先去杀号页点"
                 "「🚀 一键：核算 + 分拆7球推送」。")
     else:
@@ -9503,6 +9533,14 @@ def render_fx_board_compare():
             _pp = _fx_parse_entry(items[_i].get("text"),
                                   items[_i].get("title", ""))
             _ufreq |= set(_pp["global"])
+        # 期号校验：只允许与目标期一致（融合/频率所属的期），不同期直接排除
+        _u_bad = [i for i in (_uk or [])
+                  if _tgt_p and _tgt_p not in str(items[i].get("title") or "")]
+        if _u_bad:
+            st.warning("⚠️ 以下杀号条目**期号与目标期不一致**，已排除："
+                       + "；".join(_lab(i) for i in _u_bad)
+                       + f"（目标期 {_tgt_p}）")
+        _uk = [i for i in (_uk or []) if i not in _u_bad]
         # 杀号剩余号（按球位）
         _urem = {}
         for _i in (_uk or []):
