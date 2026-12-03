@@ -3487,12 +3487,15 @@ def _exp_attr_fusion(loader):
                              "按序：开奖顺序第 N 球。预测/回测/7球全自动/打印/推送"
                              "逻辑完全相同，只是所用号码与生肖对应关系不同。")
     data, zodiac, _RNG = _fusion_data_for(loader, _q_tbl)
+    _eff_tbl = _q_tbl
     if _q_tbl == "按序" and _RNG is FUSION_RANGES:
-        st.warning("该数据源缺少按序号码，已回退升序")
-        _q_tbl = "升序"
-    st.caption(f"当前口径：**{_q_tbl}**"
-               + ("（号码池按 1~49 计算）" if _q_tbl == "按序"
-                  else "（号码池按经验区间计算）"))
+        _eff_tbl = "升序"
+        st.warning("按序号码暂时取不到（_index.csv 的按序列为空或读取失败），"
+                   "本次实际按**升序**计算。下拉仍显示你选的「按序」，"
+                   "数据恢复后会自动用按序。")
+    st.caption(f"选择口径：**{_q_tbl}**　｜　实际计算：**{_eff_tbl}**"
+               + ("（号码池 1~49）" if _eff_tbl == "按序"
+                  else "（号码池按经验区间）"))
 
     periods = [p2 for p2, _ in data]
     n = len(data)
@@ -4538,7 +4541,7 @@ def _exp_attr_fusion(loader):
                                        "error": f"{type(_e7).__name__}: {_e7}"})
             st.session_state["lab_q_auto7"] = {
                 "period": _pick7, "idx0": _idx7, "final_n": _fn7,
-                "tbl": _q_tbl,
+                "tbl": _eff_tbl,
                 "rows": _rows7, "d": d, "attrs": list(multi_attrs or []),
                 "tattr": tattr}
         _A7 = st.session_state.get("lab_q_auto7")
@@ -4548,9 +4551,9 @@ def _exp_attr_fusion(loader):
         if _A7:
             _rw7 = _A7["rows"]
             _tbl_used = _A7.get("tbl") if isinstance(_A7.get("tbl"), str) else None
-            if _tbl_used and _tbl_used != _q_tbl:
+            if _tbl_used and _tbl_used != _eff_tbl:
                 st.warning(f"下面是「{_tbl_used}」口径算出的结果；"
-                           f"你当前选择的是「{_q_tbl}」。要按当前口径请重新点"
+                           f"你当前选择的是「{_eff_tbl}」。要按当前口径请重新点"
                            "「🚀 全自动核算」再推送。")
             st.markdown(f"#### {_A7['period']} 期 · 7 球全自动结果"
                         f"（每球取 {_A7['final_n']} 个）")
@@ -4635,7 +4638,7 @@ def _exp_attr_fusion(loader):
                         if _r7.get("error"):
                             continue
                         _bb7 = int(_r7["ball"])
-                        _tb7 = _A7.get("tbl") or _q_tbl
+                        _tb7 = _A7.get("tbl") or _eff_tbl
                         _body7 = (f"期号 {_A7['period']}　{_tb7} 第{_bb7}球\n"
                                   f"排序：{_r7['rank_way']}　"
                                   f"号码池：{_r7['lo']}~{_r7['hi']}\n"
@@ -4652,10 +4655,10 @@ def _exp_attr_fusion(loader):
                               _body7)
                         _np7 += 1
                     st.success(f"✅ 已按球位分拆推送 {_np7} 条"
-                               f"（来源：属性融合｜{_q_tbl}）")
+                               f"（来源：属性融合｜{_eff_tbl}）")
 
             # 打印 / 保存
-            _tb7p = _A7.get("tbl") or _q_tbl
+            _tb7p = _A7.get("tbl") or _eff_tbl
             _txt7 = [f"属性融合 · 7 球全自动核算　{_A7['period']} 期"
                      f"（{_tb7p}｜每球取 {_A7['final_n']} 个）"]
             for _r7 in _rw7:
