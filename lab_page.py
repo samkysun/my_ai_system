@@ -3258,6 +3258,164 @@ def _fusion_hitrate(data, periods, tb, attrs, kmap, d, lo, hi,
 
 
 
+# -*- coding: utf-8 -*-
+"""属性融合：单球核心计算（与页面手工计算同一算法，供全自动 7 球复用）"""
+
+
+# -*- coding: utf-8 -*-
+"""属性融合：单球核心计算（与页面手工计算同一算法，供全自动 7 球复用）"""
+
+
+def _fusion_ball_core(tb, periods, data, n, zodiac, zattrs, amap, dims, seqs,
+                      tabs, d, idx0, all_attrs, multi_attrs, kmap, final_n,
+                      cb_joint, cb_supp, cb_highsup, cb_gate, gate_v,
+                      cb_inter, n_inter_v):
+    """按页面「手工选球」的同一套算法算出某球位的最终号码
+    返回 dict：probs_all / support / rank / pool / ordered / final_list /
+              extra_sup / notes / rank_way / sc_all / lo / hi / act / sets_pa"""
+    import math as _m
+    from collections import Counter as _C
+
+    _ZOD = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪"]
+    lo, hi = FUSION_RANGES.get(int(tb), (int(tb), 43 + int(tb)))
+
+    def v_at(i, ball, attr):
+        val = _attr_of(data[i], ball, attr, zodiac, zattrs, amap)
+        return str(val) if val is not None else ""
+
+    def na(x, attr):
+        if attr == "生肖":
+            zrow = zodiac.get(periods[idx0]) or []
+            if zrow and zrow[0] in _ZOD:
+                off = (_ZOD.index(zrow[0]) + (data[idx0][1][0] - 1)) % 12
+                return _ZOD[(off - (int(x) - 1)) % 12]
+            return ""
+        if attr == "尾数":
+            return str(int(x) % 10)
+        if attr == "3模":
+            return str(int(x) % 3)
+        return amap.get(int(x), {}).get(attr, "")
+
+    # ---- 1) 各属性的精确排列概率（与页面 _probs_all 同算法）----
+    probs_all = {}
+    for a in all_attrs:
+        s0 = [v_at(i, tb, a) for i in range(n)]
+        pat = tuple(s0[idx0 - d + 1: idx0 + 1])
+        c0 = _C()
+        for j in range(d - 1, idx0):
+            if tuple(s0[j - d + 1: j + 1]) == pat:
+                c0[s0[j + 1]] += 1
+        if not c0:
+            continue
+        tt = sum(c0.values())
+        u = sorted({x for x in s0 if x})
+        probs_all[a] = {v: (c0.get(v, 0) + 0.5) / (tt + 0.5 * len(u)) for v in u}
+
+    # ---- 2) 每个属性的推荐号码集合（页面用 _probs_all 的 top-k）→ 支持度 ----
+    sets_pa = {}
+    for a in (multi_attrs or []):
+        pp = probs_all.get(a)
+        if not pp:
+            continue
+        k = int(kmap.get(a, FUSION_K_DEFAULT.get(a, 2)))
+        top = [v for v, _ in sorted(pp.items(), key=lambda z: -z[1])][:k]
+        sets_pa[a] = {x for x in range(lo, hi + 1) if na(x, a) in top}
+    support = {}
+    for s in sets_pa.values():
+        for x in s:
+            support[x] = support.get(x, 0) + 1
+    inter_set = (set.intersection(*sets_pa.values()) if sets_pa else set())
+
+    # ---- 2b) 投票排序用的「多维度打分」（页面 _probs：对数求和 + softmax）----
+    votes = {}
+    for a in (multi_attrs or []):
+        tseq_a = [v_at(i, tb, a) for i in range(n)]
+        uni_a = sorted({x for x in tseq_a if x})
+        sc_a = {v: 0.0 for v in uni_a}
+        for k in dims:
+            c = tabs[k].get(tuple(seqs[k][idx0 - d + 1: idx0 + 1]))
+            if not c:
+                continue
+            tt = sum(c.values())
+            for v in uni_a:
+                sc_a[v] += _m.log((c.get(v, 0) + 0.5) / (tt + 0.5 * len(uni_a)))
+        kk2 = int(kmap.get(a, FUSION_K_DEFAULT.get(a, 3)))
+        rk = sorted(sc_a.items(), key=lambda z: -z[1])[:kk2]
+        mx = max(sc_a.values()) if sc_a else 0.0
+        w = {v: _m.exp(s - mx) for v, s in sc_a.items()}
+        wt = sum(w.values()) or 1.0
+        votes[a] = {"rk": rk, "k": kk2,
+                    "probs": {v: ww / wt for v, ww in w.items()}}
+
+    # ---- 3) 号码被推荐次数排序（与页面 acc_num/rank 同构：来自投票推荐）----
+    acc = {}
+    for a, info in votes.items():
+        for v, _sc in info["rk"]:
+            for x in range(lo, hi + 1):
+                if na(x, a) == v:
+                    e = acc.setdefault(x, {"次数": 0, "属性": []})
+                    e["次数"] += 1
+                    if a not in e["属性"]:
+                        e["属性"].append(a)
+    rank = sorted(acc.items(),
+                  key=lambda kv: (-len(kv[1]["属性"]), -kv[1]["次数"], kv[0]))
+
+    # ---- 4) 叠加条件 ----
+    pool = set(range(lo, hi + 1))
+    notes = []
+    if cb_gate:
+        pool = {x for x in pool if support.get(x, 0) >= int(gate_v)}
+        notes.append(f"门槛≥{int(gate_v)}个属性")
+    if cb_inter:
+        strength = {}
+        for a in sets_pa:
+            tops = sorted((probs_all.get(a) or {}).values(), reverse=True)
+            strength[a] = tops[0] if tops else 0
+        order_a = sorted(sets_pa.keys(), key=lambda z: -strength.get(z, 0))
+        pick_a = order_a[:int(n_inter_v)]
+        if pick_a:
+            pool &= set.intersection(*(sets_pa[a] for a in pick_a))
+            notes.append(f"交集{len(pick_a)}个属性")
+
+    # ---- 5) 排序 ----
+    sc_all = {}
+    for x in pool:
+        s = 0.0
+        for a, pp in probs_all.items():
+            s += _m.log(pp.get(na(x, a), 1e-6))
+        sc_all[x] = s
+    if cb_joint:
+        ordered = sorted(pool, key=lambda x: -sc_all.get(x, 0))
+        rank_way = "联合概率"
+    elif cb_supp:
+        ordered = sorted(pool, key=lambda x: (-support.get(x, 0), x))
+        rank_way = "支持度"
+    else:
+        vote = [x for x, _ in rank[:int(final_n)]]
+        ordered = [x for x in vote if x in pool]
+        ordered += [x for x in sorted(pool) if x not in ordered]
+        rank_way = "投票"
+
+    final_list = ordered[:int(final_n)]
+    extra = []
+    if cb_highsup:
+        extra = [x for x in sorted(range(lo, hi + 1),
+                                    key=lambda z: (-support.get(z, 0), z))
+                 if support.get(x, 0) >= 11 and x not in final_list]
+        if extra:
+            final_list = list(final_list) + extra
+
+    act = (data[idx0 + 1][1][tb - 1] if idx0 + 1 < n else None)
+    return {"ball": int(tb), "lo": lo, "hi": hi, "probs_all": probs_all,
+            "votes": votes,
+            "sets_pa": sets_pa, "support": support, "rank": rank,
+            "pool": pool, "ordered": ordered, "final_list": list(final_list),
+            "extra_sup": extra, "notes": notes, "rank_way": rank_way,
+            "sc_all": sc_all, "inter": inter_set, "act": act,
+            "hit": (act in final_list) if act is not None else None,
+            "pos": (final_list.index(act) + 1) if (act is not None and act in final_list) else None}
+
+
 def _exp_attr_fusion(loader):
     import math as _m
     from collections import Counter as _C, defaultdict as _dd
@@ -4194,6 +4352,139 @@ def _exp_attr_fusion(loader):
             st.info(f"实际开 {_last['实际']}　→　"
                     f"推荐{'测中 ✅' if _last['命中'] else '未中 ❌'}　｜　"
                     f"杀号{'杀错 ❌' if _last['杀错'] else '安全 ✅'}")
+
+# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
+    # ================= 全自动核算（7 球一次算完） =================
+    st.markdown("---")
+    st.markdown("### 🚀 全自动核算（7 个球位一次算完，不用逐球选择）")
+    st.caption("与上面手工单选某个球位用的是**同一套算法与参数**，"
+               "所以每一球的结果与手工逐个算完全一致。")
+    _km7 = _kmap if "_kmap" in dir() else {}
+    _fn7 = int(_final_n) if "_final_n" in dir() else 15
+    _j7 = _cb_joint if "_cb_joint" in dir() else (int(tb) != 7)
+    _s7 = _cb_supp if "_cb_supp" in dir() else (int(tb) == 7)
+    _h7 = _cb_highsup if "_cb_highsup" in dir() else True
+    _g7 = _cb_gate if "_cb_gate" in dir() else False
+    _gv7 = _gate_v if "_gate_v" in dir() else 10
+    _i7 = _cb_inter if "_cb_inter" in dir() else False
+    _nv7 = _n_inter_v if "_n_inter_v" in dir() else 7
+    if st.button("🚀 全自动核算 7 个球位", type="primary", key="lab_q_auto7_go"):
+        _rows7 = []
+        with st.spinner("7 个球位计算中…"):
+            for _b7 in range(1, nball + 1):
+                try:
+                    _rows7.append(_fusion_ball_core(
+                        _b7, periods, data, n, zodiac, zattrs, amap, dims, seqs,
+                        tabs, d, idx0, ATTRS, multi_attrs, _km7, _fn7,
+                        _j7, _s7, _h7, _g7, _gv7, _i7, _nv7))
+                except Exception as _e7:
+                    _rows7.append({"ball": _b7,
+                                   "error": f"{type(_e7).__name__}: {_e7}"})
+        st.session_state["lab_q_auto7"] = {
+            "period": periods[idx0], "idx0": idx0, "final_n": _fn7,
+            "rows": _rows7, "d": d, "attrs": list(multi_attrs or []),
+            "tattr": tattr}
+    _A7 = st.session_state.get("lab_q_auto7")
+    if _A7:
+        _rw7 = _A7["rows"]
+        st.markdown(f"#### {_A7['period']} 期 · 7 球全自动结果"
+                    f"（每球取 {_A7['final_n']} 个）")
+        _tbl7 = []
+        for _r7 in _rw7:
+            if _r7.get("error"):
+                _tbl7.append({"球位": f"第{_r7['ball']}球", "号码池": "—",
+                              "排序": "—", "推荐号码": "❌ " + _r7["error"],
+                              "个数": 0, "实际开出": "—", "是否测中": "—",
+                              "位置": "—"})
+                continue
+            _tbl7.append({
+                "球位": f"第{_r7['ball']}球",
+                "号码池": f"{_r7['lo']}~{_r7['hi']}",
+                "排序": _r7["rank_way"],
+                "推荐号码": "、".join(
+                    f"{x}({_r7['support'].get(x, 0)})"
+                    for x in _r7["final_list"]),
+                "个数": len(_r7["final_list"]),
+                "实际开出": ("—" if _r7["act"] is None else str(_r7["act"])),
+                "是否测中": ("—" if _r7["hit"] is None
+                             else ("✅ 测中" if _r7["hit"] else "❌ 未中")),
+                "位置": ("—" if not _r7["pos"] else f"第{_r7['pos']}位"),
+            })
+        st.dataframe(pd.DataFrame(_tbl7), use_container_width=True,
+                     hide_index=True)
+
+        # 回测：每个球位实际开出了什么（号 + 属性）
+        _o7 = _A7["idx0"] + 1
+        if _o7 < n:
+            st.markdown(f"##### 🔍 回测对照：{periods[_o7]} 期各球实际开出")
+            _cmp7 = []
+            for _r7 in _rw7:
+                if _r7.get("error"):
+                    continue
+                _b7 = int(_r7["ball"])
+                _an7 = data[_o7][1][_b7 - 1]
+                _av7 = label(_attr_of(data[_o7], _b7, _A7["tattr"], zodiac,
+                                      zattrs, amap) or "", _A7["tattr"])
+                _rec_attr = []
+                for _a7 in (_A7["attrs"] or []):
+                    _info7 = (_r7.get("votes") or {}).get(_a7) or {}
+                    _top7 = [v for v, _sc in (_info7.get("rk") or [])]
+                    _act_v = _attr_of(data[_o7], _b7, _a7, zodiac, zattrs, amap) or ""
+                    if _act_v in _top7:
+                        _rec_attr.append(f"{_a7}:{label(_act_v, _a7)}")
+                _cmp7.append({
+                    "球位": f"第{_b7}球",
+                    "实际号码": _an7,
+                    f"实际{_A7['tattr']}": _av7,
+                    "是否在推荐里": ("✅ 测中" if _an7 in _r7["final_list"]
+                                     else "❌ 未中"),
+                    "排第几": (f"{_r7['final_list'].index(_an7) + 1}"
+                               if _an7 in _r7["final_list"] else "未进"),
+                    "该球命中的属性": "；".join(_rec_attr) or "—",
+                })
+            st.dataframe(pd.DataFrame(_cmp7), use_container_width=True,
+                         hide_index=True)
+
+        # 打印 / 保存
+        _txt7 = [f"属性融合 · 7 球全自动核算　{_A7['period']} 期"
+                 f"（每球取 {_A7['final_n']} 个）"]
+        for _r7 in _rw7:
+            if _r7.get("error"):
+                _txt7.append(f"第{_r7['ball']}球：计算失败 {_r7['error']}")
+                continue
+            _line = (f"第{_r7['ball']}球（{_r7['lo']}~{_r7['hi']}）"
+                     f"[{_r7['rank_way']}]："
+                     + "、".join(f"{x}({_r7['support'].get(x, 0)})"
+                                 for x in _r7["final_list"]))
+            if _r7["act"] is not None:
+                _line += (f"　实际 {_r7['act']} → "
+                          + ("✅ 测中" if _r7["hit"] else "❌ 未中"))
+            _txt7.append(_line)
+        _txt7 = "\n".join(_txt7)
+        _html7 = ("<!doctype html><html><head><meta charset='utf-8'>"
+                  "<title>属性融合 7 球</title><style>"
+                  "body{font-family:'Microsoft YaHei',sans-serif;margin:14px}"
+                  ".ln{font-size:13.5px;line-height:1.9;border-bottom:1px dotted #ccc}"
+                  "button{margin:8px 0;padding:6px 16px}@media print{button{display:none}}"
+                  "</style></head><body>"
+                  f"<h2>属性融合 · 7 球全自动核算 · {_A7['period']} 期</h2>"
+                  "<button onclick=\"window.print()\">🖨 打印</button>"
+                  + "".join(f"<div class='ln'>{ln}</div>" for ln in _txt7.splitlines())
+                  + "</body></html>")
+        _p1, _p2 = st.columns(2)
+        with _p1:
+            st.download_button("🖨 打印 7 球结果（HTML）",
+                               _html7.encode("utf-8"),
+                               file_name=f"属性融合7球_{_A7['period']}.html",
+                               mime="text/html", key="lab_q_auto7_print")
+        with _p2:
+            st.download_button("💾 保存 7 球结果（TXT）",
+                               _txt7.encode("utf-8-sig"),
+                               file_name=f"属性融合7球_{_A7['period']}.txt",
+                               mime="text/plain", key="lab_q_auto7_save")
+        st.text_area("7 球清单（可复制）", _txt7, height=220,
+                     key="lab_q_auto7_txt")
 
     st.caption("说明：推荐值用目标属性表达；对应号码按球位区间换算，"
                "最终仍可交给系统转成具体数字下注。")
