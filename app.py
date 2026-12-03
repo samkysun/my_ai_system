@@ -9592,11 +9592,24 @@ def render_fx_board_compare():
                     _all_u_nums = sorted(int(r["号码"]) for r in _rows5)
                     _surv_default = [int(r["号码"]) for r in _rows5
                                      if not bool(r["必杀"])]
-                    _surv5 = st.multiselect(
-                        "✅ 剩余号码（可手工增删：取消勾选=不要，再加回=保留；"
-                        "保存/打印以这里为准）",
-                        _all_u_nums, default=_surv_default, key="u_surv_pick")
-                    _surv5 = sorted(int(x) for x in _surv5)
+                    _sd_txt = "、".join(f"{x:02d}" for x in _surv_default)
+                    _sc1, _sc2 = st.columns([4, 1])
+                    with _sc1:
+                        _surv_txt = st.text_input(
+                            "✅ 剩余推荐（可直接手工修改，用 、或 , 分隔；"
+                            "保存/打印均以此为准）",
+                            value=_sd_txt, key="u_surv_txt")
+                    with _sc2:
+                        if st.button("↩ 重置为系统结果", key="u_surv_reset",
+                                     use_container_width=True):
+                            st.session_state["u_surv_txt"] = _sd_txt
+                            st.rerun()
+                    _surv5 = sorted({int(t) for t in re.split(r"[、,，\s]+", _surv_txt or "")
+                                     if t.strip().isdigit()})
+                    _bad_surv = [x for x in _surv5 if x not in _all_u_nums]
+                    if _bad_surv:
+                        st.caption("提示：这些号不在并集里，但仍按你填写保留 → "
+                                   + "、".join(f"{x:02d}" for x in _bad_surv))
                     _c5a, _c5b, _c5c = st.columns(3)
                     _c5a.metric("并集号码", f"{len(_rows5)} 个")
                     _c5b.metric("必杀（含手改）", f"{len(_nm5)} 个")
