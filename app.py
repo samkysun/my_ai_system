@@ -1785,6 +1785,9 @@ def _multi_ai_ui():
                             _i99 = _ev_index(_ord9, _kw9, _bn9, _pp9)
                             if _i99 is not None:
                                 _evs9.append(_ev_label(_i99))
+                            else:
+                                _evs9.append(
+                                    f"【自动】深度联动 {_pp9} {_ord9}{_kw9} 第{_bn9}球")
                     st.session_state[f"mc_ev_{_si9}"] = _evs9
 
             _md = st.selectbox("★ 主导球位（升序 1~6 球）", _main_opts,
@@ -1809,6 +1812,14 @@ def _multi_ai_ui():
                            "想补齐可去「🔗 深度联动」用同一期跑一遍。")
             _ev_labels = ([f"{i + 1}. {e.get('source', '')}｜{e.get('title', '')}"
                            for i, e in enumerate(_items)] if _items else [])
+            # 现场生成的深度联动（不进看板也能当佐证）
+            _auto_ev = []
+            for _ordA in ("升序", "按序"):
+                for _kwA in ("生肖", "尾数", "门数", "段数"):
+                    for _bA in range(1, 7):
+                        _auto_ev.append(
+                            f"【自动】深度联动 {_per9} {_ordA}{_kwA} 第{_bA}球")
+            _ev_labels = _ev_labels + _auto_ev
             if st.button("↻ 重新自动配套（按当前期数重填佐证）", key="mc_refill"):
                 _mc_autofill()
                 st.rerun()
@@ -1887,6 +1898,16 @@ def _multi_ai_ui():
                         continue
                     _blk = _blocks_of_ball(_ab, _per_aux9)
                     for _x in _evs or []:
+                        _xs = str(_x)
+                        if _xs.startswith("【自动】"):
+                            _mmA = re.search(
+                                r"(\d{6,8})\s*(升序|按序)(生肖|尾数|门数|段数)\s*第(\d)球",
+                                _xs)
+                            if _mmA:
+                                _blk += _link_blocks_for_period(
+                                    _mmA.group(1), _mmA.group(2),
+                                    _mmA.group(3), int(_mmA.group(4)))
+                            continue
                         try:
                             _blk += _parse_multi_blocks(
                                 _items[int(_x.split(".")[0]) - 1].get("text") or "")
