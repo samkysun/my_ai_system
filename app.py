@@ -1720,9 +1720,9 @@ def _multi_ai_ui():
             _per_list = sorted(_per_set, reverse=True)[:40] or [""]
             _per9 = st.selectbox("★ 期数（主导用这一期；按序辅助自动用下一期）",
                                  _per_list, index=0, key="mc_period")
-            _per_aux9 = _per_plus1(_per9)
-            st.caption(f"配套：主导 **{_per9} 升序**　→　辅助/佐证 **{_per_aux9} 按序"
-                       f"（含深度联动 {_per_aux9}）**")
+            _per_aux9 = _per9
+            st.caption(f"配套：主导 **{_per9} 升序**　→　辅助/佐证 **{_per9} 按序**"
+                       f"（深度联动也用 {_per9}）")
             _main_opts = [f"升序第{i}球" for i in range(1, 7)]
             _aux_names = [f"按序第{i}球" for i in range(1, 7)]
 
@@ -1749,7 +1749,7 @@ def _multi_ai_ui():
                 _mm9 = re.search(r"(\d)球", str(_m9))
                 _mb9 = int(_mm9.group(1)) if _mm9 else 1
                 _per_now = st.session_state.get("mc_period") or ""
-                _per_next = _per_plus1(_per_now)
+                _per_next = _per_now
                 for _si9 in range(1, 7):
                     _aux9 = f"按序第{_si9}球"
                     st.session_state[f"mc_aux_{_si9}"] = _aux9
