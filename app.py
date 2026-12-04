@@ -9700,55 +9700,64 @@ def render_fx_board_compare():
                         for _x5 in _un5:
                             _hit5 = [(g, v, rws) for g, v, nums, _nc, rws in _cond5
                                      if _x5 in nums]
-                            _tot5 = len(_hit5)
-                            _by_g5 = {}
-                            _rows_by_g5 = {}
+                            # 把每条命中分成「有效杀 / 参考线 / 弱条件」
+                            _eff5, _ref5, _weak5 = [], [], []
                             for _g6, _v6, _r6 in _hit5:
-                                _by_g5[_g6] = _by_g5.get(_g6, 0) + 1
-                                _rows_by_g5[_g6] = max(_rows_by_g5.get(_g6, 0), _r6)
-                            _why5 = []
-                            _ref5 = []
-                            if _x5 in _force5:
-                                _why5.append("相生相克15行")
-                            if _tot5 >= 3:
-                                _why5.append(f"合计{_tot5}条≥3")
-                            for _g6, _c6 in _by_g5.items():
                                 _th6 = _TH5.get(_g6)
-                                _rw6 = _rows_by_g5.get(_g6, 0)
-                                if _th6 and (_c6 >= _th6 or _rw6 >= _th6):
-                                    _why5.append(
-                                        f"{_g6}{_rw6}行≥{_th6}" if _rw6 >= _th6
-                                        else f"{_g6}{_c6}条≥{_th6}")
+                                _rth6 = _REF5.get(_g6)
+                                _mk6 = any(_v6 in _ln for _ln in _use_mark)
+                                if _th6 and (_r6 >= _th6 or _mk6):
+                                    _eff5.append((_g6, _v6, _r6,
+                                                  "原文一致" if (_mk6 and _r6 < _th6)
+                                                  else f"{_r6}行"))
+                                elif _rth6 and _r6 >= _rth6:
+                                    _ref5.append((_g6, _v6, _r6))
                                 else:
-                                    _rth6 = _REF5.get(_g6)
-                                    if _rth6 and (_c6 >= _rth6 or _rw6 >= _rth6):
-                                        _ref5.append(f"{_g6}{max(_c6, _rw6)}≥{_rth6}")
-                                    elif any(v in _ln for _ln in _use_mark
-                                             for g2, v, _rws in _hit5 if g2 == _g6):
-                                        _why5.append(f"{_g6}近6-7期一致（原文）")
-                            _is_must5 = bool(_why5)
+                                    _weak5.append((_g6, _v6, _r6))
+                            _tot5 = len(_hit5)          # 总命中条数
+                            _eff_n = len(_eff5)         # 达标条数（真正的杀）
+                            _is_must5 = _eff_n >= 3
+                            _is_ref5 = (not _is_must5) and (_eff_n >= 1 or bool(_ref5))
                             if not _is_must5:
                                 _surv_all.append(_x5)
+                            _why5 = ([f"达标{_eff_n}条≥3"] if _is_must5 else [])
+                            if _is_ref5:
+                                _why5 = [f"达标{_eff_n}条＜3（仅参考）"]
                             _must_rows.append({
                                 "球位": _r5["球位"], "号码": f"{_x5:02d}",
-                                "合计杀号条数": _tot5,
-                                "分组次数": "、".join(f"{g}{c}"
-                                                      for g, c in sorted(_by_g5.items())) or "—",
-                                "必杀": "⛔ 必杀" if _is_must5 else "",
-                                "杀号参考": "；".join(_ref5) or "",
+                                "总命中": _tot5,
+                                "达标杀": _eff_n,
+                                "必杀": "⛔ 必杀" if _is_must5 else (
+                                    "参考" if _is_ref5 else ""),
                                 "依据": "；".join(_why5) or "—",
-                                "被哪些条件杀": "、".join(
-                                    f"{g}{v}({n}行)" for g, v, n in _hit5) or "—",
+                                "达标条件（明细）": "、".join(
+                                    f"{g}{v}({why})" for g, v, _r, why in _eff5) or "—",
+                                "弱条件（不计）": "、".join(
+                                    f"{g}{v}({r}行)" for g, v, r in _weak5) or "—",
                             })
-                            for _g6, _v6, _n6 in _hit5:
+                            for _g6, _v6, _r6, _why6 in _eff5:
                                 _detail5.append({
                                     "球位": _r5["球位"], "号码": f"{_x5:02d}",
                                     "杀号条件": f"{_g6}{_v6}",
-                                    "触发行数": _n6,
-                                    "该号合计条数": _tot5,
-                                    "结论": "⛔ 必杀" if _is_must5 else "保留",
+                                    "触发行数": _r6,
+                                    "计入": "✅ 有效杀" + (f"（{_why6}）"
+                                                          if _why6 == "原文一致" else ""),
+                                    "该号达标数": _eff_n,
+                                    "结论": "⛔ 必杀" if _is_must5 else (
+                                        "参考" if _is_ref5 else "保留"),
                                 })
-                    _must_rows.sort(key=lambda r: (-r["合计杀号条数"], r["号码"]))
+                            for _g6, _v6, _r6 in _weak5:
+                                _detail5.append({
+                                    "球位": _r5["球位"], "号码": f"{_x5:02d}",
+                                    "杀号条件": f"{_g6}{_v6}",
+                                    "触发行数": _r6,
+                                    "计入": "— 未达门槛（不计）",
+                                    "该号达标数": _eff_n,
+                                    "结论": "⛔ 必杀" if _is_must5 else (
+                                        "参考" if _is_ref5 else "保留"),
+                                })
+                    _must_rows.sort(key=lambda r: (-int(r["达标杀"]), -int(r["总命中"]),
+                                  r["号码"]))
                     st.session_state["u_must5"] = {
                         "rows": _must_rows, "period": _tgt_p,
                         "detail": _detail5, "conds": _cond_hit5,
@@ -9756,13 +9765,21 @@ def render_fx_board_compare():
                 _M5 = st.session_state.get("u_must5")
                 if _M5:
                     _rows5 = _M5["rows"]
-                    _nm5 = [r for r in _rows5 if r["必杀"]]
+                    # 兼容旧版本存下的行（字段改名）
+                    for _r0 in _rows5:
+                        _r0.setdefault("总命中", _r0.get("合计杀号条数", 0))
+                        _r0.setdefault("达标杀", 0)
+                        _r0.setdefault("达标条件（明细）",
+                                       _r0.get("被哪些条件杀", "—"))
+                        _r0.setdefault("弱条件（不计）", "—")
+                    _is_kill = lambda r: str(r.get("必杀", "")).startswith("⛔")
+                    _nm5 = [r for r in _rows5 if _is_kill(r)]
                     st.markdown(f"#### 筛选结果（{_M5['period'] or ''}　"
                                 f"辅助/佐证 {len(_M5['src'])} 个文件）")
                     st.caption("系统判定如下。要改判就用下面两个下拉："
                                "把必杀改回保留 / 把保留改为必杀；打印与保存以调整后为准。")
-                    _must_str = [r["号码"] for r in _rows5 if r["必杀"]]
-                    _keep_str = [r["号码"] for r in _rows5 if not r["必杀"]]
+                    _must_str = [r["号码"] for r in _rows5 if _is_kill(r)]
+                    _keep_str = [r["号码"] for r in _rows5 if not _is_kill(r)]
                     _fc1, _fc2 = st.columns(2)
                     with _fc1:
                         _to_keep = st.multiselect(
@@ -9782,18 +9799,18 @@ def render_fx_board_compare():
                     _manual = len(_to_keep) + len(_to_kill)
                     st.dataframe(pd.DataFrame(
                         [{"球位": r["球位"], "号码": r["号码"],
-                          "合计杀号条数": r["合计杀号条数"],
+                          "总命中": r["总命中"], "达标杀": r["达标杀"],
                           "分组次数": r["分组次数"],
-                          "必杀": "⛔ 必杀" if r["必杀"] else "",
+                          "必杀": r.get("必杀", ""),
                           "杀号参考": r.get("杀号参考", ""),
                           "依据": r["依据"],
-                          "被哪些条件杀": r["被哪些条件杀"]} for r in _rows5]),
+                          "达标条件": r["达标条件（明细）"]} for r in _rows5]),
                         use_container_width=True, hide_index=True,
                         height=min(460, 60 + 24 * len(_rows5)))
                     _nm5 = [r for r in _rows5 if r["必杀"]]
                     _all_u_nums = sorted(int(r["号码"]) for r in _rows5)
                     _surv_default = [int(r["号码"]) for r in _rows5
-                                     if not r["必杀"]]
+                                     if not _is_kill(r)]
                     _sd_txt = "、".join(f"{x:02d}" for x in _surv_default)
                     st.session_state["_u_surv_default"] = _sd_txt
                     # 结果变了就同步（仅当用户没手工改过：当前值等于上一次的系统默认值）
@@ -9821,7 +9838,7 @@ def render_fx_board_compare():
                     _surv5 = sorted({int(t) for t in re.split(r"[、,，\s]+", _surv_txt or "")
                                      if t.strip().isdigit()})
                     _auto_surv = sorted(int(r["号码"]) for r in _rows5
-                                        if not bool(r["必杀"]))
+                                        if not _is_kill(r))
                     if _surv5 != _auto_surv:
                         st.caption("（剩余号已按你的手工修改显示；"
                                    "系统判定剩余：" +
@@ -9899,9 +9916,10 @@ def render_fx_board_compare():
                         for _r5 in [r for r in _rows5
                                     if str(r["球位"]) == f"第{_b5k}球"]:
                             _m5_txt.append(
-                                f"     {_r5['号码']}　合计{_r5['合计杀号条数']}条　"
-                                f"{'⛔ 必杀' if _r5['必杀'] else '保留'}　"
-                                f"{_r5['依据']}　← {_r5['被哪些条件杀']}")
+                                f"     {_r5['号码']}　达标{_r5['达标杀']}条"
+                            f"（总命中{_r5['总命中']}）　"
+                                f"{(_r5.get('必杀') or '保留')}　"
+                                f"{_r5['依据']}　← {_r5['达标条件（明细）']}")
                         _m5_txt.append("")
                     _m5_txt.append("剩余推荐：" + " ".join(f"{x:02d}" for x in sorted(_surv5)))
                     _m5_txt = "\n".join(_m5_txt)
@@ -9935,13 +9953,15 @@ def render_fx_board_compare():
                                 _nmp = 0
                                 for _bb5 in sorted({r["球位"] for r in _rows5}):
                                     _sub5 = [r for r in _rows5 if r["球位"] == _bb5]
-                                    _kill5 = [r for r in _sub5 if r["必杀"]]
-                                    _keep5 = [r["号码"] for r in _sub5 if not r["必杀"]]
+                                    _kill5 = [r for r in _sub5 if _is_kill(r)]
+                                    _keep5 = [r["号码"] for r in _sub5 if not _is_kill(r)]
                                     _b5t = [f"【并集必杀】{_M5['period'] or ''} · {_bb5}", ""]
                                     _b5t.append("必杀（号码｜合计条数｜依据）：")
                                     for _r5 in _kill5:
-                                        _b5t.append(f"  {_r5['号码']}｜{_r5['合计杀号条数']}条"
-                                                    f"｜{_r5['依据']}｜←{_r5['被哪些条件杀']}")
+                                        _b5t.append(
+                                            f"  {_r5['号码']}｜达标{_r5['达标杀']}条"
+                                            f"｜总命中{_r5['总命中']}条"
+                                            f"｜{_r5['依据']}｜←{_r5['达标条件（明细）']}")
                                     _b5t.append("")
                                     _b5t.append(f"剩余推荐（{len(_keep5)} 个）："
                                                 + " ".join(_keep5))
