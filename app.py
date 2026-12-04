@@ -4105,7 +4105,16 @@ def render_deep_linkage(df_data):
             try: unique_periods.sort(key=lambda x: float(x) if x.replace('.','',1).isdigit() else 0, reverse=True)
             except: unique_periods.sort(reverse=True)
         else: unique_periods = ["暂无数据"]
-        selected_period = st.selectbox("基准期数", unique_periods)
+        # 与多维分析对齐：把「下一期（未开奖）」放到最前面
+        if unique_periods and str(unique_periods[0]).isdigit():
+            _latest9 = str(unique_periods[0])
+            try:
+                _next9 = _latest9[:4] + str(int(_latest9[4:]) + 1).zfill(3)
+            except Exception:
+                _next9 = ""
+            if _next9 and _next9 not in unique_periods:
+                unique_periods = [_next9] + list(unique_periods)
+        selected_period = st.selectbox("基准期数（最新一期=预测下一期）", unique_periods)
     with col3:
         if "门数" in mode:
             _lo, _hi = (1, 3) if "升序" in mode else (1, 5)
@@ -4165,13 +4174,15 @@ def render_deep_linkage(df_data):
                     grouped_data[period_str] = ball_attrs
 
                 sorted_periods = sorted(list(grouped_data.keys()))
-                if selected_period not in sorted_periods:
-                    st.error(f"【{target_file}】里没有 {selected_period} 这一期。"
-                             f"该文件期号范围：{sorted_periods[0]} ~ {sorted_periods[-1]}，"
-                             f"共 {len(sorted_periods)} 期。")
-                    st.stop()
-                target_idx = sorted_periods.index(selected_period)
-                base_attrs = grouped_data[selected_period]
+                _is_pred9 = selected_period not in sorted_periods
+                if _is_pred9:
+                    _base_use9 = sorted_periods[-1]
+                    st.info(f"💡 {selected_period} 尚未开奖：用最新一期 "
+                            f"{_base_use9} 作基准，结果标注为 {selected_period}（与多维分析一致）")
+                else:
+                    _base_use9 = selected_period
+                target_idx = sorted_periods.index(_base_use9)
+                base_attrs = grouped_data[_base_use9]
                 target_combos = list(itertools.combinations(base_attrs, 3))
 
                 if "生肖" in mode: all_possible = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪"]
@@ -4191,7 +4202,11 @@ def render_deep_linkage(df_data):
                         for ball_i in range(7):
                             if next_attrs[ball_i] in freq_dict[ball_i]: freq_dict[ball_i][next_attrs[ball_i]] += 1
 
-                report_lines = [f"========== {mode} 3码联动分析 ==========", f"【基准期数】: {selected_period}", f"【基准开出】: {', '.join(base_attrs)}", f"【联动组合数】: 共生成 {len(target_combos)} 个三码组合", f"【历史命中】: 共找到 {hit_count} 期包含这些组合\n"]
+                report_lines = [f"========== {mode} 3码联动分析 ==========",
+                                f"【基准期数】: {selected_period}",
+                                (f"【基准实际】: {_base_use9}（预测期 {selected_period}）"
+                                 if _is_pred9 else ""),
+                                f"【基准开出】: {', '.join(base_attrs)}", f"【联动组合数】: 共生成 {len(target_combos)} 个三码组合", f"【历史命中】: 共找到 {hit_count} 期包含这些组合\n"]
                 ball_names = ["第1球", "第2球", "第3球", "第4球", "第5球", "第6球", "第7球"]
 
                 # 回测：取基准期的下一期真实开出值，用于高亮命中
