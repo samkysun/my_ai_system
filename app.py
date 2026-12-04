@@ -1687,7 +1687,11 @@ def _multi_ai_ui():
                     st.caption("还没有对碰结果推送。点下面「📨 推送对碰到看板」即可。")
                 else:
                     for _e in _mcb[:30]:
-                        st.markdown(f"- **{_e.get('title')}**（{len(str(_e.get('text') or ''))} 字）")
+                        _first = (str(_e.get('text') or '').splitlines() or [""])[0][:60]
+                        st.markdown(f"- **{_e.get('title')}**  \n"
+                                    f"  <span style='color:#666;font-size:12px'>"
+                                    f"{_first}</span>",
+                                    unsafe_allow_html=True)
                     if st.button("🗑 清空对碰看板", key="mc_board_clear"):
                         try:
                             _board_cloud_delete_source("多维对碰")
@@ -1823,10 +1827,11 @@ def _multi_ai_ui():
                 for _x in _surv_union:
                     _mc_txt.append(f"  {_x:02d} ← " + "、".join(_surv_map[_x]))
                 _mc_txt = "\n".join(_mc_txt)
+                _per_lab = (_target9 if _target9 else "")
                 st.session_state["mc_res"] = {
                     "rows": _rows_mc, "union": _surv_union, "main": _md,
                     "txt": _mc_txt, "map": _surv_map, "pool": (_mlo, _mhi),
-                    "actual": _actual9}
+                    "actual": _actual9, "period": _per_lab}
                 st.success(f"完成：{len(_rows_mc)} 组，去重合计 {len(_surv_union)} 个号"
                            + (f"｜实开 {_actual9:02d}" if _actual9 else ""))
 
@@ -1860,9 +1865,10 @@ def _multi_ai_ui():
                     if st.button("📨 推送对碰到看板", key="mc_push",
                                  use_container_width=True):
                         try:
-                            _board_add("多维对碰",
-                                       f"{datetime.now():%m-%d %H:%M} {_MC['main']}",
-                                       _MC["txt"])
+                            _board_add(
+                                "多维对碰",
+                                f"{_MC.get('period') or ''} {_MC['main']} 对碰",
+                                _MC["txt"])
                             st.success("已推送到「对碰看板」（来源：多维对碰）")
                         except Exception as _e:
                             st.error(f"推送失败：{_e}")
