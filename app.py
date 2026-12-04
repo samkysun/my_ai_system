@@ -884,6 +884,9 @@ def _kill_rows_map(blocks):
     return out
 
 
+_MUST5_VER = "v3-2026-12-04"   # 必杀判定规则版本；改规则就换这个值
+
+
 def _must5_decide(hit5, meta5, th, self_relax_groups=("方位", "物象", "四宝")):
     """⑤ 判定核心：返回 (必杀?, 参考?, 达标数, direct, ok, ref, weak)
     - 相生相克 ≥15 行：单条即必杀；12~14 行：参考
@@ -9834,10 +9837,15 @@ def render_fx_board_compare():
                                 })
 
                     st.session_state["u_must5"] = {
+                        "ver": _MUST5_VER,
                         "rows": _must_rows, "period": _tgt_p,
                         "detail": _detail5, "conds": _cond_hit5,
                         "src": [ _lab(i) for i in _sel5], "surv": sorted(set(_surv_all))}
                 _M5 = st.session_state.get("u_must5")
+                if _M5 and _M5.get("ver") != _MUST5_VER:
+                    st.warning("必杀判定规则已更新，旧结果已作废 —— "
+                               "请重新点上面的「🔎 开始必杀筛选（针对并集）」。")
+                    _M5 = None
                 if _M5:
                     _rows5 = _M5["rows"]
                     # 兼容旧版本存下的行（字段改名）
