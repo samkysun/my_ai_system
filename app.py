@@ -954,7 +954,7 @@ _MUST5_TH = {"生肖": 5, "尾数": 5, "合数": 5, "数字五行": 7,
 _MUST5_REF = {"相生相克": 12, "波色单双": 6, "四宝": 9, "物象": 9}
 
 
-def _must_set_of(blocks, amap, lo=1, hi=49, aux_min=2):
+def _must_set_of(blocks, amap, lo=1, hi=49, aux_min=2, total_min=5):
     """按⑤同一套规则，算某组属性块在 [lo,hi] 里的必杀号
     返回 (必杀集合, 号码→总命中条数)"""
     _ks = kill_summary(blocks) if blocks else []
@@ -987,7 +987,8 @@ def _must_set_of(blocks, amap, lo=1, hi=49, aux_min=2):
         if not _hits:
             continue
         _m, _ref, _neff, _d, _o, _rr, _w = _must5_decide(
-            _hits, _mm, _MUST5_TH, aux_pairs=_aux_pairs, aux_min=aux_min)
+            _hits, _mm, _MUST5_TH, aux_pairs=_aux_pairs, aux_min=aux_min,
+            total_min=total_min)
         if _m:
             _must.add(_x)
     return _must, _cnt
@@ -997,7 +998,7 @@ _MUST5_VER = "v4-2026-12-04"   # 必杀判定规则版本；改规则就换这�
 
 
 def _must5_decide(hit5, meta5, th, self_relax_groups=("方位", "物象", "四宝"),
-                  aux_pairs=(), aux_min=2):
+                  aux_pairs=(), aux_min=2, total_min=5):
     """⑤ 判定核心：返回 (必杀?, 参考?, 达标数, direct, ok, ref, weak)
     - 相生相克 ≥15 行：单条即必杀；12~14 行：参考
     - 近7期一致：单条即必杀；近6期一致：参考
@@ -1036,8 +1037,10 @@ def _must5_decide(hit5, meta5, th, self_relax_groups=("方位", "物象", "四�
     n_eff = len(ok) + len(direct)
     n_tot = len(hit5)
     # 用户口径（2026-12-04）：单条达标即必杀；未达标但有参考项 → 参考；其余保留
-    # 规则：有达标/直接必杀 → 杀；否则「深度联动佐证」≥2 条也杀
-    must = bool(direct) or bool(ok) or (len(link) >= max(1, int(aux_min)))
+    # 规则：达标/直接必杀，或「合计被杀 ≥total_min 条」→ 必杀；
+    #       深度联动佐证仅作参考，不删号
+    must = (bool(direct) or bool(ok)
+            or (len(hit5) >= max(1, int(total_min))))
     isref = (not must) and (bool(ref) or bool(link))
     ref = ref + link
     return must, isref, n_eff, direct, ok, ref, weak
@@ -10187,11 +10190,11 @@ def render_fx_board_compare():
                 _TH5 = _MUST5_TH
                 # 参考线：够不到必杀线、但达到这里的，列为「杀号参考」
                 _REF5 = _MUST5_REF
-                _aux_min5 = st.slider(
-                    "深度联动佐证：同一号码被几条佐证杀才算必杀", 1, 4, 2, 1,
-                    key="u_auxmin5",
-                    help="深度联动（生肖/尾数/门数/段数）没有触发行，"
-                         "按条数计：达到这里设置的数量就判必杀。")
+                _aux_min5 = 2     # 佐证只作参考，不影响必杀
+                _total_min5 = st.slider(
+                    "合计被杀达到几条 → 必杀（不保留）", 3, 10, 5, 1,
+                    key="u_totalmin5",
+                    help="不论是否达标，只要这个号一共被这么多条条件杀到，就不保留。")
                 st.caption(f"当前规则 **{_MUST5_VER}**｜单条达标即必杀"
                            "（相生相克≥15行、近7期一致同样单条必杀）")
                 if _UU5.get("map") and st.button("🔎 开始必杀筛选（针对并集）",
@@ -10271,7 +10274,8 @@ def render_fx_board_compare():
                             _is_must5, _is_ref5, _eff_n, _direct5, _ok5, _ref5, _weak5 = \
                                 _must5_decide(_hit5, _meta5, _TH5,
                                               aux_pairs=_aux_pairs5,
-                                              aux_min=_aux_min5)
+                                              aux_min=_aux_min5,
+                                              total_min=_total_min5)
                             _tot5 = len(_hit5)
                             if not _is_must5:
                                 _surv_all.append(_x5)
@@ -12911,4 +12915,101 @@ def _multi_blocks_for_period(period, order, ball, all_rows, min_l=4, max_l=17):
             keep[k] = None
             out.append(nb)
     return out
+
+
+# =====================================================================
+# 深度联动（生肖/尾数/门数/段数）现场生成：给③自动配套用
+# =====================================================================
+_LINK_COLS = {
+    "生肖": ['G', 'AK', 'BO', 'CS', 'DW', 'FA', 'GE'],
+    "尾数": ['H', 'AL', 'BP', 'CT', 'DX', 'FB', 'GF'],
+    "门数": ['J', 'AN', 'BR', 'CV', 'DZ', 'FD', 'GH'],
+    "段数": ['K', 'AO', 'BS', 'CW', 'EA', 'FE', 'GI'],
+}
+
+
+def _link_blocks_for_period(period, order, attr_kw, ball, pick_num=5,
+                            all_rows=None):
+    """生成某期某球位的「深度联动」杀值块（killref 标记，无触发行）"""
+    from openpyxl.utils import column_index_from_string
+    if attr_kw not in _LINK_COLS:
+        return []
+    rows = all_rows
+    if not rows:
+        try:
+            rows = load_excel_data(
+                ("升序全套.csv" if order == "升序" else "按序全套.csv"), None) or []
+        except Exception:
+            return []
+    cols = _LINK_COLS[attr_kw]
+    idxs = [column_index_from_string(c) - 1 for c in cols]
+
+    def cell(r, ci):
+        if ci >= len(r):
+            return ""
+        v = r[ci]
+        if v is None:
+            return ""
+        try:
+            return str(int(float(v)))
+        except Exception:
+            return str(v).strip()
+
+    grouped = {}
+    order_keys = []
+    for r in rows:
+        if len(r) < 214:
+            continue
+        y = cell(r, 213)
+        pstr = f"{y}{cell(r, 0)}{cell(r, 1)}{cell(r, 2)}".strip()
+        if not pstr or pstr in grouped:
+            continue
+        grouped[pstr] = [cell(r, ci) for ci in idxs]
+        order_keys.append(pstr)
+    if not grouped:
+        return []
+    keys = sorted(grouped.keys())
+    key = str(period)
+    if key not in grouped:
+        # 未开奖期 → 用最新一期作基准
+        key = keys[-1]
+    ti = keys.index(key)
+    base = grouped[key]
+    combos = list(itertools.combinations(base, 3))
+
+    if attr_kw == "生肖":
+        possible = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴",
+                    "鸡", "狗", "猪"]
+        suf = "肖"
+    elif attr_kw == "尾数":
+        possible = [str(i) for i in range(10)]
+        suf = "尾"
+    elif attr_kw == "门数":
+        possible = [f"{i}门" for i in range(1, 6)]
+        suf = ""
+    else:
+        possible = [f"{i}段" for i in range(1, 8)]
+        suf = ""
+
+    freq = {i: {a: 0 for a in possible} for i in range(7)}
+    for i in range(ti):
+        hist = grouped[keys[i]]
+        if any(all(x in hist for x in cb) for cb in combos) and i + 1 < ti:
+            nxt = grouped[keys[i + 1]]
+            for bi in range(7):
+                if nxt[bi] in freq[bi]:
+                    freq[bi][nxt[bi]] += 1
+    bi = int(ball) - 1
+    ranked = sorted(freq[bi].items(), key=lambda x: (-x[1], str(x[0])))
+    kill_names = [nm for nm, _f in ranked[pick_num:]]
+    trg = []
+    for nm in kill_names:
+        val = f"{nm}{suf}" if suf else str(nm)
+        trg.append({"row": "", "n": 0, "up": val, "down": "", "match": "",
+                    "self": False, "hot": False, "near": 0, "kill": val})
+    if not trg:
+        return []
+    return [{"period": key, "order": order, "attr": attr_kw,
+             "ball": str(ball), "base": "", "killref": True,
+             "triggers": trg}]
 
