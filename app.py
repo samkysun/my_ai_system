@@ -12649,12 +12649,6 @@ if not st.session_state.get("logged_in"):
     except Exception:
         pass
 
-if not st.session_state.logged_in:
-    login_page()
-else:
-    main_app()
-
-
 # =====================================================================
 # 多维分析扫描器（供回测复用；与原页面 do_match 同逻辑，输出同格式文本）
 # =====================================================================
@@ -13033,4 +13027,12 @@ def _link_blocks_for_period(period, order, attr_kw, ball, pick_num=5,
     return [{"period": key, "order": order, "attr": attr_kw,
              "ball": str(ball), "base": "", "killref": True,
              "triggers": trg}]
+
+
+
+if not st.session_state.logged_in:
+    login_page()
+else:
+    main_app()
+
 
