@@ -905,7 +905,7 @@ def _must5_decide(hit5, meta5, th, self_relax_groups=("方位", "物象", "四�
             if r >= 15:
                 direct.append((g, v, r, "相生相克≥15行"))
             elif r >= 12:
-                ref.append((g, v, r, "相生相克12~14行"))
+                ref.append((g, v, r, "相生相克12~14行（参考，不杀）"))
             else:
                 weak.append((g, v, r))
             continue
@@ -9739,6 +9739,16 @@ def render_fx_board_compare():
                     _ks5 = kill_summary(_blocks5) if _blocks5 else []
                     _rowsmap5 = _kill_rows_map(_blocks5) if _blocks5 else {}
                     _meta5 = _kill_meta_map(_blocks5) if _blocks5 else {}
+                    # 来源映射：哪条条件来自哪个看板文件
+                    _srcmap5 = {}
+                    for _i5s in _sel5:
+                        try:
+                            for _g9, _v9, _n9, _s9 in kill_summary(
+                                    _parse_cache.get(_i5s, []) or []):
+                                _srcmap5.setdefault((_g9, _v9), set()).add(
+                                    _lab(_i5s))
+                        except Exception:
+                            continue
                     # 条件 → 号码（附带该条件的「触发行数」，如 红波12 → 12）
                     _cond5 = []
                     _force5 = set()      # 相生相克「15 行」直接必杀的号码
@@ -9767,6 +9777,13 @@ def render_fx_board_compare():
                                 "命中并集号数": len(_in5),
                                 "命中并集号码": "、".join(f"{x:02d}" for x in _in5)})
                     _cond_hit5.sort(key=lambda r: (-r["触发行数"], r["属性组"]))
+                    def _src5(_g, _v):
+                        _ss = _srcmap5.get((_g, _v))
+                        if not _ss:
+                            return "?"
+                        _ss = sorted(_ss)
+                        return _ss[0] if len(_ss) == 1 else f"{_ss[0]}等{len(_ss)}个"
+
                     for _r5 in _u_rows:
                         _b5 = int(str(_r5["球位"]).replace("第", "").replace("球", ""))
                         _un5 = list(_base_map5.get(int(_b5), []))
@@ -9794,12 +9811,19 @@ def render_fx_board_compare():
                                     "参考" if _is_ref5 else ""),
                                 "依据": "；".join(_why5) or "—",
                                 "达标条件（明细）": "、".join(
-                                    f"{g}{v}({w})"
+                                    f"{_src5(g, v)}｜{g}{v}({w})"
                                     for g, v, _r, w in (_direct5 + _ok5)) or "—",
                                 "参考条件": "、".join(
-                                    f"{a}{b}({d})" for a, b, c, d in _ref5) or "—",
+                                    f"{_src5(a, b)}｜{a}{b}({d})"
+                                    for a, b, c, d in _ref5) or "—",
                                 "弱条件（不计）": "、".join(
-                                    f"{g}{v}({r}行)" for g, v, r in _weak5) or "—",
+                                    f"{_src5(g, v)}｜{g}{v}({r}行)"
+                                    for g, v, r in _weak5) or "—",
+                                "来源": "；".join(sorted({
+                                    s2 for g, v, _r, _w in (_direct5 + _ok5)
+                                    for s2 in [x for x in
+                                               _srcmap5.get((g, v), {"?"})]
+                                })) or "—",
                             })
                             for _g6, _v6, _r6, _w6 in (_direct5 + _ok5):
                                 _detail5.append({
@@ -9889,6 +9913,7 @@ def render_fx_board_compare():
                           "达标杀": r.get("达标杀", 0),
                           "结论": r.get("必杀") or "保留",
                           "依据": r.get("依据", "—"),
+                          "来源": r.get("来源", "—"),
                           "达标条件": r.get("达标条件（明细）", "—"),
                           "参考条件": r.get("参考条件", "—"),
                           "未达标条件": r.get("弱条件（不计）", "—")}
