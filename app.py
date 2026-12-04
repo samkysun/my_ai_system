@@ -935,6 +935,39 @@ def _kill_rows_map(blocks):
     return out
 
 
+_MUST5_TH = {"生肖": 5, "尾数": 5, "合数": 5, "数字五行": 7,
+             "颜色肖": 12, "福禄寿": 12, "大小肖": 12, "波色": 12,
+             "波色单双": 7, "相生相克": 15, "3模": 12,
+             "方位": 10, "物象": 10, "四宝": 10}
+_MUST5_REF = {"相生相克": 12, "波色单双": 6, "四宝": 9, "物象": 9}
+
+
+def _must_set_of(blocks, amap, lo=1, hi=49):
+    """按⑤同一套规则，算某组属性块在 [lo,hi] 里的必杀号
+    返回 (必杀集合, 号码→总命中条数)"""
+    _ks = kill_summary(blocks) if blocks else []
+    _rm = _kill_rows_map(blocks) if blocks else {}
+    _mm = _kill_meta_map(blocks) if blocks else {}
+    _cond = []
+    for _g, _v, _n, _sv in _ks:
+        try:
+            _nums = set(int(x) for x in kill_to_numbers(_v, amap))
+        except Exception:
+            continue
+        if _nums:
+            _cond.append((_g, _v, _nums, int(_rm.get((_g, _v), 0))))
+    _must, _cnt = set(), {}
+    for _x in range(int(lo), int(hi) + 1):
+        _hits = [(_g, _v, _r) for _g, _v, _nums, _r in _cond if _x in _nums]
+        _cnt[_x] = len(_hits)
+        if not _hits:
+            continue
+        _m, _ref, _neff, _d, _o, _rr, _w = _must5_decide(_hits, _mm, _MUST5_TH)
+        if _m:
+            _must.add(_x)
+    return _must, _cnt
+
+
 _MUST5_VER = "v4-2026-12-04"   # 必杀判定规则版本；改规则就换这个值
 
 
@@ -1655,25 +1688,13 @@ def _multi_ai_ui():
                     _bs += _ev_for(_m.group(1), _m.group(2))
                 return _bs
 
-            def _killcount_of(_blocks):
-                """号码 → 被几条条件杀（同一条件只算一次）"""
-                _seen = {}
-                for _g, _v, _n, _sv in kill_summary(_blocks):
-                    try:
-                        _nums = kill_to_numbers(_v, _amap)
-                    except Exception:
-                        continue
-                    for _x in _nums:
-                        _seen.setdefault(int(_x), set()).add(f"{_g}{_v}")
-                return {_k: len(_v2) for _k, _v2 in _seen.items()}
+            def _mustset_of(_blocks, _lo, _hi):
+                """按⑤同一套规则算必杀号（含参考线/近7一致/相生15行）"""
+                return _must_set_of(_blocks, _amap, _lo, _hi)
 
-            _mc_thr = st.number_input(
-                "每个球位：被杀 ≥N 条才算「杀号」（再拿去对碰）", 1, 17, 5, 1,
-                key="mc_thr",
-                help="1 = 只要被任一条条件杀就算；数值越大越严格。")
             if st.button("▶ 开始对碰计算", type="primary", key="mc_go"):
-                _main_c = _killcount_of(_blocks_of_ball(_md))
-                _main_set = {x for x, c in _main_c.items() if c >= int(_mc_thr)}
+                _mlo, _mhi = _range_of(_md)
+                _main_set, _main_c = _mustset_of(_blocks_of_ball(_md), _mlo, _mhi)
                 _rows_mc, _union = [], {}
                 for _si, _ab, _evs in _slots:
                     if _ab == "（不用）":
@@ -1685,8 +1706,8 @@ def _multi_ai_ui():
                                 _items[int(_x.split(".")[0]) - 1].get("text") or "")
                         except Exception:
                             continue
-                    _aux_c = _killcount_of(_blk)
-                    _aux_set = {x for x, c in _aux_c.items() if c >= int(_mc_thr)}
+                    _alo, _ahi = _range_of(_ab)
+                    _aux_set, _aux_c = _mustset_of(_blk, _alo, _ahi)
                     _pair = sorted(_main_set & _aux_set)
                     for _x in _pair:
                         _union.setdefault(_x, []).append(f"辅助{_si}")
@@ -1701,7 +1722,8 @@ def _multi_ai_ui():
                     })
                 _uni = sorted(_union)
                 _mc_txt = [f"主导 × 辅助 对碰（{_items[0].get('title', '') if _items else ''}）",
-                           f"主导球位：{_md}｜判定：被杀 ≥{int(_mc_thr)} 条才算杀号", ""]
+                           f"主导球位：{_md}｜判定规则：{_MUST5_VER}"
+                           "（单条达标即必杀；相生相克≥15行、近7期一致同样必杀）", ""]
                 for _r in _rows_mc:
                     _mc_txt.append(f"{_r['辅助球位']}：对碰 {_r['对碰个数']} 个 → "
                                    f"{_r['对碰号码（主导/辅助次数）']}")
@@ -9883,12 +9905,9 @@ def render_fx_board_compare():
                     st.caption(f"当前底单：{_UU5.get('period') or ''}　{_scope5}　"
                                f"{len(_base_map5)} 个球位 / {_cnt5} 个号"
                                "　→　辅助/佐证只杀这些号")
-                _TH5 = {"生肖": 5, "尾数": 5, "合数": 5, "数字五行": 7,
-                        "颜色肖": 12, "福禄寿": 12, "大小肖": 12, "波色": 12,
-                        "波色单双": 7, "相生相克": 15, "3模": 12,
-                        "方位": 10, "物象": 10, "四宝": 10}
+                _TH5 = _MUST5_TH
                 # 参考线：够不到必杀线、但达到这里的，列为「杀号参考」
-                _REF5 = {"相生相克": 12, "波色单双": 6, "四宝": 9, "物象": 9}
+                _REF5 = _MUST5_REF
                 st.caption(f"当前规则 **{_MUST5_VER}**｜单条达标即必杀"
                            "（相生相克≥15行、近7期一致同样单条必杀）")
                 if _UU5.get("map") and st.button("🔎 开始必杀筛选（针对并集）",
