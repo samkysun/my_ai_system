@@ -1622,31 +1622,141 @@ def _multi_ai_ui():
                                        range_label=_dom, bounds=_bd)
 
         with _t3:
-            st.caption("把结果交给 AI 做文字解读（可选）")
-            _q = st.text_area(
-                "你想问什么",
-                value="按球位汇总：每个属性要杀什么、必杀号码、保留号码。",
-                height=80, key="multi_q")
-            if st.button("▶ 让 AI 解读", type="primary", key="multi_go"):
-                _ev_text = "\n\n".join(
-                    f"【{e.get('title','')}】\n{(e.get('text') or '')[:1200]}"
-                    for e in _ev_items)
-                with st.spinner("AI 分析中…"):
+            st.markdown("### 🔀 主导球位 × 辅助球位 对碰（去重并集）")
+            st.caption("主导球位 1 个；辅助球位最多 6 个（每个单选，可不选）；"
+                       "每个辅助球位可再选一组佐证文件。"
+                       "计算方式：主导杀号 ∩ 该辅助杀号 = 对碰结果；"
+                       "各辅助结果再取**去重并集**。")
+
+            _main_opts = [k for k in _labels if k.startswith("升序")] or list(_labels)
+            _md = st.selectbox(
+                "★ 主导球位", _main_opts,
+                index=(_main_opts.index(_dom) if _dom in _main_opts else 0),
+                key="mc_main")
+            _aux_opts = ["（不用）"] + [k for k in _labels if k != _md]
+            _ev_labels = ([f"{i + 1}. {e.get('source', '')}｜{e.get('title', '')}"
+                           for i, e in enumerate(_items)] if _items else [])
+
+            _slots = []
+            for _si in range(1, 7):
+                _cc1, _cc2 = st.columns([1, 2])
+                with _cc1:
+                    _ab = st.selectbox(f"辅助球位 {_si}", _aux_opts, index=0,
+                                       key=f"mc_aux_{_si}")
+                with _cc2:
+                    _evs = st.multiselect(f"佐证 {_si}（可多选）", _ev_labels,
+                                          default=[], key=f"mc_ev_{_si}")
+                _slots.append((_si, _ab, _evs))
+
+            def _blocks_of_ball(_k):
+                _m = re.match(r"(升序|按序)第?(\d)球", str(_k))
+                _bs = list(_groups.get(_k) or []) + list(_lib.get(_k) or [])
+                if _m:
+                    _bs += _ev_for(_m.group(1), _m.group(2))
+                return _bs
+
+            def _killcount_of(_blocks):
+                """号码 → 被几条条件杀（同一条件只算一次）"""
+                _seen = {}
+                for _g, _v, _n, _sv in kill_summary(_blocks):
                     try:
-                        _ans, _err = _multi_ai_analyze(_q, _txt, _ev_text)
-                    except Exception as _e:
-                        _ans, _err = None, f"{type(_e).__name__}: {_e}"
-                if _err:
-                    st.warning(_err)
-                elif _ans:
-                    st.session_state["multi_ai_ans"] = _ans
-            _ans = st.session_state.get("multi_ai_ans")
-            if _ans:
-                st.code(_ans, language=None)
-                if st.button("📌 结果放回看板", key="multi_ai_save"):
-                    _board_add("多维分析AI",
-                               f"综合解读 {datetime.now():%m-%d %H:%M}", _ans)
-                    st.success("已放回看板")
+                        _nums = kill_to_numbers(_v, _amap)
+                    except Exception:
+                        continue
+                    for _x in _nums:
+                        _seen.setdefault(int(_x), set()).add(f"{_g}{_v}")
+                return {_k: len(_v2) for _k, _v2 in _seen.items()}
+
+            _mc_thr = st.number_input(
+                "每个球位：被杀 ≥N 条才算「杀号」（再拿去对碰）", 1, 17, 5, 1,
+                key="mc_thr",
+                help="1 = 只要被任一条条件杀就算；数值越大越严格。")
+            if st.button("▶ 开始对碰计算", type="primary", key="mc_go"):
+                _main_c = _killcount_of(_blocks_of_ball(_md))
+                _main_set = {x for x, c in _main_c.items() if c >= int(_mc_thr)}
+                _rows_mc, _union = [], {}
+                for _si, _ab, _evs in _slots:
+                    if _ab == "（不用）":
+                        continue
+                    _blk = _blocks_of_ball(_ab)
+                    for _x in _evs or []:
+                        try:
+                            _blk += _parse_multi_blocks(
+                                _items[int(_x.split(".")[0]) - 1].get("text") or "")
+                        except Exception:
+                            continue
+                    _aux_c = _killcount_of(_blk)
+                    _aux_set = {x for x, c in _aux_c.items() if c >= int(_mc_thr)}
+                    _pair = sorted(_main_set & _aux_set)
+                    for _x in _pair:
+                        _union.setdefault(_x, []).append(f"辅助{_si}")
+                    _rows_mc.append({
+                        "辅助球位": _ab,
+                        "主导杀号数": len(_main_set),
+                        "辅助杀号数": len(_aux_set),
+                        "对碰个数": len(_pair),
+                        "对碰号码（主导/辅助次数）": "、".join(
+                            f"{x:02d}({_main_c.get(x, 0)}/{_aux_c.get(x, 0)})"
+                            for x in _pair) or "—",
+                    })
+                _uni = sorted(_union)
+                _mc_txt = [f"主导 × 辅助 对碰（{_items[0].get('title', '') if _items else ''}）",
+                           f"主导球位：{_md}｜判定：被杀 ≥{int(_mc_thr)} 条才算杀号", ""]
+                for _r in _rows_mc:
+                    _mc_txt.append(f"{_r['辅助球位']}：对碰 {_r['对碰个数']} 个 → "
+                                   f"{_r['对碰号码（主导/辅助次数）']}")
+                _mc_txt.append("")
+                _mc_txt.append(f"去重并集（{len(_uni)} 个）："
+                               + ("、".join(f"{x:02d}" for x in _uni) or "无"))
+                _mc_txt = "\n".join(_mc_txt)
+                st.session_state["mc_res"] = {"rows": _rows_mc, "union": _uni,
+                                              "main": _md, "txt": _mc_txt}
+                st.success(f"对碰完成：去重并集 {len(_uni)} 个号")
+
+            _MC = st.session_state.get("mc_res")
+            if _MC:
+                st.markdown(f"#### 对碰结果（主导 {_MC['main']}）")
+                st.dataframe(pd.DataFrame(_MC["rows"]),
+                             use_container_width=True, hide_index=True)
+                st.markdown(f"**去重并集（{len(_MC['union'])} 个）：**"
+                            + ("　".join(f"{x:02d}" for x in _MC["union"]) or "无"))
+                _p1, _p2, _p3 = st.columns(3)
+                with _p1:
+                    if st.button("📨 推送对碰到看板", key="mc_push",
+                                 use_container_width=True):
+                        try:
+                            _board_add("多维对碰",
+                                       f"{datetime.now():%m-%d %H:%M} {_MC['main']}",
+                                       _MC["txt"])
+                            st.success("已推送到汇总看板（来源：多维对碰）")
+                        except Exception as _e:
+                            st.error(f"推送失败：{_e}")
+                with _p2:
+                    st.download_button("💾 保存（TXT）",
+                                       _MC["txt"].encode("utf-8-sig"),
+                                       file_name=f"对碰_{_MC['main']}.txt",
+                                       mime="text/plain", use_container_width=True,
+                                       key="mc_save")
+                with _p3:
+                    _mc_html = ("<!doctype html><html><head><meta charset='utf-8'>"
+                                "<title>对碰结果</title><style>"
+                                "body{font-family:'Microsoft YaHei',sans-serif;margin:14px}"
+                                ".ln{font-size:13px;line-height:1.8;border-bottom:1px dotted #ccc}"
+                                "button{margin:8px 0;padding:6px 16px}"
+                                "@media print{button{display:none}}"
+                                "</style></head><body>"
+                                f"<h2>对碰结果（主导 {_MC['main']}）</h2>"
+                                "<button onclick=\"window.print()\">🖨 打印</button>"
+                                + "".join(f"<div class='ln'>{ln}</div>"
+                                          for ln in _MC["txt"].splitlines())
+                                + "</body></html>")
+                    st.download_button("🖨 打印（HTML）",
+                                       _mc_html.encode("utf-8"),
+                                       file_name=f"对碰_{_MC['main']}.html",
+                                       mime="text/html", use_container_width=True,
+                                       key="mc_print")
+                st.text_area("对碰清单（可复制）", _MC["txt"], height=200,
+                             key="mc_area")
 
         with st.expander("🔍 解析详情（排查用）", expanded=False):
             _rows_d = []
