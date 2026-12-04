@@ -1871,7 +1871,7 @@ def _multi_ai_ui():
                         "结果": _hit_txt,
                     })
                 _surv_union = sorted(_surv_map)
-                _mc_txt = [f"升序 {_md} × 按序各球 逐组剩余（规则 {_MUST5_VER}）",
+                _mc_txt = [f"{_md} × 按序各球 逐组剩余（规则 {_MUST5_VER}）",
                            f"主导池：{_mlo}~{_mhi}｜主导必杀 {len(_main_set)} 个"]
                 if _actual9 is not None:
                     _mc_txt.append(f"实开（升序{_mb9}球）：{_actual9:02d}")
@@ -1889,7 +1889,9 @@ def _multi_ai_ui():
                 _per_lab = (_target9 if _target9 else "")
                 # 清掉上次的文本框状态，否则会一直显示旧清单
                 st.session_state.pop("mc_area", None)
+                _sig_txt = str(abs(hash(_mc_txt)) % 100000000)
                 st.session_state["mc_res"] = {
+                    "sig": _sig_txt,
                     "rows": _rows_mc, "union": _surv_union, "main": _md,
                     "txt": _mc_txt, "map": _surv_map, "pool": (_mlo, _mhi),
                     "actual": _actual9, "period": _per_lab}
@@ -1956,7 +1958,8 @@ def _multi_ai_ui():
                                        file_name=f"对碰_{_MC['main']}.html",
                                        mime="text/html", use_container_width=True,
                                        key="mc_print")
-                st.text_area("对碰清单（可复制）", _MC["txt"], height=180, key="mc_area")
+                st.text_area("对碰清单（可复制）", _MC["txt"], height=180,
+                             key=f"mc_area_{_MC.get('sig', 'x')}")
 
         with st.expander("🔍 解析详情（排查用）", expanded=False):
             _rows_d = []
@@ -3418,23 +3421,29 @@ def render_multi_analysis(df_data):
 
         _abt = str(st.session_state.get("all_balls_text") or "")
         if _abt:
-            if st.button("📨 按球位推送到看板（汇总 + 对碰）",
-                         use_container_width=True, key="auto_all_push"):
-                _ord2 = ("升序" if selected_file_type == "升序全套" else "按序")
-                _chunks = re.split(r"【第(\d)球】", _abt)
+            _ord2 = ("升序" if selected_file_type == "升序全套" else "按序")
+            _chunks = re.split(r"【第(\d)球】", _abt)
+
+            def _push_balls(_source, _label):
                 _n_push = 0
-                # _chunks = [前言, '1', 内容1, '2', 内容2, ...]
                 for _ci in range(1, len(_chunks) - 1, 2):
                     _bn = _chunks[_ci]
                     _body = _chunks[_ci + 1].strip()
                     if not _body:
                         continue
-                    _title = f"{selected_period} {_ord2} 第{_bn}球"
-                    _board_add("多维分析", _title, _body)      # 汇总看板
-                    _board_add("多维对碰", _title, _body)      # 对碰独立看板
+                    _board_add(_source, f"{selected_period} {_ord2} 第{_bn}球", _body)
                     _n_push += 1
-                st.success(f"已按球位推送 {_n_push} 条"
-                           "（汇总看板 + 对碰看板各一份）")
+                st.success(f"已按球位推送 {_n_push} 条到「{_label}」")
+
+            _pb1, _pb2 = st.columns(2)
+            with _pb1:
+                if st.button("📨 按球位送汇总看板", use_container_width=True,
+                             key="auto_push_sum"):
+                    _push_balls("多维分析", "汇总看板")
+            with _pb2:
+                if st.button("🔀 按球位送对碰看板", use_container_width=True,
+                             key="auto_push_mc"):
+                    _push_balls("多维对碰", "对碰看板")
 
         if st.session_state.get("all_balls_tbl"):
             import pandas as _pdz
