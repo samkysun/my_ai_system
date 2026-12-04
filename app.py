@@ -609,7 +609,7 @@ def _parse_killref_blocks(text):
         if attr in ("数字合", "合数") and not val.endswith("合"):
             val += "合"
         blocks.append({"period": period, "order": order, "attr": attr,
-                       "ball": str(cur_ball), "base": "",
+                       "ball": str(cur_ball), "base": "", "killref": True,
                        "triggers": [{"row": "", "n": 0, "up": val, "down": "",
                                      "match": "", "self": False, "hot": False,
                                      "near": 0, "kill": val}]})
@@ -954,12 +954,24 @@ _MUST5_TH = {"生肖": 5, "尾数": 5, "合数": 5, "数字五行": 7,
 _MUST5_REF = {"相生相克": 12, "波色单双": 6, "四宝": 9, "物象": 9}
 
 
-def _must_set_of(blocks, amap, lo=1, hi=49):
+def _must_set_of(blocks, amap, lo=1, hi=49, aux_min=2):
     """按⑤同一套规则，算某组属性块在 [lo,hi] 里的必杀号
     返回 (必杀集合, 号码→总命中条数)"""
     _ks = kill_summary(blocks) if blocks else []
     _rm = _kill_rows_map(blocks) if blocks else {}
     _mm = _kill_meta_map(blocks) if blocks else {}
+    _aux_pairs = set()
+    for _b in blocks or []:
+        if not _b.get("killref"):
+            continue
+        _grp = _attr_group(_b.get("attr", ""))
+        for _tg in _b.get("triggers") or []:
+            _items, _fp = _kill_items(_grp, _tg.get("up", ""), _tg.get("kill", ""))
+            for _it in _items:
+                if _it:
+                    _g2 = ("生肖" if _it.endswith("肖") else
+                           ("数字五行" if _it.endswith("号") else _grp))
+                    _aux_pairs.add((_group_of_value(_it, _g2), _it))
     _cond = []
     for _g, _v, _n, _sv in _ks:
         try:
@@ -974,7 +986,8 @@ def _must_set_of(blocks, amap, lo=1, hi=49):
         _cnt[_x] = len(_hits)
         if not _hits:
             continue
-        _m, _ref, _neff, _d, _o, _rr, _w = _must5_decide(_hits, _mm, _MUST5_TH)
+        _m, _ref, _neff, _d, _o, _rr, _w = _must5_decide(
+            _hits, _mm, _MUST5_TH, aux_pairs=_aux_pairs, aux_min=aux_min)
         if _m:
             _must.add(_x)
     return _must, _cnt
@@ -983,7 +996,8 @@ def _must_set_of(blocks, amap, lo=1, hi=49):
 _MUST5_VER = "v4-2026-12-04"   # 必杀判定规则版本；改规则就换这个值
 
 
-def _must5_decide(hit5, meta5, th, self_relax_groups=("方位", "物象", "四宝")):
+def _must5_decide(hit5, meta5, th, self_relax_groups=("方位", "物象", "四宝"),
+                  aux_pairs=(), aux_min=2):
     """⑤ 判定核心：返回 (必杀?, 参考?, 达标数, direct, ok, ref, weak)
     - 相生相克 ≥15 行：单条即必杀；12~14 行：参考
     - 近7期一致：单条即必杀；近6期一致：参考
@@ -992,7 +1006,7 @@ def _must5_decide(hit5, meta5, th, self_relax_groups=("方位", "物象", "四�
     - 参考条件：无必杀，且达标 ==2 或存在参考项
     - 只达标 1 条：放宽保留
     """
-    direct, ok, ref, weak = [], [], [], []
+    direct, ok, ref, weak, link = [], [], [], [], []
     for g, v, r in hit5:
         m = meta5.get((g, v), {})
         near = int(m.get("near") or 0)
@@ -1015,13 +1029,17 @@ def _must5_decide(hit5, meta5, th, self_relax_groups=("方位", "物象", "四�
             ok.append((g, v, r, f"{r}行≥{t}"))
         elif near == 6:
             ref.append((g, v, r, "近6期一致"))
+        elif (g, v) in aux_pairs:
+            link.append((g, v, r, "深度联动佐证"))
         else:
             weak.append((g, v, r))
     n_eff = len(ok) + len(direct)
     n_tot = len(hit5)
     # 用户口径（2026-12-04）：单条达标即必杀；未达标但有参考项 → 参考；其余保留
-    must = bool(direct) or bool(ok)
-    isref = (not must) and bool(ref)
+    # 规则：有达标/直接必杀 → 杀；否则「深度联动佐证」≥2 条也杀
+    must = bool(direct) or bool(ok) or (len(link) >= max(1, int(aux_min)))
+    isref = (not must) and (bool(ref) or bool(link))
+    ref = ref + link
     return must, isref, n_eff, direct, ok, ref, weak
 
 
@@ -10169,6 +10187,11 @@ def render_fx_board_compare():
                 _TH5 = _MUST5_TH
                 # 参考线：够不到必杀线、但达到这里的，列为「杀号参考」
                 _REF5 = _MUST5_REF
+                _aux_min5 = st.slider(
+                    "深度联动佐证：同一号码被几条佐证杀才算必杀", 1, 4, 2, 1,
+                    key="u_auxmin5",
+                    help="深度联动（生肖/尾数/门数/段数）没有触发行，"
+                         "按条数计：达到这里设置的数量就判必杀。")
                 st.caption(f"当前规则 **{_MUST5_VER}**｜单条达标即必杀"
                            "（相生相克≥15行、近7期一致同样单条必杀）")
                 if _UU5.get("map") and st.button("🔎 开始必杀筛选（针对并集）",
@@ -10180,6 +10203,20 @@ def render_fx_board_compare():
                     _ks5 = kill_summary(_blocks5) if _blocks5 else []
                     _rowsmap5 = _kill_rows_map(_blocks5) if _blocks5 else {}
                     _meta5 = _kill_meta_map(_blocks5) if _blocks5 else {}
+                    _aux_pairs5 = set()
+                    for _b5x in _blocks5 or []:
+                        if not _b5x.get("killref"):
+                            continue
+                        _g5x = _attr_group(_b5x.get("attr", ""))
+                        for _tg5 in _b5x.get("triggers") or []:
+                            _its5, _ = _kill_items(_g5x, _tg5.get("up", ""),
+                                                   _tg5.get("kill", ""))
+                            for _it5 in _its5:
+                                if _it5:
+                                    _g2x = ("生肖" if _it5.endswith("肖") else
+                                            ("数字五行" if _it5.endswith("号")
+                                             else _g5x))
+                                    _aux_pairs5.add((_group_of_value(_it5, _g2x), _it5))
                     # 来源映射：哪条条件来自哪个看板文件
                     _srcmap5 = {}
                     for _i5s in _sel5:
@@ -10232,7 +10269,9 @@ def render_fx_board_compare():
                             _hit5 = [(g, v, rws) for g, v, nums, _nc, rws in _cond5
                                      if _x5 in nums]
                             _is_must5, _is_ref5, _eff_n, _direct5, _ok5, _ref5, _weak5 = \
-                                _must5_decide(_hit5, _meta5, _TH5)
+                                _must5_decide(_hit5, _meta5, _TH5,
+                                              aux_pairs=_aux_pairs5,
+                                              aux_min=_aux_min5)
                             _tot5 = len(_hit5)
                             if not _is_must5:
                                 _surv_all.append(_x5)
