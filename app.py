@@ -8427,6 +8427,13 @@ def render_freq_page():
         st.caption("选择回测的起止期：每期只用「当期之前」的频率排序，"
                    "再看该期实际开出是否落在前 5/8/10 个里。")
         _pers = [x[0] for x in _seq]
+        _cur_n = len(_fin_load_records(force=True))
+        _bk_n = len(_fin_backup_pull())
+        if _bk_n > _cur_n:
+            st.error(f"⚠️ 云端只有 {_cur_n} 条，GitHub 备份里有 {_bk_n} 条 —— "
+                     "按下面「♻️ 从备份恢复到云端」即可补回。")
+        else:
+            st.caption(f"云端 {_cur_n} 条｜GitHub 备份 {_bk_n} 条")
         _c1b, _c2b = st.columns(2)
         with _c1b:
             _bs = st.selectbox("回测起始期", _pers,
@@ -11522,6 +11529,68 @@ def _fin_rec_label(r):
 def render_finance_page():
     """💰 财务系统"""
     import json as _j
+    with st.expander("🛡 数据备份 / 恢复 / 批量补录（防丢失）", expanded=False):
+        _cur_n = len(_fin_load_records(force=True))
+        _bk_list = _fin_backup_pull()
+        _bk_n = len(_bk_list)
+        if _bk_n > _cur_n:
+            st.error(f"⚠️ 云端只有 {_cur_n} 条，GitHub 备份有 {_bk_n} 条 → "
+                     "点「♻️ 从备份恢复」即可补回。")
+        else:
+            st.caption(f"云端 {_cur_n} 条｜GitHub 备份 {_bk_n} 条")
+        _bc1, _bc2 = st.columns(2)
+        with _bc1:
+            if st.button("☁️ 立即备份到 GitHub", key="fin_bk_now",
+                         use_container_width=True):
+                st.success("已备份" if _fin_backup_push() else "备份失败")
+            if _bk_list:
+                st.download_button("💾 下载备份（JSON）",
+                                   json.dumps({"records": _bk_list},
+                                              ensure_ascii=False, indent=1).encode("utf-8"),
+                                   file_name="财务数据备份.json",
+                                   mime="application/json",
+                                   use_container_width=True, key="fin_bk_dl")
+        with _bc2:
+            if _bk_list and st.button("♻️ 从备份恢复到云端", key="fin_bk_restore",
+                                      use_container_width=True):
+                _have = {str(r.get("id")) for r in _fin_load_records(force=True)}
+                _n = 0
+                for _r in _bk_list:
+                    if str(_r.get("id")) in _have:
+                        continue
+                    if _fin_save_record(_r):
+                        _n += 1
+                st.success(f"已恢复 {_n} 条")
+        st.markdown("##### 📥 批量补录（每行：日期,类型,金额,类别,事由,备注）")
+        _bulk = st.text_area("一行一条", height=110, key="fin_bulk_txt",
+                             placeholder="2026-12-03,支出,170,交通费,夜宵,三人夜宵")
+        if st.button("⬆️ 批量创建", key="fin_bulk_go"):
+            import uuid as _uuid
+            _n2 = 0
+            for _ln in (_bulk or "").splitlines():
+                _f = [x.strip() for x in _ln.replace("，", ",").split(",")]
+                if len(_f) < 3 or not _f[2]:
+                    continue
+                try:
+                    _amt = float(_f[2])
+                except Exception:
+                    continue
+                _rec = {"id": _uuid.uuid4().hex[:12], "kind": _f[1] or "支出",
+                        "date": _f[0], "amount": _amt,
+                        "category": _f[3] if len(_f) > 3 else "其他",
+                        "item": _f[4] if len(_f) > 4 else "",
+                        "note": _f[5] if len(_f) > 5 else "", "place": "",
+                        "created_by": st.session_state.get("username", ""),
+                        "created_by_name": st.session_state.get("real_name", ""),
+                        "payer": st.session_state.get("real_name", ""),
+                        "approver": "", "status": "待核销",
+                        "settle_month": (_f[0] or "")[:7],
+                        "created_at": __import__("datetime").datetime.now().isoformat(timespec="seconds"),
+                        "settled_at": "", "seal": "", "payer_seal": ""}
+                if _fin_save_record(_rec):
+                    _n2 += 1
+            st.success(f"已创建 {_n2} 条")
+
     st.title("💰 财务系统")
     st.caption(f"构建 {_APP_BUILD}　｜　支出 / 收入登记 · 单据照片 · 查询 · "
                f"月度汇总 · 审批核销 · 电子签章")
