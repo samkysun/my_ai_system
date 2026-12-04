@@ -1710,9 +1710,19 @@ def _multi_ai_ui():
                 _m9 = re.search(r"(\d{6,8})", str(_e9.get("title") or ""))
                 if _m9:
                     _per_set.add(_m9.group(1))
+            def _per_plus1(_pp):
+                _pp = str(_pp or "")
+                try:
+                    return _pp[:4] + str(int(_pp[4:]) + 1).zfill(3)
+                except Exception:
+                    return _pp
+
             _per_list = sorted(_per_set, reverse=True)[:40] or [""]
-            _per9 = st.selectbox("★ 期数（主导/辅助/佐证全部锁定这一期）",
+            _per9 = st.selectbox("★ 期数（主导用这一期；按序辅助自动用下一期）",
                                  _per_list, index=0, key="mc_period")
+            _per_aux9 = _per_plus1(_per9)
+            st.caption(f"配套：主导 **{_per9} 升序**　→　辅助/佐证 **{_per_aux9} 按序"
+                       f"（含深度联动 {_per_aux9}）**")
             _main_opts = [f"升序第{i}球" for i in range(1, 7)]
             _aux_names = [f"按序第{i}球" for i in range(1, 7)]
 
@@ -1739,13 +1749,15 @@ def _multi_ai_ui():
                 _mm9 = re.search(r"(\d)球", str(_m9))
                 _mb9 = int(_mm9.group(1)) if _mm9 else 1
                 _per_now = st.session_state.get("mc_period") or ""
+                _per_next = _per_plus1(_per_now)
                 for _si9 in range(1, 7):
                     _aux9 = f"按序第{_si9}球"
                     st.session_state[f"mc_aux_{_si9}"] = _aux9
                     _evs9 = []
                     for _kw9 in ("生肖", "尾数", "门数", "段数"):
-                        for _ord9, _bn9 in (("升序", _mb9), ("按序", _si9)):
-                            _i99 = _ev_index(_ord9, _kw9, _bn9, _per_now)
+                        for _ord9, _bn9, _pp9 in (("升序", _mb9, _per_now),
+                                                  ("按序", _si9, _per_next)):
+                            _i99 = _ev_index(_ord9, _kw9, _bn9, _pp9)
                             if _i99 is not None:
                                 _evs9.append(_ev_label(_i99))
                     st.session_state[f"mc_ev_{_si9}"] = _evs9
@@ -1799,8 +1811,8 @@ def _multi_ai_ui():
 
             if st.button("▶ 开始对碰计算", type="primary", key="mc_go"):
                 _mlo, _mhi = _range_of(_md)
-                _main_set, _main_c = _must_set_of(_blocks_of_ball(_md), _amap,
-                                                  _mlo, _mhi)
+                _main_set, _main_c = _must_set_of(
+                    _blocks_of_ball(_md, _per9), _amap, _mlo, _mhi)
                 # 实开号（用于命中高亮）
                 _per9, _up9, _de9 = _kill_dataset()
                 _mm9 = re.search(r"(\d)球", str(_md))
@@ -1816,7 +1828,7 @@ def _multi_ai_ui():
                 for _si, _ab, _evs in _slots:
                     if _ab == "（不用）":
                         continue
-                    _blk = _blocks_of_ball(_ab)
+                    _blk = _blocks_of_ball(_ab, _per_aux9)
                     for _x in _evs or []:
                         try:
                             _blk += _parse_multi_blocks(
