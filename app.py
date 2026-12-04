@@ -1695,7 +1695,8 @@ def _multi_ai_ui():
             if st.button("▶ 开始对碰计算", type="primary", key="mc_go"):
                 _mlo, _mhi = _range_of(_md)
                 _main_set, _main_c = _mustset_of(_blocks_of_ball(_md), _mlo, _mhi)
-                _rows_mc, _union = [], {}
+                _rows_mc = []
+                _surv_map = {}          # 号码 → 它在哪些组合里活下来
                 for _si, _ab, _evs in _slots:
                     if _ab == "（不用）":
                         continue
@@ -1708,40 +1709,53 @@ def _multi_ai_ui():
                             continue
                     _alo, _ahi = _range_of(_ab)
                     _aux_set, _aux_c = _mustset_of(_blk, _alo, _ahi)
-                    _pair = sorted(_main_set & _aux_set)
-                    for _x in _pair:
-                        _union.setdefault(_x, []).append(f"辅助{_si}")
+                    _pair_kill = set(_main_set) | set(_aux_set)
+                    _surv_j = [x for x in range(_mlo, _mhi + 1)
+                               if x not in _pair_kill]
+                    for _x in _surv_j:
+                        _surv_map.setdefault(_x, []).append(_ab)
                     _rows_mc.append({
-                        "辅助球位": _ab,
-                        "主导杀号数": len(_main_set),
-                        "辅助杀号数": len(_aux_set),
-                        "对碰个数": len(_pair),
-                        "对碰号码（主导/辅助次数）": "、".join(
-                            f"{x:02d}({_main_c.get(x, 0)}/{_aux_c.get(x, 0)})"
-                            for x in _pair) or "—",
+                        "组合": f"{_md} × {_ab}",
+                        "主导杀": len(_main_set),
+                        "辅助杀": len(_aux_set),
+                        "两边都杀": len(set(_main_set) & set(_aux_set)),
+                        "该组剩余数": len(_surv_j),
+                        "该组剩余号码": "、".join(f"{x:02d}" for x in _surv_j) or "无",
                     })
-                _uni = sorted(_union)
-                _mc_txt = [f"主导 × 辅助 对碰（{_items[0].get('title', '') if _items else ''}）",
-                           f"主导球位：{_md}｜判定规则：{_MUST5_VER}"
-                           "（单条达标即必杀；相生相克≥15行、近7期一致同样必杀）", ""]
-                for _r in _rows_mc:
-                    _mc_txt.append(f"{_r['辅助球位']}：对碰 {_r['对碰个数']} 个 → "
-                                   f"{_r['对碰号码（主导/辅助次数）']}")
+                _surv_union = sorted(_surv_map)
+                _mc_txt = [f"升序 {_md} × 按序各球 逐组剩余（规则 {_MUST5_VER}）",
+                           f"主导池：{_mlo}~{_mhi}｜主导必杀 {len(_main_set)} 个", ""]
+                _ks = sorted(_main_set & set(range(_mlo, _mhi + 1)))
+                _mc_txt.append("主导必杀（池内）：" +
+                               ("、".join(f"{x:02d}" for x in _ks) or "无"))
                 _mc_txt.append("")
-                _mc_txt.append(f"去重并集（{len(_uni)} 个）："
-                               + ("、".join(f"{x:02d}" for x in _uni) or "无"))
+                for _r in _rows_mc:
+                    _mc_txt.append(f"{_r['组合']}：剩余 {_r['该组剩余数']} 个 → "
+                                   f"{_r['该组剩余号码']}")
+                _mc_txt.append("")
+                _mc_txt.append(f"各组合剩余的去重合计（{len(_surv_union)} 个）：")
+                for _x in _surv_union:
+                    _mc_txt.append(f"  {_x:02d} ← 来自 " +
+                                   "、".join(_surv_map[_x]))
                 _mc_txt = "\n".join(_mc_txt)
-                st.session_state["mc_res"] = {"rows": _rows_mc, "union": _uni,
-                                              "main": _md, "txt": _mc_txt}
-                st.success(f"对碰完成：去重并集 {len(_uni)} 个号")
+                st.session_state["mc_res"] = {
+                    "rows": _rows_mc, "union": _surv_union, "main": _md,
+                    "txt": _mc_txt, "map": _surv_map, "pool": (_mlo, _mhi)}
+                st.success(f"逐组剩余计算完成："
+                           f"{len(_rows_mc)} 组，去重合计 {len(_surv_union)} 个号")
+
+
 
             _MC = st.session_state.get("mc_res")
             if _MC:
                 st.markdown(f"#### 对碰结果（主导 {_MC['main']}）")
                 st.dataframe(pd.DataFrame(_MC["rows"]),
                              use_container_width=True, hide_index=True)
-                st.markdown(f"**去重并集（{len(_MC['union'])} 个）：**"
-                            + ("　".join(f"{x:02d}" for x in _MC["union"]) or "无"))
+                st.markdown(f"**★ 各组合剩余的去重合计（{len(_MC['union'])} 个）：**")
+                st.dataframe(pd.DataFrame(
+                    [{"号码": f"{x:02d}", "出现在哪些组合的剩余里":
+                      "、".join(_MC["map"].get(x, []))} for x in _MC["union"]]),
+                    use_container_width=True, hide_index=True)
                 _p1, _p2, _p3 = st.columns(3)
                 with _p1:
                     if st.button("📨 推送对碰到看板", key="mc_push",
