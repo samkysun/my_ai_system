@@ -1830,17 +1830,18 @@ def _multi_ai_ui():
                 _mlo, _mhi = _range_of(_md)
                 _main_set, _main_c = _must_set_of(
                     _blocks_of_ball(_md, _per9), _amap, _mlo, _mhi)
-                # 实开号（用于命中高亮）
-                _per9, _up9, _de9 = _kill_dataset()
+                # 实开号：按「当前选择的期数」取；未开奖期则为 None
+                _perL, _upL, _deL = _kill_dataset()
                 _mm9 = re.search(r"(\d)球", str(_md))
                 _mb9 = int(_mm9.group(1)) if _mm9 else 1
-                _idx9 = _per9.index(_per9[-1]) if _per9 else 0
-                _target9 = str(int(_per9[-1]) + 1) if _per9 else ""
                 _actual9 = None
-                for _k9 in range(len(_per9) - 1, -1, -1):
-                    if _per9[_k9] == _target9:
-                        _actual9 = _up9[_k9][_mb9 - 1]
-                        break
+                _target9 = str(_per9)
+                if str(_per9) in _perL:
+                    _kL = _perL.index(str(_per9))
+                    _actual9 = _upL[_kL][_mb9 - 1]
+                else:
+                    # 未开奖期：预测期 = 该期，实开暂缺
+                    _target9 = str(_per9)
                 _rows_mc, _surv_map = [], {}
                 for _si, _ab, _evs in _slots:
                     if _ab == "（不用）":
@@ -1869,6 +1870,8 @@ def _multi_ai_ui():
                         "该组剩余号码": "、".join(f"{x:02d}" for x in _surv_j) or "无",
                         "实开": (f"{_actual9:02d}" if _actual9 is not None else "待开"),
                         "结果": _hit_txt,
+                        "高亮": ("hit" if _hit_txt.startswith("✅") else
+                                 ("miss" if _hit_txt.startswith("❌") else "")),
                     })
                 _surv_union = sorted(_surv_map)
                 _mc_txt = [f"{_md} × 按序各球 逐组剩余（规则 {_MUST5_VER}）",
@@ -1901,15 +1904,17 @@ def _multi_ai_ui():
             _MC = st.session_state.get("mc_res")
             if _MC:
                 st.markdown(f"#### 大组合结果（升序 {_MC['main']}）")
-                _df9 = pd.DataFrame(_MC["rows"])
+                _df9 = pd.DataFrame(_MC["rows"]).drop(columns=["高亮"], errors="ignore")
                 try:
-                    _sty9 = _df9.style.map(
-                        lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
-                                   if v == "✅ 命中" else
-                                   ("background-color:#ffd6d6;color:#a30000;font-weight:bold"
-                                    if v == "❌ 错杀" else "")),
-                        subset=["结果"])
-                    st.dataframe(_sty9, use_container_width=True, hide_index=True)
+                    def _row_style(_row):
+                        _r9 = _MC["rows"][_row.name]
+                        if _r9.get("高亮") == "hit":
+                            return ["background-color:#d4f8d4"] * len(_row)
+                        if _r9.get("高亮") == "miss":
+                            return ["background-color:#ffd6d6"] * len(_row)
+                        return [""] * len(_row)
+                    st.dataframe(_df9.style.apply(_row_style, axis=1),
+                                 use_container_width=True, hide_index=True)
                 except Exception:
                     st.dataframe(_df9, use_container_width=True, hide_index=True)
                 _act = _MC.get("actual")
