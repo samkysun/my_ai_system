@@ -884,7 +884,7 @@ def _kill_rows_map(blocks):
     return out
 
 
-_MUST5_VER = "v3-2026-12-04"   # 必杀判定规则版本；改规则就换这个值
+_MUST5_VER = "v4-2026-12-04"   # 必杀判定规则版本；改规则就换这个值
 
 
 def _must5_decide(hit5, meta5, th, self_relax_groups=("方位", "物象", "四宝")):
@@ -923,9 +923,9 @@ def _must5_decide(hit5, meta5, th, self_relax_groups=("方位", "物象", "四�
             weak.append((g, v, r))
     n_eff = len(ok) + len(direct)
     n_tot = len(hit5)
-    # 用户口径：总共被杀 ≥3 条 → 必须杀；只被杀 1 条 → 放宽保留
-    must = bool(direct) or (n_tot >= 3)
-    isref = (not must) and (n_tot == 2 or bool(ref))
+    # 用户口径（2026-12-04）：单条达标即必杀；未达标但有参考项 → 参考；其余保留
+    must = bool(direct) or bool(ok)
+    isref = (not must) and bool(ref)
     return must, isref, n_eff, direct, ok, ref, weak
 
 
@@ -9781,15 +9781,13 @@ def render_fx_board_compare():
                             if not _is_must5:
                                 _surv_all.append(_x5)
                             if _is_must5:
-                                if _direct5:
-                                    _why5 = ["；".join(f"{g}{v}({w})"
-                                                      for g, v, _r, w in _direct5)]
-                                else:
-                                    _why5 = [f"合计{_tot5}条≥3"]
+                                _why5 = ["；".join(f"{g}{v}({w})"
+                                                  for g, v, _r, w in (_direct5 + _ok5))]
                             elif _is_ref5:
-                                _why5 = [f"合计{_tot5}条（仅参考）"]
+                                _why5 = ["；".join(f"{g}{v}({w})"
+                                                  for g, v, _r, w in _ref5)]
                             else:
-                                _why5 = ["仅1条 → 放宽保留"] if _tot5 == 1 else []
+                                _why5 = []
                             _must_rows.append({
                                 "球位": _r5["球位"], "号码": f"{_x5:02d}",
                                 "总命中": _tot5,
