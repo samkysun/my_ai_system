@@ -9776,10 +9776,6 @@ def render_fx_board_compare():
                             _is_must5, _is_ref5, _eff_n, _direct5, _ok5, _ref5, _weak5 = \
                                 _must5_decide(_hit5, _meta5, _TH5)
                             _tot5 = len(_hit5)
-                            _eff_n = len(_ok5) + len(_direct5)
-                            _is_must5 = bool(_direct5) or (len(_ok5) >= 3)
-                            _is_ref5 = (not _is_must5) and (
-                                len(_ok5) == 2 or bool(_ref5))
                             if not _is_must5:
                                 _surv_all.append(_x5)
                             if _is_must5:
