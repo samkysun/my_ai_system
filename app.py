@@ -919,8 +919,10 @@ def _must5_decide(hit5, meta5, th, self_relax_groups=("方位", "物象", "四�
         else:
             weak.append((g, v, r))
     n_eff = len(ok) + len(direct)
-    must = bool(direct) or (len(ok) >= 3)
-    isref = (not must) and (len(ok) == 2 or bool(ref))
+    n_tot = len(hit5)
+    # 用户口径：总共被杀 ≥3 条 → 必须杀；只被杀 1 条 → 放宽保留
+    must = bool(direct) or (n_tot >= 3)
+    isref = (not must) and (n_tot == 2 or bool(ref))
     return must, isref, n_eff, direct, ok, ref, weak
 
 
@@ -9780,11 +9782,11 @@ def render_fx_board_compare():
                                     _why5 = ["；".join(f"{g}{v}({w})"
                                                       for g, v, _r, w in _direct5)]
                                 else:
-                                    _why5 = [f"达标{_eff_n}条≥3"]
+                                    _why5 = [f"合计{_tot5}条≥3"]
                             elif _is_ref5:
-                                _why5 = [f"达标{_eff_n}条（仅参考）"]
+                                _why5 = [f"合计{_tot5}条（仅参考）"]
                             else:
-                                _why5 = ["仅1条达标 → 放宽保留"] if _eff_n == 1 else []
+                                _why5 = ["仅1条 → 放宽保留"] if _tot5 == 1 else []
                             _must_rows.append({
                                 "球位": _r5["球位"], "号码": f"{_x5:02d}",
                                 "总命中": _tot5,
