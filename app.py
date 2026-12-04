@@ -1437,7 +1437,17 @@ def _multi_ai_ui():
         st.caption("规则：只看触发行；有（杀XXX）只认括号内，否则杀「上」；"
                    "不同球位默认分开。")
 
-        _items = _board_sync_load() or []
+        _items = list(_board_sync_load() or [])
+        # 把「多维对碰」独立看板的条目也并进来，保证③的辅助/佐证能选到
+        try:
+            _seen_mc = {(str(e.get("source")), str(e.get("title"))) for e in _items}
+            for _e_mc in _board_fetch_prefix("多维对碰", 200):
+                _kmc = (str(_e_mc.get("source")), str(_e_mc.get("title")))
+                if _kmc not in _seen_mc:
+                    _items.append(_e_mc)
+                    _seen_mc.add(_kmc)
+        except Exception:
+            pass
         _c1, _c2 = st.columns([1, 2])
         with _c1:
             _src = st.radio("数据来源", ["自动读看板", "手动粘贴"],
