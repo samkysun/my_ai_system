@@ -391,7 +391,8 @@ def _board_cloud_clear():
     if not client:
         return False
     try:
-        client.table(_BOARD_TABLE).delete().neq("source", "__none__").execute()
+        client.table(_BOARD_TABLE).delete().neq("source", "__none__") \
+            .not_.like("source", "财务%").execute()
         return True
     except Exception:
         return False
@@ -11389,12 +11390,47 @@ def _fin_load_records(force=False):
     return items
 
 
+_FIN_BACKUP_FILE = "财务数据备份.json"
+
+
+def _fin_backup_push():
+    """把当前全部记录写一份到 GitHub（保留历史提交，可回滚）"""
+    import json as _j
+    try:
+        recs = _fin_load_records(force=True)
+    except Exception:
+        return False
+    try:
+        txt = _j.dumps({"updated": datetime.now().isoformat(timespec="seconds"),
+                        "records": recs}, ensure_ascii=False, indent=1)
+        return _gh_write_text(_FIN_BACKUP_FILE, txt,
+                              msg=f"finance backup {len(recs)} recs")
+    except Exception:
+        return False
+
+
+def _fin_backup_pull():
+    """从 GitHub 备份读回记录列表"""
+    import json as _j
+    try:
+        txt = _gh_read_text(_FIN_BACKUP_FILE)
+        obj = _j.loads(txt or "{}")
+        return obj.get("records") or []
+    except Exception:
+        return []
+
+
 def _fin_save_record(rec):
     import json as _j
     rec.pop("_updated", None)
     ok = _fin_put(_FIN_SRC_REC, rec["id"],
                   _j.dumps(rec, ensure_ascii=False))
     st.session_state.pop("_fin_rec", None)
+    try:
+        if ok:
+            _fin_backup_push()
+    except Exception:
+        pass
     return ok
 
 
