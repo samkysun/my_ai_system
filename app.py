@@ -557,8 +557,59 @@ _MULTI_RULES = """【硬规则·违反即视为错误】
    ④ 最后一句总体结论"""
 
 
+def _parse_killref_blocks(text):
+    """解析「杀号参考」条目：
+    第N球：杀(生肖 牛；尾数 2；…) | 杀号: 42
+      杀：生肖 牛
+    返回 [{period, order, attr, ball, base, triggers:[{kill:值, n:0, ...}]}]
+    触发行数在杀号参考里没有记录，因此 n 记 0（只作为条件来源展示）。
+    """
+    import re as _re
+    txt = str(text or "")
+    if "杀号参考" not in txt:
+        return []
+    m_head = _re.search(r"【杀号参考[^】]*】([^\n]*)", txt)
+    head = m_head.group(1) if m_head else ""
+    mp = _re.search(r"(\d{5,8})", head) or _re.search(r"(\d{5,8})", txt[:200])
+    period = mp.group(1) if mp else ""
+    order = "按序" if "按序" in head else ("升序" if "升序" in head else "")
+
+    blocks, cur_ball = [], None
+    for line in txt.splitlines():
+        s2 = line.strip()
+        mb = _re.match(r"第(\d)球\s*[:：]", s2)
+        if mb:
+            cur_ball = int(mb.group(1))
+            continue
+        mk = _re.match(r"杀\s*[:：]\s*(.+)$", s2)
+        if not mk or cur_ball is None:
+            continue
+        body = mk.group(1).strip()
+        parts = _re.split(r"\s+", body, maxsplit=1)
+        if len(parts) < 2:
+            continue
+        attr, val = parts[0].strip(), parts[1].strip()
+        # 值补全后缀，便于 kill_to_numbers 识别
+        if attr == "生肖" and not val.endswith("肖"):
+            val += "肖"
+        if attr == "尾数" and not val.endswith("尾"):
+            val += "尾"
+        if attr in ("数字合", "合数") and not val.endswith("合"):
+            val += "合"
+        blocks.append({"period": period, "order": order, "attr": attr,
+                       "ball": str(cur_ball), "base": "",
+                       "triggers": [{"row": "", "n": 0, "up": val, "down": "",
+                                     "match": "", "self": False, "hot": False,
+                                     "near": 0, "kill": val}]})
+    return blocks
+
+
 def _parse_multi_blocks(text):
     """按行解析多维分析报告"""
+    if text and "杀号参考" in str(text)[:200] and "基准行排列" not in str(text):
+        _kb = _parse_killref_blocks(text)
+        if _kb:
+            return _kb
     # 深度联动报告（含【基准期数】）优先按联动格式解析，
     # 这类文件常是单球位（如「第7球」），不能只靠「第1球」判断
     if text and "【基准期数】" in text:
