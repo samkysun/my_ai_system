@@ -1722,7 +1722,7 @@ def _multi_ai_ui():
             except Exception:
                 _per_hist = []
             _per_list = sorted(set(_per_set) | set(_per_hist), reverse=True)[:150] or [""]
-            _per9 = st.selectbox("★ 期数（主导用这一期；按序辅助自动用下一期）",
+            _per9 = st.selectbox("★ 期数（主导/辅助/佐证都用这一期）",
                                  _per_list, index=0, key="mc_period")
             _per_aux9 = _per9
             st.caption(f"配套：主导 **{_per9} 升序**　→　辅助/佐证 **{_per9} 按序**"
@@ -1782,11 +1782,10 @@ def _multi_ai_ui():
                     if _ev_index("按序", _kw9, _si9, _per9) is None:
                         _miss9.append(f"按序{_kw9}第{_si9}球")
             if _miss9:
-                st.warning(f"看板里缺少 **{_per9}** 的这些深度联动文件："
-                           + "、".join(_miss9[:8])
-                           + ("…" if len(_miss9) > 8 else "")
-                           + "。请先去「🔗 深度联动」用同一期跑一遍，"
-                           "点「🔀 按球位送对碰看板」。")
+                st.caption(f"ℹ️ 看板里没有 {_per9} 的部分深度联动佐证"
+                           f"（{len(_miss9)} 个）。深度联动没有「触发行」，"
+                           "按现行规则不参与必杀判定，缺了不影响结果；"
+                           "想补齐可去「🔗 深度联动」用同一期跑一遍。")
             _ev_labels = ([f"{i + 1}. {e.get('source', '')}｜{e.get('title', '')}"
                            for i, e in enumerate(_items)] if _items else [])
             if st.button("↻ 重新自动配套（按当前期数重填佐证）", key="mc_refill"):
