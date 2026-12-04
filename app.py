@@ -4114,16 +4114,20 @@ def render_deep_linkage(df_data):
             try: unique_periods.sort(key=lambda x: float(x) if x.replace('.','',1).isdigit() else 0, reverse=True)
             except: unique_periods.sort(reverse=True)
         else: unique_periods = ["暂无数据"]
-        # 与多维分析对齐：把「下一期（未开奖）」放到最前面
+        # 与多维分析对齐：把「下一期（未开奖）」作为可选，但默认仍选最新已开期
+        _next9 = ""
         if unique_periods and str(unique_periods[0]).isdigit():
             _latest9 = str(unique_periods[0])
             try:
                 _next9 = _latest9[:4] + str(int(_latest9[4:]) + 1).zfill(3)
             except Exception:
                 _next9 = ""
-            if _next9 and _next9 not in unique_periods:
-                unique_periods = [_next9] + list(unique_periods)
-        selected_period = st.selectbox("基准期数（最新一期=预测下一期）", unique_periods)
+        _opts9 = list(unique_periods)
+        if _next9 and _next9 not in _opts9:
+            _opts9 = [f"{_next9}（未开奖·预测）"] + _opts9
+        selected_label = st.selectbox("基准期数", _opts9, index=0 if not _next9 else 1,
+                                      key="dl_period")
+        selected_period = str(selected_label).split("（")[0].strip()
     with col3:
         if "门数" in mode:
             _lo, _hi = (1, 3) if "升序" in mode else (1, 5)
