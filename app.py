@@ -1870,6 +1870,8 @@ def _multi_ai_ui():
                     _mc_txt.append(f"  {_x:02d} ← " + "、".join(_surv_map[_x]))
                 _mc_txt = "\n".join(_mc_txt)
                 _per_lab = (_target9 if _target9 else "")
+                # 清掉上次的文本框状态，否则会一直显示旧清单
+                st.session_state.pop("mc_area", None)
                 st.session_state["mc_res"] = {
                     "rows": _rows_mc, "union": _surv_union, "main": _md,
                     "txt": _mc_txt, "map": _surv_map, "pool": (_mlo, _mhi),
