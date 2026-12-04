@@ -1765,13 +1765,30 @@ def _multi_ai_ui():
             _md = st.selectbox("★ 主导球位（升序 1~6 球）", _main_opts,
                                index=(_main_opts.index(_dom) if _dom in _main_opts else 0),
                                key="mc_main", on_change=_mc_autofill)
-            _sig9 = f"{_per9}|{_md}"
+            _MC_AUTO_VER = "v3"          # 自动配套逻辑版本（换值=强制重填）
+            _sig9 = f"{_MC_AUTO_VER}|{_per9}|{_md}"
             if st.session_state.get("_mc_sig") != _sig9:
                 st.session_state["_mc_sig"] = _sig9
                 _mc_autofill()
 
+            # 缺失提示：同期的按序深度联动没有就提醒去推
+            _miss9 = []
+            for _si9 in range(1, 7):
+                for _kw9 in ("生肖", "尾数", "门数", "段数"):
+                    if _ev_index("按序", _kw9, _si9, _per9) is None:
+                        _miss9.append(f"按序{_kw9}第{_si9}球")
+            if _miss9:
+                st.warning(f"看板里缺少 **{_per9}** 的这些深度联动文件："
+                           + "、".join(_miss9[:8])
+                           + ("…" if len(_miss9) > 8 else "")
+                           + "。请先去「🔗 深度联动」用同一期跑一遍，"
+                           "点「🔀 按球位送对碰看板」。")
             _ev_labels = ([f"{i + 1}. {e.get('source', '')}｜{e.get('title', '')}"
                            for i, e in enumerate(_items)] if _items else [])
+            if st.button("↻ 重新自动配套（按当前期数重填佐证）", key="mc_refill"):
+                _mc_autofill()
+                st.rerun()
+
             _slots = []
             for _si in range(1, 7):
                 _cc1, _cc2 = st.columns([1, 2])
