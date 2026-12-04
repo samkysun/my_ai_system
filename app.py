@@ -1717,7 +1717,11 @@ def _multi_ai_ui():
                 except Exception:
                     return _pp
 
-            _per_list = sorted(_per_set, reverse=True)[:40] or [""]
+            try:
+                _per_hist = [x for x in _kill_dataset()[0][-150:]]
+            except Exception:
+                _per_hist = []
+            _per_list = sorted(set(_per_set) | set(_per_hist), reverse=True)[:150] or [""]
             _per9 = st.selectbox("★ 期数（主导用这一期；按序辅助自动用下一期）",
                                  _per_list, index=0, key="mc_period")
             _per_aux9 = _per9
@@ -1819,13 +1823,28 @@ def _multi_ai_ui():
                     if _ord not in _t9 or f"第{_bn}球" not in _t9:
                         continue
                     _bs += _parse_multi_blocks(str(_e9.get("text") or ""))
-                # 兜底：看板里没有该期文件时，退回全局解析结果
-                if not _bs:
-                    _bs = list(_lib.get(f"{_ord}第{_bn}球") or [])
-                    if not _bs:
-                        _bs = list(_groups.get(f"{_ord}第{_bn}球") or [])
+                if _bs:
+                    return _bs
+                # 看板没有该期报表 → 现场用同款全自动核算生成（带缓存）
+                _cache9 = st.session_state.setdefault("_mc_gen", {})
+                _key9 = (str(_per), _ord, _bn)
+                if _key9 in _cache9:
+                    return _cache9[_key9]
+                try:
+                    _ra9, _fa9 = _scan_build_runner()
+                    _f9 = ("升序全套" if _ord == "升序" else "按序全套")
+                    _rows9 = load_excel_data(_f9 + ".csv", None)
+                    _txt9, _, _ = _auto_run(_f9, _rows9, f"第{_bn}球",
+                                            _KILL_TYPES, _ra9, _fa9,
+                                            period=str(_per), order=_ord)
+                    _bs = _parse_multi_blocks(_txt9)
+                except Exception:
+                    _bs = []
+                _cache9[_key9] = _bs
                 return _bs
 
+            st.caption("提示：若该期看板里没有报表，系统会自动现场生成"
+                       "（每球约 1~3 秒，首次稍慢，之后有缓存）。")
             if st.button("▶ 开始对碰计算", type="primary", key="mc_go"):
                 _mlo, _mhi = _range_of(_md)
                 _main_set, _main_c = _must_set_of(
