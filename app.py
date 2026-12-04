@@ -1488,6 +1488,8 @@ def _multi_ai_ui():
         _labels = sorted(set(_groups.keys()) | set(_lib.keys()),
                          key=lambda x: (x[:2] != "升序", x))
         st.caption(f"已解析 {len(_blocks)} 条属性报告；资料库共 {len(_labels)} 个球位可选")
+        st.info("👉 要做「升序 1 个球位 × 按序 6 个球位」的大组合，"
+                "请点下面的 **③ 大组合对碰（升序×按序）** 标签页。")
 
         # ---- 设置区（常显、紧凑） ----
         # 主导球位必须来自「汇总看板里的文件」：下拉直接列文件，文件名后注明它含哪些球位
@@ -1606,7 +1608,8 @@ def _multi_ai_ui():
             st.error("缺少 _attr_map.csv")
 
         # ---- 三个标签页放结果 ----
-        _t1, _t2, _t3 = st.tabs(["① 单套核算", "② 合并计算", "③ AI 分析"])
+        _t1, _t2, _t3 = st.tabs(["① 单套核算", "② 合并计算",
+                                  "③ 大组合对碰（升序×按序）"])
 
         with _t1:
             st.caption(f"{len(_labels)} 个球位，点标题展开查看")
