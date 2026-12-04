@@ -374,6 +374,18 @@ def _board_cloud_delete(source, title):
         return False
 
 
+def _board_cloud_delete_source(source):
+    """按来源清空（用于清「多维对碰」独立看板）"""
+    client = get_supabase_client()
+    if not client:
+        return False
+    try:
+        client.table(_BOARD_TABLE).delete().eq("source", source).execute()
+        return True
+    except Exception:
+        return False
+
+
 def _board_cloud_clear():
     client = get_supabase_client()
     if not client:
@@ -1658,30 +1670,80 @@ def _multi_ai_ui():
                                        range_label=_dom, bounds=_bd)
 
         with _t3:
-            st.markdown("### 🔀 主导球位 × 辅助球位 对碰（去重并集）")
-            st.caption("主导球位 1 个；辅助球位最多 6 个（每个单选，可不选）；"
-                       "每个辅助球位可再选一组佐证文件。"
-                       "计算方式：主导杀号 ∩ 该辅助杀号 = 对碰结果；"
-                       "各辅助结果再取**去重并集**。")
+            # ---------- 独立看板（不与顶部汇总看板混在一起）----------
+            with st.expander("📋 对碰看板（独立，只存本页结果）", expanded=False):
+                _mcb = _board_fetch_prefix("多维对碰", 100)
+                if not _mcb:
+                    st.caption("还没有对碰结果推送。点下面「📨 推送对碰到看板」即可。")
+                else:
+                    for _e in _mcb[:30]:
+                        st.markdown(f"- **{_e.get('title')}**（{len(str(_e.get('text') or ''))} 字）")
+                    if st.button("🗑 清空对碰看板", key="mc_board_clear"):
+                        try:
+                            _board_cloud_delete_source("多维对碰")
+                        except Exception:
+                            pass
+                        st.success("已清空（刷新后生效）")
+                        st.rerun()
+
+            st.markdown("### 🔀 主导球位 × 辅助球位 对碰（逐组剩余）")
+            st.caption("核算规则与⑤完全相同（必杀/参考/保留不变）；"
+                       "选升序主导球位后，辅助与佐证会自动按规则填好，可再手动调整。")
 
             _main_opts = [k for k in _labels if k.startswith("升序")] or list(_labels)
-            _md = st.selectbox(
-                "★ 主导球位", _main_opts,
-                index=(_main_opts.index(_dom) if _dom in _main_opts else 0),
-                key="mc_main")
-            _aux_opts = ["（不用）"] + [k for k in _labels if k != _md]
+            _aux_names = [k for k in _labels if k.startswith("按序")]
+
+            def _ev_index(_order, _attr_kw, _ball_no):
+                for _i9, _e9 in enumerate(_items):
+                    _src9 = str(_e9.get("source") or "")
+                    if ("深度联动" not in _src9) and (_src9 != "多维对碰"):
+                        continue
+                    _t9 = str(_e9.get("title") or "")
+                    if (_order in _t9 and _attr_kw in _t9
+                            and (f"第{_ball_no}球" in _t9 or f"{_ball_no}球" in _t9)):
+                        return _i9
+                return None
+
+            def _ev_label(_i9):
+                _e9 = _items[_i9]
+                return f"{_i9 + 1}. {_e9.get('source', '')}｜{_e9.get('title', '')}"
+
+            def _mc_autofill():
+                """按主导球位，自动填 6 个辅助球位与各自佐证"""
+                _m9 = st.session_state.get("mc_main") or ""
+                _mm9 = re.search(r"(\d)球", str(_m9))
+                _mb9 = int(_mm9.group(1)) if _mm9 else 1
+                for _si9 in range(1, 7):
+                    _aux9 = (f"按序第{_si9}球" if f"按序第{_si9}球" in _labels
+                             else "（不用）")
+                    st.session_state[f"mc_aux_{_si9}"] = _aux9
+                    _evs9 = []
+                    for _kw9 in ("生肖", "尾数", "门数", "段数"):
+                        for _ord9, _bn9 in (("升序", _mb9), ("按序", _si9)):
+                            _i99 = _ev_index(_ord9, _kw9, _bn9)
+                            if _i99 is not None:
+                                _evs9.append(_ev_label(_i99))
+                    st.session_state[f"mc_ev_{_si9}"] = _evs9
+
+            _md = st.selectbox("★ 主导球位（升序 1~6 球）", _main_opts,
+                               index=(_main_opts.index(_dom) if _dom in _main_opts else 0),
+                               key="mc_main", on_change=_mc_autofill)
+            if st.session_state.get("_mc_sig") != _md:
+                st.session_state["_mc_sig"] = _md
+                _mc_autofill()
+
             _ev_labels = ([f"{i + 1}. {e.get('source', '')}｜{e.get('title', '')}"
                            for i, e in enumerate(_items)] if _items else [])
-
             _slots = []
             for _si in range(1, 7):
                 _cc1, _cc2 = st.columns([1, 2])
                 with _cc1:
-                    _ab = st.selectbox(f"辅助球位 {_si}", _aux_opts, index=0,
-                                       key=f"mc_aux_{_si}")
+                    _ab = st.selectbox(f"辅助球位 {_si}", ["（不用）"] + _aux_names,
+                                       index=0, key=f"mc_aux_{_si}")
                 with _cc2:
-                    _evs = st.multiselect(f"佐证 {_si}（可多选）", _ev_labels,
-                                          default=[], key=f"mc_ev_{_si}")
+                    _evs = st.multiselect(f"佐证 {_si}（自动填好，可增减）",
+                                          _ev_labels, default=[],
+                                          key=f"mc_ev_{_si}")
                 _slots.append((_si, _ab, _evs))
 
             def _blocks_of_ball(_k):
@@ -1691,15 +1753,22 @@ def _multi_ai_ui():
                     _bs += _ev_for(_m.group(1), _m.group(2))
                 return _bs
 
-            def _mustset_of(_blocks, _lo, _hi):
-                """按⑤同一套规则算必杀号（含参考线/近7一致/相生15行）"""
-                return _must_set_of(_blocks, _amap, _lo, _hi)
-
             if st.button("▶ 开始对碰计算", type="primary", key="mc_go"):
                 _mlo, _mhi = _range_of(_md)
-                _main_set, _main_c = _mustset_of(_blocks_of_ball(_md), _mlo, _mhi)
-                _rows_mc = []
-                _surv_map = {}          # 号码 → 它在哪些组合里活下来
+                _main_set, _main_c = _must_set_of(_blocks_of_ball(_md), _amap,
+                                                  _mlo, _mhi)
+                # 实开号（用于命中高亮）
+                _per9, _up9, _de9 = _kill_dataset()
+                _mm9 = re.search(r"(\d)球", str(_md))
+                _mb9 = int(_mm9.group(1)) if _mm9 else 1
+                _idx9 = _per9.index(_per9[-1]) if _per9 else 0
+                _target9 = str(int(_per9[-1]) + 1) if _per9 else ""
+                _actual9 = None
+                for _k9 in range(len(_per9) - 1, -1, -1):
+                    if _per9[_k9] == _target9:
+                        _actual9 = _up9[_k9][_mb9 - 1]
+                        break
+                _rows_mc, _surv_map = [], {}
                 for _si, _ab, _evs in _slots:
                     if _ab == "（不用）":
                         continue
@@ -1711,54 +1780,71 @@ def _multi_ai_ui():
                         except Exception:
                             continue
                     _alo, _ahi = _range_of(_ab)
-                    _aux_set, _aux_c = _mustset_of(_blk, _alo, _ahi)
+                    _aux_set, _aux_c = _must_set_of(_blk, _amap, _alo, _ahi)
                     _pair_kill = set(_main_set) | set(_aux_set)
-                    _surv_j = [x for x in range(_mlo, _mhi + 1)
-                               if x not in _pair_kill]
+                    _surv_j = [x for x in range(_mlo, _mhi + 1) if x not in _pair_kill]
                     for _x in _surv_j:
                         _surv_map.setdefault(_x, []).append(_ab)
+                    _hit_txt = ""
+                    if _actual9 is not None:
+                        _hit_txt = ("✅ 命中" if _actual9 in _surv_j else "❌ 错杀")
                     _rows_mc.append({
                         "组合": f"{_md} × {_ab}",
-                        "主导杀": len(_main_set),
-                        "辅助杀": len(_aux_set),
+                        "主导杀": len(_main_set), "辅助杀": len(_aux_set),
                         "两边都杀": len(set(_main_set) & set(_aux_set)),
                         "该组剩余数": len(_surv_j),
                         "该组剩余号码": "、".join(f"{x:02d}" for x in _surv_j) or "无",
+                        "实开": (f"{_actual9:02d}" if _actual9 is not None else "待开"),
+                        "结果": _hit_txt,
                     })
                 _surv_union = sorted(_surv_map)
                 _mc_txt = [f"升序 {_md} × 按序各球 逐组剩余（规则 {_MUST5_VER}）",
-                           f"主导池：{_mlo}~{_mhi}｜主导必杀 {len(_main_set)} 个", ""]
-                _ks = sorted(_main_set & set(range(_mlo, _mhi + 1)))
-                _mc_txt.append("主导必杀（池内）：" +
-                               ("、".join(f"{x:02d}" for x in _ks) or "无"))
+                           f"主导池：{_mlo}~{_mhi}｜主导必杀 {len(_main_set)} 个"]
+                if _actual9 is not None:
+                    _mc_txt.append(f"实开（升序{_mb9}球）：{_actual9:02d}")
                 _mc_txt.append("")
                 for _r in _rows_mc:
-                    _mc_txt.append(f"{_r['组合']}：剩余 {_r['该组剩余数']} 个 → "
-                                   f"{_r['该组剩余号码']}")
+                    _mc_txt.append(f"{_r['组合']}：剩 {_r['该组剩余数']} 个 → "
+                                   f"{_r['该组剩余号码']}"
+                                   + (f"　实开{_r['实开']} {_r['结果']}"
+                                      if _r["结果"] else ""))
                 _mc_txt.append("")
                 _mc_txt.append(f"各组合剩余的去重合计（{len(_surv_union)} 个）：")
                 for _x in _surv_union:
-                    _mc_txt.append(f"  {_x:02d} ← 来自 " +
-                                   "、".join(_surv_map[_x]))
+                    _mc_txt.append(f"  {_x:02d} ← " + "、".join(_surv_map[_x]))
                 _mc_txt = "\n".join(_mc_txt)
                 st.session_state["mc_res"] = {
                     "rows": _rows_mc, "union": _surv_union, "main": _md,
-                    "txt": _mc_txt, "map": _surv_map, "pool": (_mlo, _mhi)}
-                st.success(f"逐组剩余计算完成："
-                           f"{len(_rows_mc)} 组，去重合计 {len(_surv_union)} 个号")
-
-
+                    "txt": _mc_txt, "map": _surv_map, "pool": (_mlo, _mhi),
+                    "actual": _actual9}
+                st.success(f"完成：{len(_rows_mc)} 组，去重合计 {len(_surv_union)} 个号"
+                           + (f"｜实开 {_actual9:02d}" if _actual9 else ""))
 
             _MC = st.session_state.get("mc_res")
             if _MC:
-                st.markdown(f"#### 对碰结果（主导 {_MC['main']}）")
-                st.dataframe(pd.DataFrame(_MC["rows"]),
-                             use_container_width=True, hide_index=True)
-                st.markdown(f"**★ 各组合剩余的去重合计（{len(_MC['union'])} 个）：**")
+                st.markdown(f"#### 大组合结果（升序 {_MC['main']}）")
+                _df9 = pd.DataFrame(_MC["rows"])
+                try:
+                    _sty9 = _df9.style.map(
+                        lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                                   if v == "✅ 命中" else
+                                   ("background-color:#ffd6d6;color:#a30000;font-weight:bold"
+                                    if v == "❌ 错杀" else "")),
+                        subset=["结果"])
+                    st.dataframe(_sty9, use_container_width=True, hide_index=True)
+                except Exception:
+                    st.dataframe(_df9, use_container_width=True, hide_index=True)
+                _act = _MC.get("actual")
+                _uni = _MC["union"]
+                st.markdown(f"**★ 去重合计（{len(_uni)} 个）**"
+                            + (f"　实开 {_act:02d} "
+                               + ("✅ 在合计里" if _act in _uni else "❌ 被错杀")
+                               if _act is not None else ""))
                 st.dataframe(pd.DataFrame(
-                    [{"号码": f"{x:02d}", "出现在哪些组合的剩余里":
-                      "、".join(_MC["map"].get(x, []))} for x in _MC["union"]]),
-                    use_container_width=True, hide_index=True)
+                    [{"号码": f"{x:02d}",
+                      "状态": ("✅ 实开" if _act is not None and x == _act else ""),
+                      "出现在哪些组合": "、".join(_MC["map"].get(x, []))}
+                     for x in _uni]), use_container_width=True, hide_index=True)
                 _p1, _p2, _p3 = st.columns(3)
                 with _p1:
                     if st.button("📨 推送对碰到看板", key="mc_push",
@@ -1767,7 +1853,7 @@ def _multi_ai_ui():
                             _board_add("多维对碰",
                                        f"{datetime.now():%m-%d %H:%M} {_MC['main']}",
                                        _MC["txt"])
-                            st.success("已推送到汇总看板（来源：多维对碰）")
+                            st.success("已推送到「对碰看板」（来源：多维对碰）")
                         except Exception as _e:
                             st.error(f"推送失败：{_e}")
                 with _p2:
@@ -1781,10 +1867,9 @@ def _multi_ai_ui():
                                 "<title>对碰结果</title><style>"
                                 "body{font-family:'Microsoft YaHei',sans-serif;margin:14px}"
                                 ".ln{font-size:13px;line-height:1.8;border-bottom:1px dotted #ccc}"
-                                "button{margin:8px 0;padding:6px 16px}"
                                 "@media print{button{display:none}}"
                                 "</style></head><body>"
-                                f"<h2>对碰结果（主导 {_MC['main']}）</h2>"
+                                f"<h2>对碰结果（{_MC['main']}）</h2>"
                                 "<button onclick=\"window.print()\">🖨 打印</button>"
                                 + "".join(f"<div class='ln'>{ln}</div>"
                                           for ln in _MC["txt"].splitlines())
@@ -1794,8 +1879,7 @@ def _multi_ai_ui():
                                        file_name=f"对碰_{_MC['main']}.html",
                                        mime="text/html", use_container_width=True,
                                        key="mc_print")
-                st.text_area("对碰清单（可复制）", _MC["txt"], height=200,
-                             key="mc_area")
+                st.text_area("对碰清单（可复制）", _MC["txt"], height=180, key="mc_area")
 
         with st.expander("🔍 解析详情（排查用）", expanded=False):
             _rows_d = []
@@ -3255,6 +3339,26 @@ def render_multi_analysis(df_data):
                        f"{sum(x['触发行'] for x in _tbl)} 条触发行、"
                        f"达标 {sum(x['达标'] for x in _tbl)} 条")
 
+        _abt = str(st.session_state.get("all_balls_text") or "")
+        if _abt:
+            if st.button("📨 按球位推送到看板（汇总 + 对碰）",
+                         use_container_width=True, key="auto_all_push"):
+                _ord2 = ("升序" if selected_file_type == "升序全套" else "按序")
+                _chunks = re.split(r"【第(\d)球】", _abt)
+                _n_push = 0
+                # _chunks = [前言, '1', 内容1, '2', 内容2, ...]
+                for _ci in range(1, len(_chunks) - 1, 2):
+                    _bn = _chunks[_ci]
+                    _body = _chunks[_ci + 1].strip()
+                    if not _body:
+                        continue
+                    _title = f"{selected_period} {_ord2} 第{_bn}球"
+                    _board_add("多维分析", _title, _body)      # 汇总看板
+                    _board_add("多维对碰", _title, _body)      # 对碰独立看板
+                    _n_push += 1
+                st.success(f"已按球位推送 {_n_push} 条"
+                           "（汇总看板 + 对碰看板各一份）")
+
         if st.session_state.get("all_balls_tbl"):
             import pandas as _pdz
             _d = _pdz.DataFrame(st.session_state["all_balls_tbl"])
@@ -4130,7 +4234,10 @@ def render_deep_linkage(df_data):
                 if _parts:
                     for _title, _body in _parts:
                         _board_add("深度联动", _title, _body)
-                    st.success(f"已按球位送出 {len(_parts)} 条")
+                        # 同时写一份到「多维对碰」独立看板，供③自动挑佐证
+                        _board_add("多维对碰", _title, _body)
+                    st.success(f"已按球位送出 {len(_parts)} 条"
+                               "（汇总看板 + 对碰看板各一份）")
                 else:
                     st.warning("没有识别到球位行")
 
@@ -12345,3 +12452,287 @@ if not st.session_state.logged_in:
     login_page()
 else:
     main_app()
+
+
+# =====================================================================
+# 多维分析扫描器（供回测复用；与原页面 do_match 同逻辑，输出同格式文本）
+# =====================================================================
+_MULTI_ATTR_MAP = {
+    "数字五行": 6, "生肖": 7, "尾数": 8, "数字合": 9, "门数": 10, "段数": 11,
+    "单双组合": 12, "单双笔": 13, "独合字": 14, "单双头": 15, "单双": 16,
+    "波单双": 17, "生肖五行": 18, "颜色肖": 19, "四宝": 20, "物象": 21,
+    "波色": 22, "阴阳": 23, "家野": 24, "天地": 25, "阴阳天地": 26,
+    "吉凶": 27, "男女": 28, "方位": 29, "3模": 30, "尾五行": 31,
+    "福禄寿": 32, "大小肖": 33,
+    "生肖五行相生": 18, "生肖五行相克": 18, "数字五行相生": 6,
+    "数字五行相克": 6, "尾五行相生": 31, "尾五行相克": 31,
+    "生肖五行与数字五行相生": 18, "生肖五行与数字五行相克": 18,
+    "数字五行与生肖五行相生": 6, "数字五行与生肖五行相克": 6,
+}
+_CROSS_SHENG = {"金": ["土", "水"], "木": ["水", "火"], "水": ["金", "木"],
+                "火": ["木", "土"], "土": ["火", "金"]}
+_CROSS_KE = {"金": ["木", "火"], "木": ["土", "金"], "水": ["火", "土"],
+             "火": ["金", "水"], "土": ["水", "木"]}
+_WX_OF = {"鼠": "水", "牛": "土", "虎": "木", "兔": "木", "龙": "土",
+          "蛇": "火", "马": "火", "羊": "土", "猴": "金", "鸡": "金",
+          "狗": "土", "猪": "水"}
+
+
+def _mclean(v):
+    if v is None:
+        return ""
+    try:
+        return str(int(float(v)))
+    except Exception:
+        return str(v).replace("\r", "").replace("\n", "").replace(" ", "").strip()
+
+
+def _mwx(s):
+    core = str(s).replace("肖", "").replace("号", "").replace("尾", "")
+    return _WX_OF.get(core, core)
+
+
+def _multi_scan_report(all_rows, target_row_idx, attr_name, attr_base_col,
+                       ball_n, min_l, max_l, only_ball=None):
+    """返回报告文本（含基准行排列与触发行），供 _parse_multi_blocks 解析"""
+    from openpyxl.utils import get_column_letter
+    is_cross_mode = attr_name in ("生肖五行与数字五行相生", "生肖五行与数字五行相克",
+                                  "数字五行与生肖五行相生", "数字五行与生肖五行相克")
+    is_zodiac_to_num = attr_name.startswith("生肖")
+    is_cross_sheng = "相生" in attr_name
+    is_cross_ke = "相克" in attr_name
+    is_sheng_mode = ("相生" in attr_name) and not is_cross_mode
+    is_ke_mode = ("相克" in attr_name) and not is_cross_mode
+    is_normal_mode = not (is_sheng_mode or is_ke_mode) and not is_cross_mode
+    wx_suffix = ("号" if ("数字" in attr_name or "号" in attr_name)
+                 else ("尾" if "尾" in attr_name
+                       else ("肖" if "肖" in attr_name else "")))
+
+    def col_idx(letter):
+        from openpyxl.utils import column_index_from_string
+        return column_index_from_string(letter) - 1
+
+    def col_data(ci):
+        return [_mclean(r[ci]) if ci < len(r) else "" for r in all_rows]
+
+    ball_cols = [get_column_letter(attr_base_col + (x - 1) * 30) for x in range(1, 8)]
+    ref_letter = ball_cols[ball_n - 1]
+    ref = col_data(col_idx(ref_letter))
+
+    def check_match(a, b):
+        if is_cross_mode:
+            if is_cross_sheng:
+                return b in _CROSS_SHENG.get(a, [])
+            if is_cross_ke:
+                return b in _CROSS_KE.get(a, [])
+        if is_normal_mode:
+            return a == b
+        ca, cb = _mwx(a), _mwx(b)
+        child = {"金": "水", "水": "木", "木": "火", "火": "土", "土": "金"}
+        mother = {"金": "土", "土": "火", "火": "木", "木": "水", "水": "金"}
+        ke = {"金": "木", "木": "土", "土": "水", "水": "火", "火": "金"}
+        if is_sheng_mode:
+            return (child.get(ca) == cb) or (mother.get(ca) == cb)
+        if is_ke_mode:
+            return (ke.get(ca) == cb) or (ke.get(cb) == ca)
+        return False
+
+    template, _tinfo = [], []
+    for r in range(target_row_idx, len(ref)):
+        if ref[r]:
+            template.append(ref[r])
+            _tinfo.append((r + 1, ref[r]))
+        if len(template) >= max_l:
+            break
+    if len(template) < min_l:
+        return ""
+
+    lines = []
+    for n in range(1, 8):
+        if only_ball is not None and n != int(only_ball):
+            continue
+        tgt_base = ((6 if is_zodiac_to_num else 18) if is_cross_mode else attr_base_col)
+        col_name = get_column_letter(tgt_base + (n - 1) * 30)
+        ci = col_idx(col_name)
+        data = col_data(ci)
+        valid = [(r, data[r]) for r in range(2, len(data)) if data[r]]
+        if is_cross_mode or is_sheng_mode or is_ke_mode:
+            wx_ci = col_idx(get_column_letter(6 + (n - 1) * 30))
+            valid = [(r, v) for (r, v) in valid
+                     if wx_ci < len(all_rows[r]) and _mclean(all_rows[r][wx_ci])]
+        vc = len(valid)
+        if vc < min_l:
+            continue
+        is_self = (col_name == ref_letter)
+        # 普通相等模式：先按 template[0] 过滤候选；相生/相克必须全量扫
+        if is_normal_mode:
+            _t0 = template[0] if template else None
+            _cand = [k2 for k2 in range(vc) if valid[k2][1] == _t0]
+        else:
+            _cand = list(range(vc))
+        _ci = 0
+        while _ci < len(_cand):
+            k = _cand[_ci]
+            if k > vc - min_l:
+                break
+            hit = 0
+            for j in range(vc - k):
+                if j >= len(template):
+                    break
+                if j > 0 and valid[k + j][0] != valid[k + j - 1][0] + 1:
+                    break
+                if not check_match(template[j], valid[k + j][1]):
+                    break
+                hit = j + 1
+            if hit >= min_l:
+                sr = valid[k][0]
+                er = valid[k + hit - 1][0]
+
+                def ctx(ri):
+                    if ri < 0 or ri >= len(data):
+                        return "无"
+                    v = data[ri]
+                    if not v:
+                        return "空"
+                    if is_cross_mode:
+                        return f"{v}{'号' if is_zodiac_to_num else '肖'}"
+                    if v in _WX_OF:
+                        return v + "肖"
+                    if v in ("金", "木", "水", "火", "土"):
+                        return v + wx_suffix
+                    if v.isdigit() and wx_suffix == "尾":
+                        return f"{v}尾"
+                    return v
+
+                w1, w2 = ctx(sr - 1), ctx(er + 1)
+                actual = "".join(valid[k + j][1] for j in range(hit))
+                disp1, kill_str = w1, ""
+                if is_cross_mode or is_sheng_mode or is_ke_mode:
+                    core = (w1.replace("号", "").replace("肖", "")[0]
+                            if is_cross_mode else _mwx(w1))
+                    t_suf = (("肖" if is_zodiac_to_num else "号")
+                             if is_cross_mode else wx_suffix)
+                    if is_cross_sheng or is_sheng_mode:
+                        if is_cross_mode:
+                            rule = "".join(f"{x}{t_suf}"
+                                           for x in _CROSS_SHENG.get(core, []))
+                        else:
+                            rule = {"金": f"水{wx_suffix}土{wx_suffix}",
+                                    "木": f"水{wx_suffix}火{wx_suffix}",
+                                    "水": f"金{wx_suffix}木{wx_suffix}",
+                                    "火": f"土{wx_suffix}木{wx_suffix}",
+                                    "土": f"金{wx_suffix}火{wx_suffix}"}.get(core, "")
+                        if rule:
+                            disp1 = f"{w1} (生{rule})"
+                            kill_str = f" (杀{rule})"
+                    else:
+                        if is_cross_mode:
+                            rule = "".join(f"{x}{t_suf}"
+                                           for x in _CROSS_KE.get(core, []))
+                        else:
+                            rule = {"金": f"火{wx_suffix}木{wx_suffix}",
+                                    "木": f"土{wx_suffix}金{wx_suffix}",
+                                    "水": f"火{wx_suffix}土{wx_suffix}",
+                                    "火": f"水{wx_suffix}金{wx_suffix}",
+                                    "土": f"木{wx_suffix}水{wx_suffix}"}.get(core, "")
+                        if rule:
+                            disp1 = f"{w1} (克{rule})"
+                            kill_str = f" (杀{rule})"
+                detail = f"上:{disp1} (匹配:{actual}) 下:{w2}{kill_str}"
+                if is_self:
+                    detail += " [自身参考列匹配]"
+                if str(w1).strip() not in ("空", "无", "", "0", "0.0", "None", "nan"):
+                    if er + 1 <= 25:
+                        lines.append(f"触发行：{n}球({col_name}) 行{sr + 1}-{er + 1}"
+                                     f"({hit}行)近{hit}期一致: {detail}")
+                    else:
+                        lines.append(f"触发行：{n}球({col_name}) 行{sr + 1}-{er + 1}"
+                                     f"({hit}行): {detail}")
+                # 命中后跳过整个窗口
+                while _ci < len(_cand) and _cand[_ci] < k + hit:
+                    _ci += 1
+                continue
+            # 未命中：试下一个候选
+            _ci += 1
+    if not lines:
+        return ""
+    head = []
+    for r in range(target_row_idx, len(ref)):
+        if ref[r]:
+            head.append(f"{ref_letter}{r + 1}:{ref[r]}")
+        if len(head) >= max_l:
+            break
+    return (f"【基准行排列】({len(head)}行): {', '.join(head)}\n\n"
+            + "\n".join(lines) + "\n")
+
+
+_REPLAY_ROWS = {"生肖": 6, "尾数": 6, "数字合": 8, "颜色肖": 12, "波色": 12,
+                "物象": 10, "四宝": 10, "3模": 12, "大小肖": 12, "波单双": 7,
+                "阴阳天地": 10, "尾五行": 8, "门数": 9, "段数": 9,
+                "数字五行": 7, "方位": 9, "福禄寿": 12, "单双组合": 9,
+                "生肖五行": 8, "尾五行相生": 8, "尾五行相克": 8}
+
+
+def _multi_blocks_for_period(period, order, ball, all_rows, min_l=4, max_l=17):
+    """生成某期某球位的属性块（等价于线上报表解析结果）
+    全套 CSV 的期号是「第127期」三位编码（列 0/1/2 拼接），
+    传入 2026128 也能匹配（取后三位）。"""
+    key = str(period)
+    key3 = key[-3:] if len(key) >= 3 else key
+    target = -1
+    for i, r in enumerate(all_rows):
+        p1 = _mclean(r[0]) if len(r) > 0 else ""
+        p2 = _mclean(r[1]) if len(r) > 1 else ""
+        p3 = _mclean(r[2]) if len(r) > 2 else ""
+        if not (p1 and p2 and p3):
+            continue
+        code = f"{p1}{p2}{p3}"
+        if code == key3 or code == key or code.zfill(3) == key3:
+            target = i
+            break
+    if target < 0:
+        # 未开奖期（如 2026128）→ 用最新已开期作基准，与线上「未来期回退上一期」一致
+        for i, r in enumerate(all_rows):
+            p1 = _mclean(r[0]) if len(r) > 0 else ""
+            p2 = _mclean(r[1]) if len(r) > 1 else ""
+            p3 = _mclean(r[2]) if len(r) > 2 else ""
+            if p1 and p2 and p3:
+                target = i
+                break
+    if target < 0:
+        return []
+    blocks = []
+    for attr, base in _MULTI_ATTR_MAP.items():
+        _rule0 = _auto_rule(attr, ball)
+        _ml = max(int(min_l), int(_rule0.get("near") or min_l))
+        txt = _multi_scan_report(all_rows, target, attr, base, ball, _ml, max_l,
+                                 only_ball=ball)
+        if not txt:
+            continue
+        # 与线上一致：先用 _auto_keep 按死规则筛掉不合格的触发行
+        _rule = _auto_rule(attr, ball)
+        _kept = [ln for ln in txt.splitlines()
+                 if ln.startswith("触发行") and _auto_keep(ln, _rule)]
+        if not _kept:
+            continue
+        _base = [ln for ln in txt.splitlines() if ln.startswith("【基准行排列】")]
+        head = (f"========={period}期{order}-{attr}{ball}球=======\n")
+        b = _parse_multi_blocks(head + "\n".join(_base + _kept) + "\n")
+        blocks += b
+    # 线上报表每个属性只保留「最长匹配」那一条触发行 → 这里同样处理
+    keep = {}
+    for b in blocks:
+        k = (b["attr"], b["ball"])
+        for tg in b["triggers"]:
+            if k not in keep or int(tg.get("n") or 0) > int(keep[k].get("n") or 0):
+                keep[k] = dict(tg)
+    out = []
+    for b in blocks:
+        k = (b["attr"], b["ball"])
+        if k in keep and b["triggers"] and keep[k] is not None:
+            nb = dict(b)
+            nb["triggers"] = [keep[k]]
+            keep[k] = None
+            out.append(nb)
+    return out
+
