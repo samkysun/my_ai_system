@@ -9836,6 +9836,9 @@ def render_fx_board_compare():
                                         "参考" if _is_ref5 else "保留"),
                                 })
 
+                    # 新结果 → 清掉旧的「剩余推荐」手工值，避免沿用上次的号
+                    st.session_state.pop("u_surv_txt", None)
+                    st.session_state.pop("_u_surv_prev_def", None)
                     st.session_state["u_must5"] = {
                         "ver": _MUST5_VER,
                         "rows": _must_rows, "period": _tgt_p,
@@ -9845,6 +9848,8 @@ def render_fx_board_compare():
                 if _M5 and _M5.get("ver") != _MUST5_VER:
                     st.warning("必杀判定规则已更新，旧结果已作废 —— "
                                "请重新点上面的「🔎 开始必杀筛选（针对并集）」。")
+                    st.session_state.pop("u_surv_txt", None)
+                    st.session_state.pop("_u_surv_prev_def", None)
                     _M5 = None
                 if _M5:
                     _rows5 = _M5["rows"]
