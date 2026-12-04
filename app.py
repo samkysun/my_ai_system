@@ -9728,6 +9728,8 @@ def render_fx_board_compare():
                         "方位": 10, "物象": 10, "四宝": 10}
                 # 参考线：够不到必杀线、但达到这里的，列为「杀号参考」
                 _REF5 = {"相生相克": 12, "波色单双": 6, "四宝": 9, "物象": 9}
+                st.caption(f"当前规则 **{_MUST5_VER}**｜单条达标即必杀"
+                           "（相生相克≥15行、近7期一致同样单条必杀）")
                 if _UU5.get("map") and st.button("🔎 开始必杀筛选（针对并集）",
                                                  type="primary", key="u_must5_go"):
                     _blocks5 = []
@@ -9862,7 +9864,8 @@ def render_fx_board_compare():
                     _is_kill = lambda r: str(r.get("必杀", "")).startswith("⛔")
                     _nm5 = [r for r in _rows5 if _is_kill(r)]
                     st.markdown(f"#### 筛选结果（{_M5['period'] or ''}　"
-                                f"辅助/佐证 {len(_M5['src'])} 个文件）")
+                                f"辅助/佐证 {len(_M5['src'])} 个文件　"
+                                f"规则 {_M5.get('ver') or '?'}）")
                     st.caption("系统判定如下。要改判就用下面两个下拉："
                                "把必杀改回保留 / 把保留改为必杀；打印与保存以调整后为准。")
                     _must_str = [r["号码"] for r in _rows5 if _is_kill(r)]
