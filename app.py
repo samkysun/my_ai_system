@@ -1704,15 +1704,26 @@ def _multi_ai_ui():
             st.caption("核算规则与⑤完全相同（必杀/参考/保留不变）；"
                        "选升序主导球位后，辅助与佐证会自动按规则填好，可再手动调整。")
 
-            _main_opts = [k for k in _labels if k.startswith("升序")] or list(_labels)
-            _aux_names = [k for k in _labels if k.startswith("按序")]
+            # ---- 期数：从看板条目标题里提取（默认最新）----
+            _per_set = set()
+            for _e9 in _items:
+                _m9 = re.search(r"(\d{6,8})", str(_e9.get("title") or ""))
+                if _m9:
+                    _per_set.add(_m9.group(1))
+            _per_list = sorted(_per_set, reverse=True)[:40] or [""]
+            _per9 = st.selectbox("★ 期数（主导/辅助/佐证全部锁定这一期）",
+                                 _per_list, index=0, key="mc_period")
+            _main_opts = [f"升序第{i}球" for i in range(1, 7)]
+            _aux_names = [f"按序第{i}球" for i in range(1, 7)]
 
-            def _ev_index(_order, _attr_kw, _ball_no):
+            def _ev_index(_order, _attr_kw, _ball_no, _per=None):
                 for _i9, _e9 in enumerate(_items):
                     _src9 = str(_e9.get("source") or "")
                     if ("深度联动" not in _src9) and (_src9 != "多维对碰"):
                         continue
                     _t9 = str(_e9.get("title") or "")
+                    if _per and str(_per) not in _t9:
+                        continue
                     if (_order in _t9 and _attr_kw in _t9
                             and (f"第{_ball_no}球" in _t9 or f"{_ball_no}球" in _t9)):
                         return _i9
@@ -1727,14 +1738,14 @@ def _multi_ai_ui():
                 _m9 = st.session_state.get("mc_main") or ""
                 _mm9 = re.search(r"(\d)球", str(_m9))
                 _mb9 = int(_mm9.group(1)) if _mm9 else 1
+                _per_now = st.session_state.get("mc_period") or ""
                 for _si9 in range(1, 7):
-                    _aux9 = (f"按序第{_si9}球" if f"按序第{_si9}球" in _labels
-                             else "（不用）")
+                    _aux9 = f"按序第{_si9}球"
                     st.session_state[f"mc_aux_{_si9}"] = _aux9
                     _evs9 = []
                     for _kw9 in ("生肖", "尾数", "门数", "段数"):
                         for _ord9, _bn9 in (("升序", _mb9), ("按序", _si9)):
-                            _i99 = _ev_index(_ord9, _kw9, _bn9)
+                            _i99 = _ev_index(_ord9, _kw9, _bn9, _per_now)
                             if _i99 is not None:
                                 _evs9.append(_ev_label(_i99))
                     st.session_state[f"mc_ev_{_si9}"] = _evs9
@@ -1742,8 +1753,9 @@ def _multi_ai_ui():
             _md = st.selectbox("★ 主导球位（升序 1~6 球）", _main_opts,
                                index=(_main_opts.index(_dom) if _dom in _main_opts else 0),
                                key="mc_main", on_change=_mc_autofill)
-            if st.session_state.get("_mc_sig") != _md:
-                st.session_state["_mc_sig"] = _md
+            _sig9 = f"{_per9}|{_md}"
+            if st.session_state.get("_mc_sig") != _sig9:
+                st.session_state["_mc_sig"] = _sig9
                 _mc_autofill()
 
             _ev_labels = ([f"{i + 1}. {e.get('source', '')}｜{e.get('title', '')}"
@@ -1760,11 +1772,29 @@ def _multi_ai_ui():
                                           key=f"mc_ev_{_si}")
                 _slots.append((_si, _ab, _evs))
 
-            def _blocks_of_ball(_k):
+            def _blocks_of_ball(_k, _per=None):
+                """只取「该期 + 该球位」的多维分析报告（同文件同球位，不跨期）"""
                 _m = re.match(r"(升序|按序)第?(\d)球", str(_k))
-                _bs = list(_groups.get(_k) or []) + list(_lib.get(_k) or [])
-                if _m:
-                    _bs += _ev_for(_m.group(1), _m.group(2))
+                if not _m:
+                    return []
+                _ord, _bn = _m.group(1), int(_m.group(2))
+                _per = _per or _per9
+                _bs = []
+                for _e9 in _items:
+                    _src9 = str(_e9.get("source") or "")
+                    _t9 = str(_e9.get("title") or "")
+                    if "多维分析" not in _src9:
+                        continue
+                    if _per and str(_per) not in _t9:
+                        continue
+                    if _ord not in _t9 or f"第{_bn}球" not in _t9:
+                        continue
+                    _bs += _parse_multi_blocks(str(_e9.get("text") or ""))
+                # 兜底：看板里没有该期文件时，退回全局解析结果
+                if not _bs:
+                    _bs = list(_lib.get(f"{_ord}第{_bn}球") or [])
+                    if not _bs:
+                        _bs = list(_groups.get(f"{_ord}第{_bn}球") or [])
                 return _bs
 
             if st.button("▶ 开始对碰计算", type="primary", key="mc_go"):
