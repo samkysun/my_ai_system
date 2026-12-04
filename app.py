@@ -4230,24 +4230,33 @@ def render_deep_linkage(df_data):
 
         _dl_print_and_save(_dl_print_html, _dl_txt, _dl_txt_file, _dl_html_file)
 
-        _dlc1, _dlc2 = st.columns(2)
+        _dlc1, _dlc2, _dlc3 = st.columns(3)
         with _dlc1:
             if st.button("📌 整份送到看板", use_container_width=True,
                          key="dl_to_board"):
                 _board_add("深度联动", f"{mode} {selected_period}", _dl_txt)
                 st.success("已送到汇总看板")
         with _dlc2:
-            if st.button("📤 按球位分别送", use_container_width=True,
+            if st.button("📤 按球位送汇总看板", use_container_width=True,
                          key="dl_to_board_each",
-                         help="每个球位单独一条，方便在智能分析里分开算"):
+                         help="每个球位单独一条，写到汇总看板（来源：深度联动）"):
                 _parts = _split_link_by_ball(_dl_txt, f"{mode}", selected_period)
                 if _parts:
                     for _title, _body in _parts:
                         _board_add("深度联动", _title, _body)
-                        # 同时写一份到「多维对碰」独立看板，供③自动挑佐证
+                    st.success(f"已按球位送出 {len(_parts)} 条（汇总看板）")
+                else:
+                    st.warning("没有识别到球位行")
+        with _dlc3:
+            if st.button("🔀 按球位送对碰看板", use_container_width=True,
+                         key="dl_to_mc_board",
+                         help="每个球位单独一条，写到「主导×辅助对碰」独立看板，"
+                              "供③自动挑佐证"):
+                _parts2 = _split_link_by_ball(_dl_txt, f"{mode}", selected_period)
+                if _parts2:
+                    for _title, _body in _parts2:
                         _board_add("多维对碰", _title, _body)
-                    st.success(f"已按球位送出 {len(_parts)} 条"
-                               "（汇总看板 + 对碰看板各一份）")
+                    st.success(f"已按球位送出 {len(_parts2)} 条（对碰看板）")
                 else:
                     st.warning("没有识别到球位行")
 
