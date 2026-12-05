@@ -2032,13 +2032,20 @@ def _multi_ai_ui():
                                             index=0, key="bz_ball")
                 with _bz_c2:
                     _bz_n = st.number_input("取几个号", 5, 20, 10, 1, key="bz_n")
+                st.radio("排序依据", ["被杀最多", "被杀最少"], horizontal=True,
+                         key="bz_mode")
                 if st.button("▶ 计算 10 不中", key="bz_go"):
                     _bb = int(re.search(r"(\d)球", _bz_ball).group(1))
                     _blk9 = _blocks_of_ball(_bz_ball, _per9)
                     _lo9, _hi9 = _KILL_POOL_UP[_bb]
                     _must9, _cnt9 = _must_set_of(_blk9, _amap, _lo9, _hi9)
-                    _rank9 = sorted(range(_lo9, _hi9 + 1),
-                                    key=lambda x: (-_cnt9.get(x, 0), x))
+                    _bz_mode = st.session_state.get("bz_mode", "被杀最多")
+                    if _bz_mode == "被杀最少":
+                        _rank9 = sorted(range(_lo9, _hi9 + 1),
+                                        key=lambda x: (_cnt9.get(x, 0), x))
+                    else:
+                        _rank9 = sorted(range(_lo9, _hi9 + 1),
+                                        key=lambda x: (-_cnt9.get(x, 0), x))
                     _pick9 = _rank9[:int(_bz_n)]
                     _act9 = None
                     try:
