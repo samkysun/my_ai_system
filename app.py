@@ -2024,6 +2024,47 @@ def _multi_ai_ui():
                                        file_name=f"对碰_{_MC['main']}.html",
                                        mime="text/html", use_container_width=True,
                                        key="mc_print")
+                st.markdown("---")
+                st.markdown("### 🎯 10 不中（按被杀次数取前 10 个号）")
+                _bz_c1, _bz_c2 = st.columns([2, 1])
+                with _bz_c1:
+                    _bz_ball = st.selectbox("球位", [f"升序第{i}球" for i in range(1, 7)],
+                                            index=0, key="bz_ball")
+                with _bz_c2:
+                    _bz_n = st.number_input("取几个号", 5, 20, 10, 1, key="bz_n")
+                if st.button("▶ 计算 10 不中", key="bz_go"):
+                    _bb = int(re.search(r"(\d)球", _bz_ball).group(1))
+                    _blk9 = _blocks_of_ball(_bz_ball, _per9)
+                    _lo9, _hi9 = _KILL_POOL_UP[_bb]
+                    _must9, _cnt9 = _must_set_of(_blk9, _amap, _lo9, _hi9)
+                    _rank9 = sorted(range(_lo9, _hi9 + 1),
+                                    key=lambda x: (-_cnt9.get(x, 0), x))
+                    _pick9 = _rank9[:int(_bz_n)]
+                    _act9 = None
+                    try:
+                        _perL9, _upL9, _deL9 = _kill_dataset()
+                        if str(_per9) in _perL9:
+                            _act9 = _upL9[_perL9.index(str(_per9))][_bb - 1]
+                    except Exception:
+                        pass
+                    st.session_state["bz_res"] = {
+                        "ball": _bz_ball, "pick": _pick9, "act": _act9,
+                        "cnt": {x: _cnt9.get(x, 0) for x in _pick9},
+                        "period": _per9}
+                _BZ = st.session_state.get("bz_res")
+                if _BZ:
+                    _act9 = _BZ.get("act")
+                    _ok9 = (_act9 is not None and _act9 not in _BZ["pick"])
+                    if _act9 is not None:
+                        st.markdown(f"**{_BZ['period']} {_BZ['ball']}**　实开 "
+                                    f"**{_act9:02d}**　→ "
+                                    + ("✅ 不中成功" if _ok9 else "❌ 中了"))
+                    else:
+                        st.caption("该期未开奖（或没有实开数据），只看不中号。")
+                    st.markdown("不中号：" + "　".join(
+                        f"**{x:02d}**({_BZ['cnt'].get(x, 0)})"
+                        for x in _BZ["pick"]))
+
                 st.text_area("对碰清单（可复制）", _MC["txt"], height=180,
                              key=f"mc_area_{_MC.get('sig', 'x')}")
 
