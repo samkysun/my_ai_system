@@ -10524,6 +10524,7 @@ def render_fx_board_compare():
                            f"{_no10_src_note}："
                            + "、".join(f"{x:02d}" for x in sorted(_no10_set)))
             _u_rows, _u_all, _cancel_info = [], [], {}
+            _com_all_after = []
             _union_map, _common_map, _u_src = {}, {}, {}
             for _b in _u_balls:
                 _plo, _phi = _pools4.get(int(_b), (1, 49))
@@ -10531,16 +10532,17 @@ def render_fx_board_compare():
                 _F = {x for x in _uf_balls.get(_b, []) if _plo <= x <= _phi}
                 _G = {x for x in _ufreq if _plo <= x <= _phi}
                 _K = {x for x in _urem.get(_b, set()) if _plo <= x <= _phi}
-                _U = _F | _G | _K          # 完整并集（显示用）
-                _U_after = set(_U)         # 抵消后
+                _U = _F | _G | _K          # 完整并集（不抵消）
+                _all3 = sorted(_F & _G & _K)   # 三方共有（不抵消）
+                _com_after = list(_all3)
                 _removed = set()
                 if _cancel_b == int(_b) and _no10_set:
-                    _removed = _U & _no10_set
-                    _U_after = _U - _removed
-                    _cancel_info[int(_b)] = (sorted(_removed), sorted(_U_after))
-                _u_all += sorted(_U_after)
+                    _removed = set(_all3) & _no10_set
+                    _com_after = [x for x in _all3 if x not in _removed]
+                    _cancel_info[int(_b)] = (sorted(_removed), _com_after)
+                _u_all += sorted(_U)
+                _com_all_after += _com_after
                 _cnt = {x: (x in _F) + (x in _G) + (x in _K) for x in _U}
-                _all3 = sorted(_F & _G & _K)
                 _union_map[int(_b)] = sorted(_U)
                 _common_map[int(_b)] = _all3
                 _u_src[int(_b)] = (sorted(_F), sorted(_G), sorted(_K),
@@ -10562,22 +10564,23 @@ def render_fx_board_compare():
                     "10不中数": (len(_no10_set)
                                  if (_cancel_b and _cancel_b == int(_b)) else 0),
                     "10不中抵消数": len(_removed),
-                    "抵消后并集数": len(_U_after),
-                    "抵消后号码": ("、".join(f"{x:02d}" for x in sorted(_U_after))
-                                   if (_cancel_b and _cancel_b == int(_b))
-                                   else "—"),
+                    "三方共有抵消后数": len(_com_after),
+                    "三方共有抵消后": ("、".join(f"{x:02d}" for x in _com_after)
+                                     if (_cancel_b and _cancel_b == int(_b))
+                                     else "—"),
                 })
             st.dataframe(pd.DataFrame(_u_rows), use_container_width=True,
                          hide_index=True)
             _u_tot_full = len(set(x for _b0 in _union_map
                                   for x in _union_map[_b0]))
-            _u_tot = len(set(_u_all))          # 抵消后（未抵消时=全量）
+            _u_tot = len(set(_u_all))
+            _com_tot = sum(r["三方共有数"] for r in _u_rows)
+            _com_after_tot = len(set(_com_all_after))
             _u_c1, _u_c2, _u_c3, _u_c4 = st.columns(4)
-            _u_c1.metric("并集去重总号数（抵消前）", f"{_u_tot_full} 个")
-            _u_c4.metric("抵消后总号数",
-                         f"{_u_tot} 个" if _cancel_b else "未抵消")
-            _u_c2.metric("三方共有个数（合计）",
-                         f"{sum(r['三方共有数'] for r in _u_rows)} 个")
+            _u_c1.metric("并集去重总号数", f"{_u_tot_full} 个")
+            _u_c2.metric("三方共有个数（合计）", f"{_com_tot} 个")
+            _u_c4.metric("三方共有 − 10不中",
+                         f"{_com_after_tot} 个" if _cancel_b else "未抵消")
             _u_c3.metric("涉及球位", f"{len(_u_rows)} 个")
             st.markdown("#### 📋 各球位取号明细（融合 / 频率 / 杀号剩余 → 并集）")
             for _b, _four in _u_src.items():
@@ -10613,14 +10616,15 @@ def render_fx_board_compare():
                             f"**④ {_tgt_label0} 第{_b}球 10不中（{len(_no10_set)}）**\n\n"
                             + "  ".join(f"{x:02d}" for x in sorted(_no10_set)))
                         st.markdown(
-                            f"**✂ 抵消后并集（{len(_aft)}）＝ 并集 {len(_uni)} − "
-                            f"10不中命中 {len(_rm)} 个**\n\n"
+                            f"**✂ 三方共有 − 10不中（{len(_aft)}）"
+                            f"＝ 三方共有 {len(_com)} − 命中 {len(_rm)} 个**\n\n"
                             + ("  ".join(f"{x:02d}" for x in _aft) or "无"))
                         _still = sorted(set(_aft) & _no10_set)
                         st.success(
-                            f"✅ 校验：并集共 {len(_uni)} 个 → 命中 10不中 {len(_rm)} 个 "
-                            f"→ 剩余 {len(_aft)} 个；剩余中仍含 10不中："
-                            f"{len(_still)} 个" + ("（已全部剔除）" if not _still else ""))
+                            f"✅ 校验：三方共有 {len(_com)} 个 → 命中 10不中 "
+                            f"{len(_rm)} 个 → 剩余 {len(_aft)} 个；"
+                            f"剩余中仍含 10不中：{len(_still)} 个"
+                            + ("（已全部剔除）" if not _still else ""))
                     st.caption("★ 标记的号码＝融合、频率、杀号剩余三方都包含（最稳的候选）；"
                                "未标记的只被 1~2 方包含。")
 
@@ -10654,21 +10658,23 @@ def render_fx_board_compare():
                 if _cancel_b == _b and _b in _cancel_info:
                     _rm, _aft = _cancel_info[_b]
                     _u_txt.append(
-                        f"✂ {_r['球位']} 抵消后并集（{len(_aft)}）："
+                        f"✂ {_r['球位']} 三方共有 − 10不中（{len(_aft)}）："
                         + "，".join(f"{x:02d}" for x in _aft))
                 _u_txt.append(f"→ {_r['球位']} 三方共有（{_r['三方共有数']}）："
                               + ("，".join(f"{x:02d}" for x in _common_map.get(_b, []))
                                  or "无"))
                 _u_txt.append("")
             _u_txt.append("")
-            _u_txt.append(f"并集去重总计（抵消前）：{_u_tot_full} 个")
+            _u_txt.append(f"并集去重总计：{_u_tot_full} 个")
+            _u_txt.append(f"三方共有合计：{_com_tot} 个")
             if _cancel_b:
-                _u_txt.append(f"10不中抵消：第{_cancel_b}球 {len(_no10_set)} 个")
-                _u_txt.append("抵消后总计："
-                              + "，".join(f"{x:02d}"
-                                          for x in sorted(set(_u_all))))
+                _u_txt.append(f"10不中抵消（作用于三方共有）：第{_cancel_b}球 "
+                              f"{len(_no10_set)} 个")
+                _u_txt.append("三方共有 − 10不中："
+                              + ("，".join(f"{x:02d}" for x in
+                                          sorted(set(_com_all_after))) or "无"))
             else:
-                _u_txt.append("10不中抵消：未选择（本次为完整并集）")
+                _u_txt.append("10不中抵消：未选择（本次为完整三方共有）")
             _u_txt = "\n".join(_u_txt)
             _u_html = ("<!doctype html><html><head><meta charset='utf-8'>"
                        "<title>并集</title><style>"
@@ -10721,25 +10727,23 @@ def render_fx_board_compare():
                 st.caption("按球位分拆推送：每个球位一条（标题含第N球），"
                            "推送后可在看板里逐球查看，也可作为辅助/佐证文件反过来使用。")
             # 把并集结果存档，供下面「辅助/佐证必杀筛选」使用（必须先算并集）
-            # 抵消后的并集（供 ⑤ 必杀筛选用）
-            _after_map = {}
+            # 三方共有 − 10不中（供 ⑤ 必杀筛选用）
+            _com_after_map = {}
             for _bb in _union_map:
                 if _bb in _cancel_info:
-                    _after_map[_bb] = list(_cancel_info[_bb][1])
+                    _com_after_map[_bb] = list(_cancel_info[_bb][1])
                 else:
-                    _after_map[_bb] = list(_union_map[_bb])
-            _common_after = {_bb: [x for x in (_common_map.get(_bb) or [])
-                                   if x in set(_after_map[_bb])]
-                             for _bb in _union_map}
+                    _com_after_map[_bb] = list(_common_map.get(_bb) or [])
             _cancel_desc = (f"{_cancel_sel}" if _cancel_b else "未抵消")
             st.session_state["u_union"] = {
-                "period": _tgt_p, "map": _after_map,
+                "period": _tgt_p, "map": _union_map,
                 "map_full": _union_map, "common": _common_map,
-                "common_full": _common_map, "common_after": _common_after,
+                "common_full": _common_map,
+                "common_after": _com_after_map,
                 "cancel": _cancel_desc,
                 "src4": _u_src, "freq_all": sorted(_ufreq),
-                "sig": (tuple(sorted(_after_map)),
-                        sum(len(v) for v in _after_map.values()),
+                "sig": (tuple(sorted(_com_after_map)),
+                        sum(len(v) for v in _com_after_map.values()),
                         _cancel_desc),
                 "ts": datetime.now().strftime("%H:%M:%S")}
 
@@ -10818,7 +10822,8 @@ def render_fx_board_compare():
                     st.info("筛选口径：**三方共有**（融合∩频率∩杀号剩余）"
                             " → 10 不中抵消 → 辅助/佐证再杀；"
                             "非三方共有的号码不参与。")
-                    _base_map5 = (_UU5.get("common") or {})
+                    _base_map5 = (_UU5.get("common_after")
+                                  or _UU5.get("common") or {})
                     _cnt5 = sum(len(v) for v in _base_map5.values())
                     st.caption(f"当前底单：{_UU5.get('period') or ''}　{_scope5}　"
                                f"{len(_base_map5)} 个球位 / {_cnt5} 个号"
@@ -11002,7 +11007,10 @@ def render_fx_board_compare():
                 if _M5:
                     _rows5 = _M5["rows"]
                     # 只保留当前并集（抵消后）里仍存在的号码
-                    _cur_map5 = (st.session_state.get("u_union") or {}).get("map") or {}
+                    _cur_map5 = ((st.session_state.get("u_union") or {})
+                                 .get("common_after")
+                                 or (st.session_state.get("u_union") or {})
+                                 .get("map") or {})
                     if _cur_map5:
                         _allowed5 = set()
                         for _vv in _cur_map5.values():
