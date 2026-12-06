@@ -11181,15 +11181,12 @@ def render_fx_board_compare():
                         _full_u = (_UU5.get("map_full") or {}).get(_b5k, _uni)
                         _m5_txt.append(f"  → 并集（{len(_full_u)}）："
                                        + "，".join(f"{x:02d}" for x in _full_u))
-                        if _UU5.get("cancel") and _UU5.get("cancel") != "未抵消":
-                            _m5_txt.append(f"  ④ {_UU5.get('cancel')}")
-                            _m5_txt.append(f"  ✂ 抵消后并集（{len(_uni)}）："
-                                           + "，".join(f"{x:02d}" for x in _uni))
                         _m5_txt.append(f"  → 三方共有（{len(_com)}）："
                                        + ("，".join(f"{x:02d}" for x in _com) or "无"))
                         if _UU5.get("cancel") and _UU5.get("cancel") != "未抵消":
+                            _m5_txt.append(f"  ④ {_UU5.get('cancel')}")
                             _comA = (_UU5.get("common_after") or {}).get(_b5k, [])
-                            _m5_txt.append(f"  → 抵消后三方共有（{len(_comA)}）："
+                            _m5_txt.append(f"  ✂ 三方共有 − 10不中（{len(_comA)}）："
                                            + ("，".join(f"{x:02d}" for x in _comA)
                                               or "无"))
                         # 该球的必杀/保留判定
