@@ -10724,17 +10724,34 @@ def render_fx_board_compare():
                 st.caption("按球位分拆推送：每个球位一条（标题含第N球），"
                            "推送后可在看板里逐球查看，也可作为辅助/佐证文件反过来使用。")
             # 把并集结果存档，供下面「辅助/佐证必杀筛选」使用（必须先算并集）
+            # 抵消后的并集（供 ⑤ 必杀筛选用）
+            _after_map = {}
+            for _bb in _union_map:
+                if _bb in _cancel_info:
+                    _after_map[_bb] = list(_cancel_info[_bb][1])
+                else:
+                    _after_map[_bb] = list(_union_map[_bb])
+            _common_after = {_bb: [x for x in (_common_map.get(_bb) or [])
+                                   if x in set(_after_map[_bb])]
+                             for _bb in _union_map}
+            _cancel_desc = (f"{_cancel_sel}" if _cancel_b else "未抵消")
             st.session_state["u_union"] = {
-                "period": _tgt_p, "map": _union_map, "common": _common_map,
+                "period": _tgt_p, "map": _after_map,
+                "map_full": _union_map, "common": _common_after,
+                "common_full": _common_map,
+                "cancel": _cancel_desc,
                 "src4": _u_src, "freq_all": sorted(_ufreq),
-                "sig": (tuple(sorted(_union_map)), len(_u_all)),
+                "sig": (tuple(sorted(_after_map)),
+                        sum(len(v) for v in _after_map.values()),
+                        _cancel_desc),
                 "ts": datetime.now().strftime("%H:%M:%S")}
 
             # ---------- ⑤ 辅助/佐证杀号 → 针对并集数字的必杀筛选 ----------
             st.markdown("---")
-            st.markdown("### ⑤ 辅助 / 佐证杀号 → 必杀筛选（只针对上面的并集数字）")
+            st.markdown("### ⑤ 辅助 / 佐证杀号 → 必杀筛选"
+                        "（只针对**抵消后**的并集数字）")
             st.caption("从看板选「多维分析」结果（升序、按序都可）作为辅助与佐证；"
-                       "它们的杀号**只作用在上面并集里的号码**上，不碰池外号。")
+                       "它们的杀号**只作用在抵消后的并集号码**上，不碰池外号。")
             st.caption("判定规则：合计被杀 **≥3 条**；生肖/尾数/数字合 **≥5**；"
                        "颜色肖/福禄寿/大小肖/波色 **≥12**；尾五行 **≥8**；"
                        "波色单双 **≥7**；方位/物象/四宝 **≥10**；"
