@@ -1660,8 +1660,18 @@ def _multi_ai_ui():
             st.caption("使用**全部历史期数**（约 6000 期）统计与回测；"
                        "第1/6球用位置先验，中间球用先验+频率(+遗漏)。"
                        "**这是分布规律，不是预测，请理性参考。**")
+            st.markdown("**每球位取几个号**（可单独设置，范围 1~10）")
+            _ksel = []
+            _kc = st.columns(6)
+            for _b in range(1, 7):
+                _lo0, _hi0 = _KILL_POOL_UP[_b]
+                with _kc[_b - 1]:
+                    _ksel.append(int(st.number_input(
+                        f"第{_b}球（{_lo0}-{_hi0}）", 1,
+                        min(10, _hi0 - _lo0 + 1), 10, 1,
+                        key=f"rec10_k_{_b}")))
             try:
-                _r10 = rec10_compute()
+                _r10 = rec10_compute(tuple(_ksel))
             except Exception as _e:
                 _r10 = None
                 st.error(f"计算失败：{type(_e).__name__}: {_e}")
@@ -1674,9 +1684,11 @@ def _multi_ai_ui():
                     _rows10.append({
                         "球位": f"第{_b}球",
                         "号池": f"{_lo}-{_hi}",
-                        "推荐 10 号": " ".join(f"{x:02d}" for x in _r10["balls"][_b]),
+                        "取号数": _r10["k"][_b],
+                        "推荐号码": " ".join(f"{x:02d}"
+                                              for x in _r10["balls"][_b]),
                         "全样本覆盖率": f"{_r10['cov'][_b]*100:.1f}%",
-                        "随机基准": f"{10/(_hi-_lo+1)*100:.1f}%",
+                        "随机基准": f"{_r10['k'][_b]/(_hi-_lo+1)*100:.1f}%",
                     })
                 import pandas as _pdr
                 st.dataframe(_pdr.DataFrame(_rows10), use_container_width=True,
@@ -1775,7 +1787,8 @@ def _multi_ai_ui():
                 _bt_opts = list(reversed(_per_all[-300:])) if _per_all else []
                 _bt_pick = st.selectbox("选择期数", _bt_opts, key="rec10_bt_sel")
                 if st.button("▶ 回测这一期", key="rec10_bt_go"):
-                    st.session_state["rec10_bt_res"] = rec10_backtest_period(_bt_pick)
+                    st.session_state["rec10_bt_res"] = rec10_backtest_period(
+                        _bt_pick, tuple(_ksel))
                 _bt = st.session_state.get("rec10_bt_res")
                 if _bt:
                     st.markdown(f"**{_bt['period']} 期回测结果**")
@@ -1814,7 +1827,8 @@ def _multi_ai_ui():
                     st.caption("一次算出每期命中几个球位，并给出汇总和逐期明细。")
                 if _go:
                     with st.spinner("正在回测…"):
-                        st.session_state["rec10_batch_res"] = rec10_batch(int(_nb))
+                        st.session_state["rec10_batch_res"] = rec10_batch(
+                            int(_nb), tuple(_ksel))
                 _br = st.session_state.get("rec10_batch_res")
                 if _br:
                     _cnt = {k: sum(1 for r in _br if r["n_hit"] == k)
@@ -12733,14 +12747,15 @@ _REC10_CHOICE = {1: (1.0, 0.0, 0.0), 2: (0.6, 0.0, 0.1),
 
 
 @st.cache_data(show_spinner=False, ttl=3600)
-def rec10_compute(n_back=None):
-    """返回：下一期各球推荐10号 + 回测覆盖率 + 命中分布"""
+def rec10_compute(counts=(10, 10, 10, 10, 10, 10), n_back=None):
+    """按各球位指定号数出号，返回推荐号 + 全样本覆盖率 + 命中分布"""
     import numpy as _np
+    counts = tuple(int(x) for x in counts)
     per, up, de = _kill_dataset()
     arr = _np.array(up, dtype=_np.int16)
     T = len(arr)
     out = {"period": per[-1] if per else "", "balls": {}, "dist": {},
-           "cov": {}}
+           "cov": {}, "k": {}}
     _nb = T - 200 if n_back is None else min(n_back, T - 200)
     hits = _np.zeros(_nb, dtype=int)
     start_t = T - _nb
@@ -12748,6 +12763,7 @@ def rec10_compute(n_back=None):
         lo, hi = _KILL_POOL_UP[b]
         nums = _np.arange(lo, hi + 1)
         N = len(nums)
+        kb = max(1, min(counts[b - 1], N))
         occ = _np.zeros((T, N))
         for t in range(T):
             k = _np.where(nums == arr[t, b - 1])[0]
@@ -12772,21 +12788,22 @@ def rec10_compute(n_back=None):
         sc = w1 * p + w2 * r - w3 * g
         cov = 0
         for i, t in enumerate(range(start_t, T)):
-            top = _np.argsort(-sc[t])[:10]
+            top = _np.argsort(-sc[t])[:kb]
             if occ[t, top].sum() > 0:
                 cov += 1
                 hits[i] += 1
         out["cov"][b] = cov / len(hits)
-        out["balls"][b] = sorted(nums[_np.argsort(-sc[T - 1])[:10]].tolist())
+        out["k"][b] = kb
+        out["balls"][b] = sorted(nums[_np.argsort(-sc[T - 1])[:kb]].tolist())
     dist = {k: int((hits == k).sum()) for k in range(7)}
     out["dist"] = dist
     out["n"] = int(len(hits))
     return out
 
 
-@st.cache_data(show_spinner=False, ttl=3600)
-def rec10_backtest_period(period):
-    """按该期之前的数据出号，与该期实际开奖对比"""
+def rec10_backtest_period(period, counts=(10, 10, 10, 10, 10, 10)):
+    """按该期之前的数据出号（各球位按指定号数），与该期实际开奖对比"""
+    counts = tuple(int(x) for x in counts)
     import numpy as _np
     per, up, de = _kill_dataset()
     if period not in per:
@@ -12818,7 +12835,8 @@ def rec10_backtest_period(period):
         gn = gap / (gap.max() + 1e-9)
         w1, w2, w3 = _REC10_CHOICE[b]
         sc = w1 * pn + w2 * rn - w3 * gn
-        top = sorted(nums[_np.argsort(-sc)[:10]].tolist())
+        kb = max(1, min(counts[b - 1], N))
+        top = sorted(nums[_np.argsort(-sc)[:kb]].tolist())
         act = int(arr[t_idx, b - 1])
         out["balls"][b] = top
         out["actual"][b] = act
@@ -12827,8 +12845,9 @@ def rec10_backtest_period(period):
 
 
 @st.cache_data(show_spinner=False, ttl=1800)
-def rec10_batch(n_back=100):
-    """批量回测最近 n 期：每期命中几个球位 + 明细"""
+def rec10_batch(n_back=100, counts=(10, 10, 10, 10, 10, 10)):
+    """批量回测最近 n 期（各球位按指定号数）：每期命中几个球位 + 明细"""
+    counts = tuple(int(x) for x in counts)
     import numpy as _np
     per, up, de = _kill_dataset()
     arr = _np.array(up, dtype=_np.int16)
@@ -12869,7 +12888,8 @@ def rec10_batch(n_back=100):
         row = {"period": per[t], "balls": {}, "actual": {}, "hit": {}}
         for b in range(1, 7):
             nums = nums_all[b]
-            top = sorted(nums[_np.argsort(-sc_all[b][t])[:10]].tolist())
+            _kb = max(1, min(counts[b - 1], len(nums)))
+            top = sorted(nums[_np.argsort(-sc_all[b][t])[:_kb]].tolist())
             act = int(arr[t, b - 1])
             row["balls"][b] = top
             row["actual"][b] = act
