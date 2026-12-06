@@ -1652,8 +1652,57 @@ def _multi_ai_ui():
             st.error("缺少 _attr_map.csv")
 
         # ---- 三个标签页放结果 ----
-        _t1, _t2, _t3 = st.tabs(["① 单套核算", "② 合并计算",
-                                  "③ 大组合对碰（升序×按序）"])
+        _t1, _t2, _t3, _t4 = st.tabs([
+            "① 单套核算", "② 合并计算",
+            "③ 大组合对碰（升序×按序）", "④ 每期推荐10号"])
+        with _t4:
+            st.markdown("### 🎯 每期推荐 10 号（位置分布 + 频率 + 遗漏）")
+            st.caption("基于 1000 期滚动回测选出的策略；"
+                       "第1/6球用位置先验，中间球用先验+频率(+遗漏)。"
+                       "**这是分布规律，不是预测，请理性参考。**")
+            try:
+                _r10 = rec10_compute(1000)
+            except Exception as _e:
+                _r10 = None
+                st.error(f"计算失败：{type(_e).__name__}: {_e}")
+            if _r10:
+                st.info(f"已开奖最新期：**{_r10['period']}**　→　"
+                        f"下一期各球位推荐如下")
+                _rows10 = []
+                for _b in range(1, 7):
+                    _lo, _hi = _KILL_POOL_UP[_b]
+                    _rows10.append({
+                        "球位": f"第{_b}球",
+                        "号池": f"{_lo}-{_hi}",
+                        "推荐 10 号": " ".join(f"{x:02d}" for x in _r10["balls"][_b]),
+                        "1000期覆盖率": f"{_r10['cov'][_b]*100:.1f}%",
+                        "随机基准": f"{10/(_hi-_lo+1)*100:.1f}%",
+                    })
+                import pandas as _pdr
+                st.dataframe(_pdr.DataFrame(_rows10), use_container_width=True,
+                             hide_index=True)
+                _avg10 = sum(_r10["cov"].values()) / 6
+                st.caption(f"六球平均覆盖率 **{_avg10*100:.1f}%**"
+                           f"（随机约 41.0%）")
+                st.markdown("**组合玩法（1000 期实测）**")
+                _d10 = _r10["dist"]
+                _n10 = max(1, _r10["n"])
+                _c10 = [{"命中球位数": f"{k} 个",
+                         "期数": _d10.get(k, 0),
+                         "占比": f"{_d10.get(k,0)/_n10*100:.2f}%"}
+                        for k in range(7)]
+                st.dataframe(_pdr.DataFrame(_c10), use_container_width=True,
+                             hide_index=True)
+                _ge = {t: sum(_d10.get(k, 0) for k in range(t, 7)) / _n10
+                       for t in (3, 4, 5, 6)}
+                st.success("累计概率：" + "｜".join(
+                    f"≥{t} 个 {p*100:.2f}%" for t, p in _ge.items()))
+                st.caption("盈亏平衡赔率（每球下注 10 份，命中按赔率赔 1 份）："
+                           + "｜".join(
+                               f"第{b}球需 ≥{10/_r10['cov'][b]:.1f} 倍"
+                               for b in range(1, 7)))
+
+
 
         with _t1:
             st.caption(f"{len(_labels)} 个球位，点标题展开查看")
@@ -12509,6 +12558,65 @@ def _auto_ensure_index(df_data):
             st.session_state["_auto_idx_msg"] = f"{m1}｜生肖{m2}"
     except Exception:
         pass
+
+
+# ==========================================================
+# 每期推荐 10 号（位置分布策略）—— 1000 期回测：六球平均 54.1%
+# ==========================================================
+_REC10_CHOICE = {1: (1.0, 0.0, 0.0), 2: (1.0, 0.0, 0.0),
+                 3: (0.5, 0.5, 0.0), 4: (0.4, 0.4, 0.2),
+                 5: (1.0, 0.0, 0.0), 6: (0.5, 0.5, 0.0)}
+
+
+@st.cache_data(show_spinner=False, ttl=3600)
+def rec10_compute(n_back=1000):
+    """返回：下一期各球推荐10号 + 回测覆盖率 + 命中分布"""
+    import numpy as _np
+    per, up, de = _kill_dataset()
+    arr = _np.array(up, dtype=_np.int16)
+    T = len(arr)
+    out = {"period": per[-1] if per else "", "balls": {}, "dist": {},
+           "cov": {}}
+    hits = _np.zeros(min(n_back, T), dtype=int)
+    start_t = T - len(hits)
+    for b in range(1, 7):
+        lo, hi = _KILL_POOL_UP[b]
+        nums = _np.arange(lo, hi + 1)
+        N = len(nums)
+        occ = _np.zeros((T, N))
+        for t in range(T):
+            k = _np.where(nums == arr[t, b - 1])[0]
+            if len(k):
+                occ[t, k[0]] = 1
+        c = _np.cumsum(occ, axis=0)
+        prior = _np.zeros_like(occ)
+        rec = _np.zeros_like(occ)
+        gap = _np.zeros_like(occ)
+        last = _np.full(N, -1)
+        for t in range(T):
+            if t > 0:
+                prior[t] = c[t - 1] / t
+                k0 = max(0, t - 100)
+                rec[t] = (c[t - 1] - (c[k0 - 1] if k0 > 0 else 0)) / max(1, t - k0)
+                gap[t] = _np.where(last >= 0, t - 1 - last, 100)
+            last[occ[t] > 0] = t
+        p = prior / (prior.max(axis=1, keepdims=True) + 1e-9)
+        r = rec / (rec.max(axis=1, keepdims=True) + 1e-9)
+        g = gap / (gap.max(axis=1, keepdims=True) + 1e-9)
+        w1, w2, w3 = _REC10_CHOICE[b]
+        sc = w1 * p + w2 * r - w3 * g
+        cov = 0
+        for i, t in enumerate(range(start_t, T)):
+            top = _np.argsort(-sc[t])[:10]
+            if occ[t, top].sum() > 0:
+                cov += 1
+                hits[i] += 1
+        out["cov"][b] = cov / len(hits)
+        out["balls"][b] = sorted(nums[_np.argsort(-sc[T - 1])[:10]].tolist())
+    dist = {k: int((hits == k).sum()) for k in range(7)}
+    out["dist"] = dist
+    out["n"] = int(len(hits))
+    return out
 
 
 def main_app():
