@@ -7089,21 +7089,28 @@ def render_admin_panel():
                 st.caption("给会员分配财务角色：报销人（可登记支出/收入）、审批人（可被选为审批）、"
                            "核销人（可执行月度核销）、财务管理员（可管理用户签章）。"
                            "页面能不能进由上面的「会员页面分配」决定。")
+                _fin_locked = not st.session_state.get("perm_unlock", False)
+                if _fin_locked:
+                    st.info("🔒 财务角色已锁定（与上方「允许修改权限」共用一把锁）"
+                            "——勾选后才能保存或清空。")
                 if all_users:
                     _fu = st.selectbox("选择会员", all_users, key="fin_role_user")
                     _fcur = _fin_roles_load(_fu) or []
                     _fpick = st.multiselect("该会员的财务角色", _FIN_ROLES,
-                                            default=_fcur, key="fin_role_pick")
+                                            default=_fcur, key="fin_role_pick",
+                                            disabled=_fin_locked)
                     _fa, _fb = st.columns(2)
                     with _fa:
-                        if st.button("💾 保存财务角色", key="fin_role_save"):
+                        if st.button("💾 保存财务角色", key="fin_role_save",
+                                     disabled=_fin_locked):
                             if _fin_roles_save(_fu, _fpick):
                                 st.success(f"已保存 {_fu} 的财务角色："
                                            + ("、".join(_fpick) or "（无）"))
                             else:
                                 st.error("保存失败")
                     with _fb:
-                        if st.button("↩️ 清空该会员角色", key="fin_role_clear"):
+                        if st.button("↩️ 清空该会员角色", key="fin_role_clear",
+                                     disabled=_fin_locked):
                             _fin_roles_save(_fu, [])
                             st.success(f"{_fu} 的财务角色已清空")
                     st.caption(f"当前：{_fu} → "
