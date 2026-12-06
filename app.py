@@ -1756,6 +1756,49 @@ def _multi_ai_ui():
                             st.markdown(
                                 f"**第{b}球**　实际 **{_act:02d}**　{_flag}<br>"
                                 f"{_chips}", unsafe_allow_html=True)
+                # ---- 推送 / 保存 / 打印 ----
+                _lbl5 = _sel5 if _period5 != "NO10_NEXT" else "2026129 预测"
+                _lines5 = [f"【10不中】{_lbl5}"]
+                for _b in _balls5:
+                    _lines5.append(f"第{_b}球：" + " ".join(
+                        f"{x:02d}" for x in _r5["balls"][_b]))
+                    if _r5["actual"].get(_b) is not None:
+                        _lines5.append(
+                            f"    实际 {_r5['actual'][_b]:02d}　"
+                            f"{'✅不中成功' if _r5['hit'][_b] else '❌被开出'}")
+                _txt5 = "\n".join(_lines5)
+
+                _c51, _c52, _c53 = st.columns(3)
+                with _c51:
+                    if st.button("📨 分球位推送看板", key="no10_push"):
+                        for _b in _balls5:
+                            _t5 = (f"【10不中】{_lbl5} 第{_b}球\n"
+                                   + " ".join(f"{x:02d}"
+                                              for x in _r5["balls"][_b]))
+                            if _r5["actual"].get(_b) is not None:
+                                _t5 += (f"\n实际 {_r5['actual'][_b]:02d}　"
+                                        f"{'✅不中成功' if _r5['hit'][_b] else '❌被开出'}")
+                            _board_add("10不中",
+                                       f"{_lbl5} 第{_b}球 10不中", _t5)
+                        st.success(f"已分球位推送 {len(_balls5)} 条到看板"
+                                   "（来源：10不中）")
+                with _c52:
+                    st.download_button("💾 下载 TXT", _txt5.encode("utf-8"),
+                                       file_name=f"10不中_{_lbl5}.txt",
+                                       mime="text/plain", key="no10_dl")
+                with _c53:
+                    _h5 = ("<html><head><meta charset='utf-8'><style>"
+                           "body{font-family:SimSun,serif;font-size:12pt;"
+                           "line-height:1.9}h2{text-align:center}</style></head>"
+                           "<body><h2>10 不中</h2><pre>"
+                           + _txt5.replace("<", "&lt;") + "</pre></body></html>")
+                    st.download_button("🖨 下载可打印HTML",
+                                       _h5.encode("utf-8"),
+                                       file_name=f"10不中_{_lbl5}.html",
+                                       mime="text/html", key="no10_print")
+                st.caption("看板里按球位分开存（来源：10不中）；"
+                           "打印：下载 HTML 双击打开 → Ctrl+P。")
+
                 st.markdown("---")
                 st.markdown("### 📊 批量回测（最近 N 期）")
                 _n5 = st.number_input("回测期数", 20, 500, 100, 10, key="no10_n")
