@@ -1697,6 +1697,78 @@ def _multi_ai_ui():
                        for t in (3, 4, 5, 6)}
                 st.success("累计概率：" + "｜".join(
                     f"≥{t} 个 {p*100:.2f}%" for t, p in _ge.items()))
+                with st.expander("📖 选号规则说明（怎么选出来的）", expanded=False):
+                    st.markdown("""
+**一、每个球位单独取 10 个号**，不是全盘统一排序。
+
+**二、三个打分因子**（按球位加权）：
+
+| 因子 | 含义 | 计算方式 |
+|---|---|---|
+| 位置先验 | 这个号在这个球位历史上出现的占比 | 该号在该球位出现次数 ÷ 已开奖期数 |
+| 近期频率 | 最近 100 期该号在该球位出现的频率 | 近 100 期次数 ÷ 100 |
+| 遗漏 | 距上次出现的期数（越久越可能"补出"） | 当前期号 − 上次出现期号 |
+
+**三、各球位用的权重**（1000 期回测挑出的最优组合）：
+
+| 球位 | 先验 | 频率 | 遗漏 |
+|---|---|---|---|
+| 第1球 | 100% | 0 | 0 |
+| 第2球 | 100% | 0 | 0 |
+| 第3球 | 50% | 50% | 0 |
+| 第4球 | 40% | 40% | 20%（扣分） |
+| 第5球 | 100% | 0 | 0 |
+| 第6球 | 50% | 50% | 0 |
+
+**四、取分最高的 10 个号**，按号码升序排列输出。
+
+**五、必须知道的真相**：
+- 第1球（74.8%）、第6球（72.2%）的高覆盖率，**主要来自"升序排列"的数学规律**（第1球天生偏小、第6球天生偏大），不是"看穿开奖"；
+- 第2~5球只有 41~48%，基本贴着随机线；
+- 六球平均 54.1%，随机约 41.0%，**优势约 13 个百分点**；
+- 不要把它当成"必中"，请按资金管理使用。
+""")
+
+                st.markdown("**📌 功能说明**")
+                st.caption("① 上方表格 = 下一期各球位推荐 10 号 + 历史覆盖率；"
+                           "② 组合玩法 = 六球同时命中几个的分布；"
+                           "③ 逐期回测 = 选一期，用它之前的数据出号，与该期实开对比；"
+                           "④ 批量回测 = 一次算最近 N 期的命中情况。")
+
+                _next_lbl = f"{_r10['period']} 之后"
+                _lines_pub = [f"【每期推荐10号】{_next_lbl}"]
+                for _b in range(1, 7):
+                    _lines_pub.append(
+                        f"第{_b}球：" + " ".join(f"{x:02d}"
+                                                 for x in _r10["balls"][_b]))
+                _lines_pub.append(f"六球平均覆盖率 "
+                                  f"{sum(_r10['cov'].values())/6*100:.1f}%")
+                _pub_txt = "\n".join(_lines_pub)
+
+                _a1, _a2, _a3 = st.columns(3)
+                with _a1:
+                    if st.button("📨 推送到看板", key="rec10_push"):
+                        _board_add("推荐10号", f"{_next_lbl} 推荐10号", _pub_txt)
+                        st.success("已推送到看板（来源：推荐10号）")
+                with _a2:
+                    st.download_button(
+                        "💾 下载推荐（TXT）", _pub_txt.encode("utf-8"),
+                        file_name=f"推荐10号_{_r10['period']}.txt",
+                        mime="text/plain", key="rec10_dl")
+                with _a3:
+                    _print_html = (
+                        "<html><head><meta charset='utf-8'><style>"
+                        "body{font-family:SimSun,serif;font-size:12pt;line-height:1.9}"
+                        "h2{text-align:center}</style></head><body>"
+                        "<h2>每期推荐 10 号</h2><pre>"
+                        + _pub_txt.replace("<", "&lt;") + "</pre></body></html>")
+                    st.download_button(
+                        "🖨 下载可打印文件（HTML）",
+                        _print_html.encode("utf-8"),
+                        file_name=f"推荐10号_{_r10['period']}.html",
+                        mime="text/html", key="rec10_print")
+                st.caption("打印：下载 HTML 后双击用浏览器打开 → Ctrl+P / 另存 PDF。")
+
                 st.markdown("---")
                 st.markdown("### 🔁 逐期回测（选一期，看推荐号对不对）")
                 _per_all = _kill_dataset()[0]
