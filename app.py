@@ -10816,7 +10816,7 @@ def render_fx_board_compare():
                 else:
                     _scope5 = st.radio(
                         "筛选范围（用哪个当底）",
-                        ["三方共有（融合∩频率∩杀号剩余）", "全部并集"],
+                        ["全部并集", "三方共有（融合∩频率∩杀号剩余）"],
                         index=0, horizontal=True, key="u_scope5")
                     _base_map5 = ((_UU5.get("common")
                                    if _scope5.startswith("三方共有")
@@ -11103,7 +11103,8 @@ def render_fx_board_compare():
                         st.caption("提示：这些号不在并集里，但仍按你填写保留 → "
                                    + "、".join(f"{x:02d}" for x in _bad_surv))
                     _c5a, _c5b, _c5c = st.columns(3)
-                    _c5a.metric("并集号码", f"{len(_rows5)} 个")
+                    _c5a.metric("筛选用号码（当前范围）",
+                                f"{len(_rows5)} 个")
                     _c5b.metric("必杀（含手改）", f"{len(_nm5)} 个")
                     _c5c.metric("剩余推荐", f"{len(_surv5)} 个")
                     if _manual:
