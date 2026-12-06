@@ -10654,9 +10654,6 @@ def render_fx_board_compare():
                 if _cancel_b == _b and _b in _cancel_info:
                     _rm, _aft = _cancel_info[_b]
                     _u_txt.append(
-                        f"④ {_tgt_label0} 第{_b}球 10不中（{len(_no10_set)}）："
-                        + "，".join(f"{x:02d}" for x in sorted(_no10_set)))
-                    _u_txt.append(
                         f"✂ {_r['球位']} 抵消后并集（{len(_aft)}）："
                         + "，".join(f"{x:02d}" for x in _aft))
                 _u_txt.append(f"→ {_r['球位']} 三方共有（{_r['三方共有数']}）："
