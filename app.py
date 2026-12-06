@@ -7012,6 +7012,12 @@ def render_admin_panel():
                                            "☁️ 云端数据流转", "💬 AI 助手", "🛠️ 自动升级"])
 
     with tab1:
+        st.session_state.setdefault("perm_unlock", False)
+        st.checkbox("🔓 允许修改权限（默认锁定，勾选后才能保存授权/页面）",
+                    key="perm_unlock")
+        if not st.session_state.get("perm_unlock"):
+            st.info("当前为**锁定状态**：所有授权与页面权限的保存按钮不可用，"
+                    "避免误操作删除已有权限。")
         try:
             client = get_supabase_client()
             if client:
@@ -7021,11 +7027,28 @@ def render_admin_panel():
                     all_users = list(user_dict.keys())
                     current_vips = [u for u, is_vip in user_dict.items() if is_vip]
                     selected_vips = st.multiselect("选择授权用户（允许查看高级页面）：", all_users, default=current_vips)
-                    if st.button("💾 保存授权更改", type="primary"):
-                        client.table("users").update({"is_vip": False}).neq("username", admin_name).execute()
-                        if selected_vips:
-                            client.table("users").update({"is_vip": True}).in_("username", selected_vips).execute()
-                        st.success("✅ 授权已更新！")
+                    if st.button("💾 保存授权更改", type="primary",
+                                 disabled=not st.session_state.get("perm_unlock", False)):
+                        _add = [u for u in selected_vips if u not in current_vips]
+                        _del = [u for u in current_vips if u not in selected_vips]
+                        _ok_all = True
+                        if _add:
+                            try:
+                                client.table("users").update({"is_vip": True}) \
+                                    .in_("username", _add).execute()
+                            except Exception:
+                                _ok_all = False
+                        if _del:
+                            try:
+                                client.table("users").update({"is_vip": False}) \
+                                    .in_("username", _del).execute()
+                            except Exception:
+                                _ok_all = False
+                        if _ok_all:
+                            st.success(f"✅ 授权已更新：新增 {len(_add)} 人、"
+                                       f"取消 {len(_del)} 人（其他人的权限未触碰）")
+                        else:
+                            st.error("部分更新失败；已保留未变更用户的权限，请重试")
 
                     st.divider()
                     st.markdown("### 🎛️ 会员页面分配")
@@ -7042,14 +7065,21 @@ def render_admin_panel():
                             _p1, _p2 = st.columns(2)
                             with _p1:
                                 if st.button("💾 保存该会员页面",
-                                             key=f"perm_save_{_u}"):
-                                    if save_user_pages(client, _u, _pick):
+                                             key=f"perm_save_{_u}",
+                                             disabled=not st.session_state.get(
+                                                 "perm_unlock", False)):
+                                    if not _pick:
+                                        st.error("至少要保留 1 个页面，已拒绝保存"
+                                                 "（避免把权限清空）")
+                                    elif save_user_pages(client, _u, _pick):
                                         st.success(f"已保存 {_u} 的页面权限")
                                     else:
-                                        st.error("保存失败")
+                                        st.error("保存失败（原权限未被删除）")
                             with _p2:
                                 if st.button("↩️ 恢复全部页面",
-                                             key=f"perm_reset_{_u}"):
+                                             key=f"perm_reset_{_u}",
+                                             disabled=not st.session_state.get(
+                                                 "perm_unlock", False)):
                                     save_user_pages(client, _u, _ALL_PAGES)
                                     st.success(f"{_u} 已恢复全部页面")
                 else: st.warning("暂无其他注册用户。")
@@ -13020,14 +13050,17 @@ def load_user_pages(client, username):
 
 
 def save_user_pages(client, username, pages):
+    """原子写入：upsert，不会因为中途失败把已有权限删掉"""
     try:
         import json as _j
-        client.table("ai_board").delete().eq("source", "__perms__") \
-            .eq("title", username).execute()
-        client.table("ai_board").insert({
+        pages = list(pages or [])
+        if not pages:
+            return False
+        client.table("ai_board").upsert({
             "source": "__perms__", "title": username,
-            "content": _j.dumps(list(pages), ensure_ascii=False)
-        }).execute()
+            "content": _j.dumps(pages, ensure_ascii=False),
+            "updated_at": datetime.now().isoformat(timespec="seconds")
+        }, on_conflict="source,title").execute()
         return True
     except Exception:
         return False
