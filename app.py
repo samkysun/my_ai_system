@@ -11090,6 +11090,14 @@ def render_fx_board_compare():
                                   on_click=_reset_surv_txt)
                     _surv5 = sorted({int(t) for t in re.split(r"[、,，\s]+", _surv_txt or "")
                                      if t.strip().isdigit()})
+                    _allow5 = set(int(r["号码"]) for r in _rows5)
+                    _outside5 = [x for x in _surv5 if x not in _allow5]
+                    if _outside5:
+                        st.warning("已剔除不属于「三方共有 ∩ 抵消后并集」的号码："
+                                   + "、".join(f"{x:02d}" for x in _outside5))
+                        _surv5 = [x for x in _surv5 if x in _allow5]
+                        st.session_state["u_surv_txt"] = "、".join(
+                            f"{x:02d}" for x in _surv5)
                     _auto_surv = sorted(int(r["号码"]) for r in _rows5
                                         if not _is_kill(r))
                     if _surv5 != _auto_surv:
