@@ -10497,18 +10497,19 @@ def render_fx_board_compare():
                 _tgt_label0 = f"{_tgt_p} 预测" if _is_future0 else str(_tgt_p)
             else:
                 _tgt_label0 = "下一期 预测"
-            _cancel_map = {"不抵消": 0}
+            _cancel_map = {"不抵消": (0, "")}
             for _b0 in range(1, 8):
-                _side_lbl0 = "按序" if _de_mode else "升序"
-                _cancel_map[f"{_tgt_label0} {_side_lbl0} 第{_b0}球 10不中"] = _b0
+                for _sd0 in ("升序", "按序"):
+                    _cancel_map[f"{_tgt_label0} {_sd0} 第{_b0}球 10不中"] = (
+                        _b0, _sd0)
             _cancel_sel = st.selectbox(
                 "🧹 用哪个球位的 10 不中 抵消并集（可选）",
                 list(_cancel_map.keys()), key="union_cancel")
-            _cancel_b = _cancel_map.get(_cancel_sel, 0)
+            _cancel_b, _cancel_side = _cancel_map.get(_cancel_sel, (0, ""))
             _no10_set = set()
             _no10_src_note = ""
             if _cancel_b:
-                _side_u = "按序" if _de_mode else "升序"
+                _side_u = _cancel_side or ("按序" if _de_mode else "升序")
                 _p_all0 = _kill_dataset()[0]
                 if _tgt_p and _tgt_p in _p_all0:
                     _tgt_label = _tgt_p
