@@ -1804,28 +1804,40 @@ def _multi_ai_ui():
                 _n5 = st.number_input("回测期数", 20, 500, 100, 10, key="no10_n")
                 if st.button("▶ 开始回测", key="no10_go"):
                     with st.spinner("回测中…"):
-                        st.session_state["no10_res"] = no10_batch(
-                            int(_n5), tuple(_balls5))
-                _rr = st.session_state.get("no10_res")
-                if _rr:
-                    _n = len(_rr)
-                    _mcols = st.columns(min(4, len(_balls5)))
-                    for _i, b in enumerate(_balls5[:4]):
-                        _acc = sum(1 for r in _rr if r["hit"][b]) / _n
-                        _mcols[_i].metric(f"第{b}球", f"{_acc*100:.1f}%")
-                    _all_ok = sum(1 for r in _rr
-                                  if all(r["hit"][b] for b in _balls5))
-                    st.caption(f"回测 {_n} 期｜全部所选球位同时不中成功："
-                               f"{_all_ok}/{_n}（{_all_ok/_n*100:.1f}%）")
-                    import pandas as _pd5
-                    st.dataframe(_pd5.DataFrame([{
-                        "期号": r["period"],
-                        "明细": " ".join(
-                            f"第{b}球{'✅' if r['hit'][b] else '❌'}"
-                            for b in _balls5),
-                        "全部成功": "✅" if all(r["hit"][b] for b in _balls5) else ""
-                    } for r in reversed(_rr)]),
-                        use_container_width=True, hide_index=True, height=320)
+                        st.session_state["no10_res"] = {
+                            "rows": no10_batch(int(_n5), tuple(_balls5)),
+                            "balls": tuple(_balls5)}
+                _pack = st.session_state.get("no10_res")
+                if _pack:
+                    _rr = _pack.get("rows") or []
+                    _used = [b for b in (_pack.get("balls") or ()) if b]
+                    if not _rr or not _used:
+                        st.info("没有可用的回测结果，请重新点「开始回测」")
+                    else:
+                        _n = len(_rr)
+                        _mcols = st.columns(min(4, len(_used)))
+                        for _i, b in enumerate(_used[:4]):
+                            _acc = sum(1 for r in _rr
+                                       if r.get("hit", {}).get(b)) / _n
+                            _mcols[_i].metric(f"第{b}球", f"{_acc*100:.1f}%")
+                        _all_ok = sum(1 for r in _rr
+                                      if all(r.get("hit", {}).get(b)
+                                             for b in _used))
+                        st.caption(f"回测 {_n} 期｜"
+                                   f"全部所选球位同时不中成功："
+                                   f"{_all_ok}/{_n}（{_all_ok/_n*100:.1f}%）")
+                        import pandas as _pd5
+                        st.dataframe(_pd5.DataFrame([{
+                            "期号": r["period"],
+                            "明细": " ".join(
+                                f"第{b}球"
+                                f"{'✅' if r.get('hit', {}).get(b) else '❌'}"
+                                for b in _used),
+                            "全部成功": "✅" if all(
+                                r.get("hit", {}).get(b) for b in _used) else ""
+                        } for r in reversed(_rr)]),
+                            use_container_width=True, hide_index=True,
+                            height=320)
 
 
         with _t4:
