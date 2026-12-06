@@ -1730,6 +1730,62 @@ def _multi_ai_ui():
                             f"**第{b}球**　实际 **{_act:02d}**　{_flag}<br>{_chips}",
                             unsafe_allow_html=True)
                     st.caption("绿色 = 推荐号码中包含实际开奖号")
+                st.markdown("---")
+                st.markdown("### 📊 批量回测（最近 N 期）")
+                _c1b, _c2b = st.columns([1, 2])
+                with _c1b:
+                    _nb = st.number_input("回测期数", 20, 300, 100, 10,
+                                          key="rec10_batch_n")
+                    _go = st.button("▶ 批量回测", key="rec10_batch_go")
+                with _c2b:
+                    st.caption("一次算出每期命中几个球位，并给出汇总和逐期明细。")
+                if _go:
+                    with st.spinner("正在回测…"):
+                        st.session_state["rec10_batch_res"] = rec10_batch(int(_nb))
+                _br = st.session_state.get("rec10_batch_res")
+                if _br:
+                    _cnt = {k: sum(1 for r in _br if r["n_hit"] == k)
+                            for k in range(7)}
+                    _nn = len(_br)
+                    _m1, _m2, _m3, _m4 = st.columns(4)
+                    _m1.metric("回测期数", _nn)
+                    _m2.metric("平均命中", f"{sum(r['n_hit'] for r in _br)/_nn:.2f} 个")
+                    _m3.metric("≥4 个", f"{sum(1 for r in _br if r['n_hit']>=4)/_nn*100:.1f}%")
+                    _m4.metric("6 个全中", f"{_cnt.get(6,0)/_nn*100:.2f}%")
+                    import pandas as _pdb
+                    _dist = _pdb.DataFrame([
+                        {"命中球位数": f"{k} 个", "期数": _cnt.get(k, 0),
+                         "占比": f"{_cnt.get(k,0)/_nn*100:.1f}%"}
+                        for k in range(7)])
+                    st.dataframe(_dist, use_container_width=True, hide_index=True)
+                    _list = _pdb.DataFrame([
+                        {"期号": r["period"], "命中": f"{r['n_hit']}/6",
+                         "命中球位": "、".join(f"第{b}球" for b in range(1, 7)
+                                           if r["hit"][b]) or "—"}
+                        for r in reversed(_br)])
+                    st.dataframe(_list, use_container_width=True, hide_index=True,
+                                 height=320)
+                    with st.expander("🔍 某期明细（含高亮）", expanded=False):
+                        _pk = st.selectbox(
+                            "选择期号", [r["period"] for r in reversed(_br)],
+                            key="rec10_batch_sel")
+                        _rr = next(r for r in _br if r["period"] == _pk)
+                        for b in range(1, 7):
+                            _recs = _rr["balls"][b]
+                            _act = _rr["actual"][b]
+                            _chips = "".join(
+                                (f"<span style='display:inline-block;padding:2px 7px;"
+                                 f"margin:2px;border-radius:5px;font-weight:700;"
+                                 f"background:#16a34a;color:#fff'>{x:02d}</span>")
+                                if x == _act else
+                                (f"<span style='display:inline-block;padding:2px 7px;"
+                                 f"margin:2px;border-radius:5px;background:#f1f5f9;"
+                                 f"color:#334155'>{x:02d}</span>")
+                                for x in _recs)
+                            st.markdown(
+                                f"**第{b}球** 实际 **{_act:02d}** "
+                                f"{'✅' if _rr['hit'][b] else '❌'}<br>{_chips}",
+                                unsafe_allow_html=True)
 
                 st.caption("盈亏平衡赔率（每球下注 10 份，命中按赔率赔 1 份）："
                            + "｜".join(
@@ -12692,6 +12748,59 @@ def rec10_backtest_period(period):
         out["balls"][b] = top
         out["actual"][b] = act
         out["hit"][b] = act in top
+    return out
+
+
+@st.cache_data(show_spinner=False, ttl=1800)
+def rec10_batch(n_back=100):
+    """批量回测最近 n 期：每期命中几个球位 + 明细"""
+    import numpy as _np
+    per, up, de = _kill_dataset()
+    arr = _np.array(up, dtype=_np.int16)
+    T = len(arr)
+    n = min(n_back, T - 300)
+    start = T - n
+    out = []
+    sc_all, occ_all, nums_all = {}, {}, {}
+    for b in range(1, 7):
+        lo, hi = _KILL_POOL_UP[b]
+        nums = _np.arange(lo, hi + 1)
+        N = len(nums)
+        occ = _np.zeros((T, N))
+        for t in range(T):
+            k = _np.where(nums == arr[t, b - 1])[0]
+            if len(k):
+                occ[t, k[0]] = 1
+        c = _np.cumsum(occ, axis=0)
+        prior = _np.zeros_like(occ)
+        rec = _np.zeros_like(occ)
+        gap = _np.zeros_like(occ)
+        last = _np.full(N, -1)
+        for t in range(T):
+            if t > 0:
+                prior[t] = c[t - 1] / t
+                k0 = max(0, t - 100)
+                rec[t] = (c[t - 1] - (c[k0 - 1] if k0 > 0 else 0)) / max(1, t - k0)
+                gap[t] = _np.where(last >= 0, t - 1 - last, 100)
+            last[occ[t] > 0] = t
+        pn = prior / (prior.max(axis=1, keepdims=True) + 1e-9)
+        rn = rec / (rec.max(axis=1, keepdims=True) + 1e-9)
+        gn = gap / (gap.max(axis=1, keepdims=True) + 1e-9)
+        w1, w2, w3 = _REC10_CHOICE[b]
+        sc_all[b] = w1 * pn + w2 * rn - w3 * gn
+        occ_all[b] = occ
+        nums_all[b] = nums
+    for t in range(start, T):
+        row = {"period": per[t], "balls": {}, "actual": {}, "hit": {}}
+        for b in range(1, 7):
+            nums = nums_all[b]
+            top = sorted(nums[_np.argsort(-sc_all[b][t])[:10]].tolist())
+            act = int(arr[t, b - 1])
+            row["balls"][b] = top
+            row["actual"][b] = act
+            row["hit"][b] = act in top
+        row["n_hit"] = sum(1 for b in range(1, 7) if row["hit"][b])
+        out.append(row)
     return out
 
 
