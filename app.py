@@ -1699,7 +1699,8 @@ def _multi_ai_ui():
                     f"≥{t} 个 {p*100:.2f}%" for t, p in _ge.items()))
                 st.markdown("---")
                 st.markdown("### 🔁 逐期回测（选一期，看推荐号对不对）")
-                _bt_opts = list(reversed(per[-300:])) if per else []
+                _per_all = _kill_dataset()[0]
+                _bt_opts = list(reversed(_per_all[-300:])) if _per_all else []
                 _bt_pick = st.selectbox("选择期数", _bt_opts, key="rec10_bt_sel")
                 if st.button("▶ 回测这一期", key="rec10_bt_go"):
                     st.session_state["rec10_bt_res"] = rec10_backtest_period(_bt_pick)
