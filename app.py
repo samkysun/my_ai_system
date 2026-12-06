@@ -10814,14 +10814,11 @@ def render_fx_board_compare():
                     st.warning("⚠️ 必须先算出**三方并集**（上面 ④ 的表格出现后），"
                                "才能用辅助/佐证文件对并集数字做必杀筛选。")
                 else:
-                    st.session_state.pop("u_scope5", None)
-                    _scope5 = st.radio(
-                        "筛选范围（用哪个当底）",
-                        ["全部并集", "三方共有（融合∩频率∩杀号剩余）"],
-                        index=0, horizontal=True, key="u_scope5_v2")
-                    _base_map5 = ((_UU5.get("common")
-                                   if _scope5.startswith("三方共有")
-                                   else _UU5.get("map")) or {})
+                    _scope5 = "三方共有"
+                    st.info("筛选口径：**三方共有**（融合∩频率∩杀号剩余）"
+                            " → 10 不中抵消 → 辅助/佐证再杀；"
+                            "非三方共有的号码不参与。")
+                    _base_map5 = (_UU5.get("common") or {})
                     _cnt5 = sum(len(v) for v in _base_map5.values())
                     st.caption(f"当前底单：{_UU5.get('period') or ''}　{_scope5}　"
                                f"{len(_base_map5)} 个球位 / {_cnt5} 个号"
