@@ -10662,9 +10662,13 @@ def render_fx_board_compare():
             _u_txt.append("")
             _u_txt.append(f"并集去重总计（抵消前）：{_u_tot_full} 个")
             if _cancel_b:
-                _u_txt.append(f"10不中抵消：第{_cancel_b}球 "
-                              f"{len(_no10_set)} 个")
+                _u_txt.append(f"10不中抵消设置：{_cancel_sel}"
+                              f"（{len(_no10_set)} 个："
+                              + "，".join(f"{x:02d}" for x in sorted(_no10_set))
+                              + "）")
                 _u_txt.append(f"抵消后总计：{_u_tot} 个")
+            else:
+                _u_txt.append("10不中抵消：未选择（本次为完整并集）")
             _u_txt = "\n".join(_u_txt)
             _u_html = ("<!doctype html><html><head><meta charset='utf-8'>"
                        "<title>并集</title><style>"
