@@ -10488,10 +10488,16 @@ def render_fx_board_compare():
             if _de_mode:
                 st.caption("融合来源含「按序」条目 → 号码池按 **1~49** 计算"
                            "（按序每个球位都可能开出任意号）")
-            _tgt_label0 = _tgt_p if _tgt_p else "下一期"
+            # 与看板标题一致：预测期写「期号 预测」，已开奖期只写期号
+            _allp0 = _kill_dataset()[0]
+            _is_future0 = bool(_tgt_p) and (_tgt_p not in _allp0)
+            if _tgt_p:
+                _tgt_label0 = f"{_tgt_p} 预测" if _is_future0 else str(_tgt_p)
+            else:
+                _tgt_label0 = "下一期 预测"
             _cancel_map = {"不抵消": 0}
             for _b0 in range(1, 8):
-                _cancel_map[f"{_tgt_label0} 预测 第{_b0}球 10不中"] = _b0
+                _cancel_map[f"{_tgt_label0} 第{_b0}球 10不中"] = _b0
             _cancel_sel = st.selectbox(
                 "🧹 用哪个球位的 10 不中 抵消并集（可选）",
                 list(_cancel_map.keys()), key="union_cancel")
