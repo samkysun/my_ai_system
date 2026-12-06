@@ -1652,9 +1652,84 @@ def _multi_ai_ui():
             st.error("缺少 _attr_map.csv")
 
         # ---- 三个标签页放结果 ----
-        _t1, _t2, _t3, _t4 = st.tabs([
+        _t1, _t2, _t3, _t4, _t5 = st.tabs([
             "① 单套核算", "② 合并计算",
-            "③ 大组合对碰（升序×按序）", "④ 每期推荐10号"])
+            "③ 大组合对碰（升序×按序）", "④ 每期推荐10号",
+            "⑤ 10不中"])
+        with _t5:
+            st.markdown("### 🚫 10 不中（每球位 10 个号，预测今天不出）")
+            st.caption("规则：按策略分数取**最低的 10 个号**，认为这 10 个号不会开出；"
+                       "实际开奖号不在这 10 个里 = ✅ 不中成功。"
+                       "全样本 5895 期：六球平均 **80.7%**（随机 59.0%）。")
+            _per5 = _kill_dataset()[0]
+            _ball_opts = [f"第{b}球" for b in range(1, 7)]
+            _bsel = st.multiselect("选择球位（可单球、可多球、可全选）",
+                                   _ball_opts, default=_ball_opts,
+                                   key="no10_balls")
+            _balls5 = [int(x.replace("第", "").replace("球", "")) for x in _bsel]
+            _opts5 = ["下一期（预测 2026129）"] + list(reversed(_per5[-300:]))
+            _sel5 = st.selectbox("选择期数（选下一期=预测，选历史=回测）",
+                                 _opts5, key="no10_period")
+            if not _balls5:
+                st.warning("请先选择至少一个球位")
+            else:
+                _period5 = "NO10_NEXT" if _sel5.startswith("下一期") else _sel5
+                _r5 = no10_period(_period5, tuple(_balls5))
+                if not _r5:
+                    st.warning("该期没有数据或太早")
+                else:
+                    if _period5 == "NO10_NEXT":
+                        st.info("这是**预测**：以下 10 个号被认为"
+                                "不会在 2026129 期开出（开出即算失败）")
+                    else:
+                        _okn = sum(1 for b in _balls5 if _r5["hit"][b])
+                        _txt = f"{_period5} 回测：{_okn}/{len(_balls5)} 个球位不中成功"
+                        (st.success if _okn == len(_balls5) else
+                         st.info if _okn >= len(_balls5) / 2 else st.warning)(_txt)
+                    for b in _balls5:
+                        _nos = _r5["balls"][b]
+                        _act = _r5["actual"][b]
+                        _chips = "".join(
+                            f"<span style='display:inline-block;padding:2px 7px;"
+                            f"margin:2px;border-radius:5px;background:#fff1f2;"
+                            f"color:#9f1239'>{x:02d}</span>" for x in _nos)
+                        if _act is None:
+                            st.markdown(f"**第{b}球**　（待开奖）<br>{_chips}",
+                                        unsafe_allow_html=True)
+                        else:
+                            _flag = "✅ 不中成功" if _r5["hit"][b] else "❌ 被开出"
+                            st.markdown(
+                                f"**第{b}球**　实际 **{_act:02d}**　{_flag}<br>"
+                                f"{_chips}", unsafe_allow_html=True)
+                st.markdown("---")
+                st.markdown("### 📊 批量回测（最近 N 期）")
+                _n5 = st.number_input("回测期数", 20, 500, 100, 10, key="no10_n")
+                if st.button("▶ 开始回测", key="no10_go"):
+                    with st.spinner("回测中…"):
+                        st.session_state["no10_res"] = no10_batch(
+                            int(_n5), tuple(_balls5))
+                _rr = st.session_state.get("no10_res")
+                if _rr:
+                    _n = len(_rr)
+                    _mcols = st.columns(min(4, len(_balls5)))
+                    for _i, b in enumerate(_balls5[:4]):
+                        _acc = sum(1 for r in _rr if r["hit"][b]) / _n
+                        _mcols[_i].metric(f"第{b}球", f"{_acc*100:.1f}%")
+                    _all_ok = sum(1 for r in _rr
+                                  if all(r["hit"][b] for b in _balls5))
+                    st.caption(f"回测 {_n} 期｜全部所选球位同时不中成功："
+                               f"{_all_ok}/{_n}（{_all_ok/_n*100:.1f}%）")
+                    import pandas as _pd5
+                    st.dataframe(_pd5.DataFrame([{
+                        "期号": r["period"],
+                        "明细": " ".join(
+                            f"第{b}球{'✅' if r['hit'][b] else '❌'}"
+                            for b in _balls5),
+                        "全部成功": "✅" if all(r["hit"][b] for b in _balls5) else ""
+                    } for r in reversed(_rr)]),
+                        use_container_width=True, hide_index=True, height=320)
+
+
         with _t4:
             st.markdown("### 🎯 每期推荐 10 号（位置分布 + 频率 + 遗漏）")
             st.caption("使用**全部历史期数**（约 6000 期）统计与回测；"
@@ -12933,6 +13008,120 @@ def rec10_batch(n_back=100, counts=(10, 10, 10, 10, 10, 10)):
         row["n_hit"] = sum(1 for b in range(1, 7) if row["hit"][b])
         out.append(row)
     return out
+
+
+_NO10_CHOICE = {1: (1.0, 0.0, 0.0), 2: (0.6, 0.0, 0.1),
+                3: (0.8, 0.4, 0.1), 4: (1.0, 0.4, 0.3),
+                5: (0.2, 0.6, 0.3), 6: (0.2, 1.0, 0.0)}
+
+
+@st.cache_data(show_spinner=False, ttl=3600)
+def _no10_tables():
+    """每球位：号码、出现矩阵、打分矩阵（因果）"""
+    import numpy as _np
+    per, up, de = _kill_dataset()
+    arr = _np.array(up, dtype=_np.int16)
+    T = len(arr)
+    out = {}
+    for b in range(1, 7):
+        lo, hi = _KILL_POOL_UP[b]
+        nums = _np.arange(lo, hi + 1)
+        N = len(nums)
+        occ = _np.zeros((T, N))
+        for t in range(T):
+            k = _np.where(nums == arr[t, b - 1])[0]
+            if len(k):
+                occ[t, k[0]] = 1
+        c = _np.cumsum(occ, axis=0)
+        prior = _np.zeros_like(occ)
+        rec = _np.zeros_like(occ)
+        gap = _np.zeros_like(occ)
+        last = _np.full(N, -1)
+        for t in range(T):
+            if t > 0:
+                prior[t] = c[t - 1] / t
+                k0 = max(0, t - 100)
+                rec[t] = (c[t - 1] - (c[k0 - 1] if k0 > 0 else 0)) / max(1, t - k0)
+                gap[t] = _np.where(last >= 0, t - 1 - last, 100)
+            last[occ[t] > 0] = t
+        pn = prior / (prior.max(axis=1, keepdims=True) + 1e-9)
+        rn = rec / (rec.max(axis=1, keepdims=True) + 1e-9)
+        gn = gap / (gap.max(axis=1, keepdims=True) + 1e-9)
+        w1, w2, w3 = _NO10_CHOICE[b]
+        sc = w1 * pn + w2 * rn - w3 * gn
+        out[b] = {"nums": nums, "occ": occ, "sc": sc, "T": T}
+    return out
+
+
+def _no10_next(bb):
+    """下一期（未开奖）的 10 个不中号"""
+    import numpy as _np
+    d = _no10_tables()[bb]
+    nums, occ, sc, T = d["nums"], d["occ"], d["sc"], d["T"]
+    N = len(nums)
+    prior = occ.sum(axis=0) / T
+    k0 = max(0, T - 100)
+    rec = occ[k0:].sum(axis=0) / max(1, T - k0)
+    last = _np.full(N, -1)
+    for t in range(T):
+        last[occ[t] > 0] = t
+    gap = _np.where(last >= 0, T - 1 - last, 100.0)
+    pn = prior / (prior.max() + 1e-9)
+    rn = rec / (rec.max() + 1e-9)
+    gn = gap / (gap.max() + 1e-9)
+    w1, w2, w3 = _NO10_CHOICE[bb]
+    s2 = w1 * pn + w2 * rn - w3 * gn
+    return sorted(nums[_np.argsort(s2)[:10]].tolist())
+
+
+@st.cache_data(show_spinner=False, ttl=3600)
+def no10_period(period, balls):
+    """指定期（NO10_NEXT 表示下一期）的各球不中号 + 实际/是否成功"""
+    per, up, de = _kill_dataset()
+    arr_np = None
+    out = {"period": period, "balls": {}, "actual": {}, "hit": {}}
+    if period == "NO10_NEXT":
+        for b in balls:
+            out["balls"][b] = _no10_next(b)
+            out["actual"][b] = None
+            out["hit"][b] = None
+        return out
+    if period not in per:
+        return None
+    t = per.index(period)
+    if t < 200:
+        return None
+    for b in balls:
+        d = _no10_tables()[b]
+        nums, sc = d["nums"], d["sc"]
+        low = sorted(nums[_np.argsort(sc[t])[:10]].tolist())
+        act = int(up[t][b - 1])
+        out["balls"][b] = low
+        out["actual"][b] = act
+        out["hit"][b] = act not in low
+    return out
+
+
+@st.cache_data(show_spinner=False, ttl=1800)
+def no10_batch(n_back, balls):
+    """最近 n 期的 10 不中回测"""
+    import numpy as _np
+    per, up, de = _kill_dataset()
+    T = len(per)
+    n = min(int(n_back), T - 200)
+    start = T - n
+    rows = []
+    for t in range(start, T):
+        r = {"period": per[t], "hit": {}, "actual": {}}
+        for b in balls:
+            d = _no10_tables()[b]
+            nums, sc = d["nums"], d["sc"]
+            low = nums[_np.argsort(sc[t])[:10]]
+            act = int(up[t][b - 1])
+            r["hit"][b] = act not in low
+            r["actual"][b] = act
+        rows.append(r)
+    return rows
 
 
 def main_app():
