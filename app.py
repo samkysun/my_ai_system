@@ -1697,6 +1697,40 @@ def _multi_ai_ui():
                        for t in (3, 4, 5, 6)}
                 st.success("累计概率：" + "｜".join(
                     f"≥{t} 个 {p*100:.2f}%" for t, p in _ge.items()))
+                st.markdown("---")
+                st.markdown("### 🔁 逐期回测（选一期，看推荐号对不对）")
+                _bt_opts = list(reversed(per[-300:])) if per else []
+                _bt_pick = st.selectbox("选择期数", _bt_opts, key="rec10_bt_sel")
+                if st.button("▶ 回测这一期", key="rec10_bt_go"):
+                    st.session_state["rec10_bt_res"] = rec10_backtest_period(_bt_pick)
+                _bt = st.session_state.get("rec10_bt_res")
+                if _bt:
+                    st.markdown(f"**{_bt['period']} 期回测结果**")
+                    _hitn = sum(1 for b in range(1, 7) if _bt["hit"][b])
+                    if _hitn >= 4:
+                        st.success(f"命中 {_hitn}/6 个球位")
+                    elif _hitn >= 3:
+                        st.info(f"命中 {_hitn}/6 个球位")
+                    else:
+                        st.warning(f"命中 {_hitn}/6 个球位")
+                    for b in range(1, 7):
+                        _recs = _bt["balls"][b]
+                        _act = _bt["actual"][b]
+                        _chips = "".join(
+                            (f"<span style='display:inline-block;padding:2px 7px;"
+                             f"margin:2px;border-radius:5px;font-weight:700;"
+                             f"background:#16a34a;color:#fff'>{x:02d}</span>")
+                            if x == _act else
+                            (f"<span style='display:inline-block;padding:2px 7px;"
+                             f"margin:2px;border-radius:5px;background:#f1f5f9;"
+                             f"color:#334155'>{x:02d}</span>")
+                            for x in _recs)
+                        _flag = "✅ 测中" if _bt["hit"][b] else "❌ 未中"
+                        st.markdown(
+                            f"**第{b}球**　实际 **{_act:02d}**　{_flag}<br>{_chips}",
+                            unsafe_allow_html=True)
+                    st.caption("绿色 = 推荐号码中包含实际开奖号")
+
                 st.caption("盈亏平衡赔率（每球下注 10 份，命中按赔率赔 1 份）："
                            + "｜".join(
                                f"第{b}球需 ≥{10/_r10['cov'][b]:.1f} 倍"
@@ -12616,6 +12650,48 @@ def rec10_compute(n_back=1000):
     dist = {k: int((hits == k).sum()) for k in range(7)}
     out["dist"] = dist
     out["n"] = int(len(hits))
+    return out
+
+
+@st.cache_data(show_spinner=False, ttl=3600)
+def rec10_backtest_period(period):
+    """按该期之前的数据出号，与该期实际开奖对比"""
+    import numpy as _np
+    per, up, de = _kill_dataset()
+    if period not in per:
+        return None
+    t_idx = per.index(period)
+    if t_idx < 300:
+        return None
+    arr = _np.array(up, dtype=_np.int16)
+    out = {"period": period, "balls": {}, "actual": {}, "hit": {}}
+    for b in range(1, 7):
+        lo, hi = _KILL_POOL_UP[b]
+        nums = _np.arange(lo, hi + 1)
+        N = len(nums)
+        occ = _np.zeros((t_idx, N))
+        for t in range(t_idx):
+            k = _np.where(nums == arr[t, b - 1])[0]
+            if len(k):
+                occ[t, k[0]] = 1
+        c = _np.cumsum(occ, axis=0)
+        prior = c[-1] / t_idx
+        k0 = max(0, t_idx - 100)
+        rec = (c[-1] - (c[k0 - 1] if k0 > 0 else 0)) / max(1, t_idx - k0)
+        last = _np.full(N, -1)
+        for t in range(t_idx):
+            last[occ[t] > 0] = t
+        gap = _np.where(last >= 0, t_idx - 1 - last, 100)
+        pn = prior / (prior.max() + 1e-9)
+        rn = rec / (rec.max() + 1e-9)
+        gn = gap / (gap.max() + 1e-9)
+        w1, w2, w3 = _REC10_CHOICE[b]
+        sc = w1 * pn + w2 * rn - w3 * gn
+        top = sorted(nums[_np.argsort(-sc)[:10]].tolist())
+        act = int(arr[t_idx, b - 1])
+        out["balls"][b] = top
+        out["actual"][b] = act
+        out["hit"][b] = act in top
     return out
 
 
