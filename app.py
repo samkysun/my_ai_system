@@ -11146,13 +11146,13 @@ def render_fx_board_compare():
                                            + "，".join(f"{x:02d}" for x in _gout) + "）")
                         _m5_txt.append(f"  {_per}期 杀号剩余第{_b5k}球（{len(_ks)}）："
                                        + "，".join(f"{x:02d}" for x in _ks))
-                        _m5_txt.append(f"  → 10不中抵消："
-                                       f"{_UU5.get('cancel') or '未抵消'}")
                         _full_u = (_UU5.get("map_full") or {}).get(_b5k, _uni)
-                        _m5_txt.append(f"  → 原并集（{len(_full_u)}）："
+                        _m5_txt.append(f"  → 并集（{len(_full_u)}）："
                                        + "，".join(f"{x:02d}" for x in _full_u))
-                        _m5_txt.append(f"  → 抵消后并集（{len(_uni)}）："
-                                       + "，".join(f"{x:02d}" for x in _uni))
+                        if _UU5.get("cancel") and _UU5.get("cancel") != "未抵消":
+                            _m5_txt.append(f"  ④ {_UU5.get('cancel')}")
+                            _m5_txt.append(f"  ✂ 抵消后并集（{len(_uni)}）："
+                                           + "，".join(f"{x:02d}" for x in _uni))
                         _m5_txt.append(f"  → 三方共有（{len(_com)}）："
                                        + ("，".join(f"{x:02d}" for x in _com) or "无"))
                         if _UU5.get("cancel") and _UU5.get("cancel") != "未抵消":
