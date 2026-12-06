@@ -10689,7 +10689,9 @@ def render_fx_board_compare():
                                    _u_txt.encode("utf-8-sig"),
                                    file_name=f"并集_{_tgt_p or 'now'}.txt",
                                    mime="text/plain", key="u_save")
-            st.text_area("并集清单（可复制）", _u_txt, height=220, key="u_txt")
+            _u_sig = abs(hash(_u_txt)) % 100000
+            st.text_area("并集清单（可复制）", _u_txt, height=220,
+                         key=f"u_txt_{_u_sig}")
             _up1, _up2 = st.columns(2)
             with _up1:
                 if st.button("📨 推送并集到看板（按球位分拆）", key="u_push",
