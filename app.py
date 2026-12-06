@@ -10628,6 +10628,10 @@ def render_fx_board_compare():
             _u_txt.append("① 融合：" + ("；".join(_lab(i) for i in (_uf or [])) or "无"))
             _u_txt.append("② 频率：" + ("；".join(_lab(i) for i in (_ufr or [])) or "无"))
             _u_txt.append("③ 杀号剩余：" + ("；".join(_lab(i) for i in (_uk or [])) or "无"))
+            if _cancel_b:
+                _u_txt.append(f"④ {_tgt_label0} 第{_cancel_b}球 10不中"
+                              f"（{len(_no10_set)}）："
+                              + "，".join(f"{x:02d}" for x in sorted(_no10_set)))
             _u_txt.append("")
             for _r in _u_rows:
                 _b = int(str(_r["球位"]).replace("第", "").replace("球", ""))
@@ -10662,11 +10666,10 @@ def render_fx_board_compare():
             _u_txt.append("")
             _u_txt.append(f"并集去重总计（抵消前）：{_u_tot_full} 个")
             if _cancel_b:
-                _u_txt.append(f"10不中抵消设置：{_cancel_sel}"
-                              f"（{len(_no10_set)} 个："
-                              + "，".join(f"{x:02d}" for x in sorted(_no10_set))
-                              + "）")
-                _u_txt.append(f"抵消后总计：{_u_tot} 个")
+                _u_txt.append(f"10不中抵消：第{_cancel_b}球 {len(_no10_set)} 个")
+                _u_txt.append("抵消后总计："
+                              + "，".join(f"{x:02d}"
+                                          for x in sorted(set(_u_all))))
             else:
                 _u_txt.append("10不中抵消：未选择（本次为完整并集）")
             _u_txt = "\n".join(_u_txt)
