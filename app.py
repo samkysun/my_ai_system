@@ -10488,12 +10488,14 @@ def render_fx_board_compare():
             if _de_mode:
                 st.caption("融合来源含「按序」条目 → 号码池按 **1~49** 计算"
                            "（按序每个球位都可能开出任意号）")
-            _cancel_opts = ["不抵消"] + [f"第{b}球" for b in range(1, 8)]
+            _tgt_label0 = _tgt_p if _tgt_p else "下一期"
+            _cancel_map = {"不抵消": 0}
+            for _b0 in range(1, 8):
+                _cancel_map[f"{_tgt_label0} 预测 第{_b0}球 10不中"] = _b0
             _cancel_sel = st.selectbox(
                 "🧹 用哪个球位的 10 不中 抵消并集（可选）",
-                _cancel_opts, key="union_cancel")
-            _cancel_b = (0 if _cancel_sel == "不抵消"
-                         else int(_cancel_sel.replace("第", "").replace("球", "")))
+                list(_cancel_map.keys()), key="union_cancel")
+            _cancel_b = _cancel_map.get(_cancel_sel, 0)
             _no10_set = set()
             if _cancel_b:
                 _side_u = "按序" if _de_mode else "升序"
