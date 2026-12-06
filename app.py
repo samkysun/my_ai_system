@@ -10530,14 +10530,14 @@ def render_fx_board_compare():
                 _F = {x for x in _uf_balls.get(_b, []) if _plo <= x <= _phi}
                 _G = {x for x in _ufreq if _plo <= x <= _phi}
                 _K = {x for x in _urem.get(_b, set()) if _plo <= x <= _phi}
-                _U = _F | _G | _K
-                _U_before = set(_U)
+                _U = _F | _G | _K          # 完整并集（显示用）
+                _U_after = set(_U)         # 抵消后
                 _removed = set()
-                if _cancel_b and _cancel_b == int(_b):
+                if _cancel_b == int(_b) and _no10_set:
                     _removed = _U & _no10_set
-                    _U = _U - _removed
-                    _cancel_info[int(_b)] = (sorted(_removed), sorted(_U))
-                _u_all += sorted(_U)
+                    _U_after = _U - _removed
+                    _cancel_info[int(_b)] = (sorted(_removed), sorted(_U_after))
+                _u_all += sorted(_U_after)
                 _cnt = {x: (x in _F) + (x in _G) + (x in _K) for x in _U}
                 _all3 = sorted(_F & _G & _K)
                 _union_map[int(_b)] = sorted(_U)
@@ -10561,8 +10561,8 @@ def render_fx_board_compare():
                     "10不中数": (len(_no10_set)
                                  if (_cancel_b and _cancel_b == int(_b)) else 0),
                     "10不中抵消数": len(_removed),
-                    "抵消后并集数": len(_U),
-                    "抵消后号码": ("、".join(f"{x:02d}" for x in sorted(_U))
+                    "抵消后并集数": len(_U_after),
+                    "抵消后号码": ("、".join(f"{x:02d}" for x in sorted(_U_after))
                                    if (_cancel_b and _cancel_b == int(_b))
                                    else "—"),
                 })
