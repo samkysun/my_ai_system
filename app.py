@@ -1717,6 +1717,10 @@ def _multi_ai_ui():
 4. **批量回测**：输入期数（20~500）× 选中的球位，统计每个球位的成功率，并列出逐期明细。
 """)
 
+            _side5 = st.radio("数据方向", ["升序", "按序"], horizontal=True,
+                              key="no10_side")
+            st.caption("升序：号码由小到大排列（六球区间 1-20 ~ 30-49）；"
+                       "按序：按开奖顺序（每球 1-49）。两边规则各自用全样本搜索。")
             _per5 = _kill_dataset()[0]
             _ball_opts = [f"第{b}球" for b in range(1, 7)]
             _bsel = st.multiselect("选择球位（可单球、可多球、可全选）",
@@ -1730,7 +1734,7 @@ def _multi_ai_ui():
                 st.warning("请先选择至少一个球位")
             else:
                 _period5 = "NO10_NEXT" if _sel5.startswith("下一期") else _sel5
-                _r5 = no10_period(_period5, tuple(_balls5))
+                _r5 = no10_period(_period5, tuple(_balls5), _side5)
                 if not _r5:
                     st.warning("该期没有数据或太早")
                 else:
@@ -1749,7 +1753,7 @@ def _multi_ai_ui():
                             f"<span style='display:inline-block;padding:2px 7px;"
                             f"margin:2px;border-radius:5px;background:#fff1f2;"
                             f"color:#9f1239'>{x:02d}</span>" for x in _nos)
-                        if _act is None:
+                        if _act is None or _act == 0:
                             st.markdown(f"**第{b}球**　（待开奖）<br>{_chips}",
                                         unsafe_allow_html=True)
                         else:
@@ -1806,8 +1810,8 @@ def _multi_ai_ui():
                 if st.button("▶ 开始回测", key="no10_go"):
                     with st.spinner("回测中…"):
                         st.session_state["no10_res"] = {
-                            "rows": no10_batch(int(_n5), tuple(_balls5)),
-                            "balls": tuple(_balls5)}
+                            "rows": no10_batch(int(_n5), tuple(_balls5), _side5),
+                            "balls": tuple(_balls5), "side": _side5}
                 _pack = st.session_state.get("no10_res")
                 if _pack:
                     _rr = _pack.get("rows") or []
@@ -13121,22 +13125,37 @@ def rec10_batch(n_back=100, counts=(10, 10, 10, 10, 10, 10)):
     return out
 
 
-# 全部 5895 期网格搜索出的「10不中」最优权重
+# 升序权重（全样本 5895 期网格搜索）
 _NO10_CHOICE = {1: (0.5, 0.0, 0.0), 2: (1.0, 0.0, 0.1),
                 3: (1.0, 0.5, 0.2), 4: (1.0, 0.5, 0.0),
                 5: (0.5, 1.0, 0.0), 6: (0.0, 0.5, 0.0)}
+# 按序权重（全样本，池 1-49）
+_NO10_CHOICE_DE = {1: (1.0, 0.0, 0.1), 2: (0.5, 0.0, 0.0),
+                   3: (0.5, 0.0, 0.0), 4: (1.0, 0.0, 0.1),
+                   5: (0.5, 0.0, 0.0), 6: (0.5, 0.0, 0.0)}
+
+
+def _no10_choice(side):
+    return _NO10_CHOICE_DE if side == "按序" else _NO10_CHOICE
+
+
+def _no10_pool(side, b):
+    if side == "按序":
+        return 1, 49
+    return _KILL_POOL_UP[b]
 
 
 @st.cache_data(show_spinner=False, ttl=3600)
-def _no10_tables():
-    """每球位：号码、出现矩阵、打分矩阵（因果）"""
+def _no10_tables(side="升序"):
+    """每球位：号码、出现矩阵、打分矩阵（因果）；按序缺失记 0"""
     import numpy as _np
     per, up, de = _kill_dataset()
-    arr = _np.array(up, dtype=_np.int16)
+    src = de if side == "按序" else up
+    arr = _np.array(src, dtype=_np.int16)
     T = len(arr)
     out = {}
     for b in range(1, 7):
-        lo, hi = _KILL_POOL_UP[b]
+        lo, hi = _no10_pool(side, b)
         nums = _np.arange(lo, hi + 1)
         N = len(nums)
         occ = _np.zeros((T, N))
@@ -13159,17 +13178,16 @@ def _no10_tables():
         pn = prior / (prior.max(axis=1, keepdims=True) + 1e-9)
         rn = rec / (rec.max(axis=1, keepdims=True) + 1e-9)
         gn = gap / (gap.max(axis=1, keepdims=True) + 1e-9)
-        w1, w2, w3 = _NO10_CHOICE[b]
+        w1, w2, w3 = _no10_choice(side)[b]
         sc = w1 * pn + w2 * rn - w3 * gn
         out[b] = {"nums": nums, "occ": occ, "sc": sc, "T": T}
     return out
 
 
-def _no10_next(bb):
-    """下一期（未开奖）的 10 个不中号"""
+def _no10_next(bb, side="升序"):
     import numpy as _np
-    d = _no10_tables()[bb]
-    nums, occ, sc, T = d["nums"], d["occ"], d["sc"], d["T"]
+    d = _no10_tables(side)[bb]
+    nums, occ, T = d["nums"], d["occ"], d["T"]
     N = len(nums)
     prior = occ.sum(axis=0) / T
     k0 = max(0, T - 100)
@@ -13181,23 +13199,25 @@ def _no10_next(bb):
     pn = prior / (prior.max() + 1e-9)
     rn = rec / (rec.max() + 1e-9)
     gn = gap / (gap.max() + 1e-9)
-    w1, w2, w3 = _NO10_CHOICE[bb]
+    w1, w2, w3 = _no10_choice(side)[bb]
     s2 = w1 * pn + w2 * rn - w3 * gn
     return sorted(nums[_np.argsort(s2)[:10]].tolist())
 
 
 @st.cache_data(show_spinner=False, ttl=3600)
-def no10_period(period, balls):
+def no10_period(period, balls, side="升序"):
+    """指定期（NO10_NEXT=下一期）的各球不中号 + 实际/是否成功"""
     import numpy as _np
-    """指定期（NO10_NEXT 表示下一期）的各球不中号 + 实际/是否成功"""
     per, up, de = _kill_dataset()
-    arr_np = None
-    out = {"period": period, "balls": {}, "actual": {}, "hit": {}}
+    src = de if side == "按序" else up
+    out = {"period": period, "side": side, "balls": {}, "actual": {},
+           "hit": {}, "missing": {}}
     if period == "NO10_NEXT":
         for b in balls:
-            out["balls"][b] = _no10_next(b)
+            out["balls"][b] = _no10_next(b, side)
             out["actual"][b] = None
             out["hit"][b] = None
+            out["missing"][b] = False
         return out
     if period not in per:
         return None
@@ -13205,34 +13225,37 @@ def no10_period(period, balls):
     if t < 200:
         return None
     for b in balls:
-        d = _no10_tables()[b]
+        d = _no10_tables(side)[b]
         nums, sc = d["nums"], d["sc"]
         low = sorted(nums[_np.argsort(sc[t])[:10]].tolist())
-        act = int(up[t][b - 1])
+        act = int(src[t][b - 1])
         out["balls"][b] = low
         out["actual"][b] = act
-        out["hit"][b] = act not in low
+        out["missing"][b] = act == 0
+        out["hit"][b] = None if act == 0 else (act not in low)
     return out
 
 
 @st.cache_data(show_spinner=False, ttl=1800)
-def no10_batch(n_back, balls):
-    """最近 n 期的 10 不中回测"""
+def no10_batch(n_back, balls, side="升序"):
+    """最近 n 期的 10 不中回测；按序缺数据的期跳过计数"""
     import numpy as _np
     per, up, de = _kill_dataset()
+    src = up if side == "升序" else de
     T = len(per)
     n = min(int(n_back), T - 200)
     start = T - n
     rows = []
     for t in range(start, T):
-        r = {"period": per[t], "hit": {}, "actual": {}}
+        r = {"period": per[t], "hit": {}, "actual": {}, "missing": {}}
         for b in balls:
-            d = _no10_tables()[b]
+            d = _no10_tables(side)[b]
             nums, sc = d["nums"], d["sc"]
             low = nums[_np.argsort(sc[t])[:10]]
-            act = int(up[t][b - 1])
-            r["hit"][b] = act not in low
+            act = int(src[t][b - 1])
             r["actual"][b] = act
+            r["missing"][b] = act == 0
+            r["hit"][b] = None if act == 0 else (act not in low)
         rows.append(r)
     return rows
 
