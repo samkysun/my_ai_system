@@ -10991,8 +10991,7 @@ def render_fx_board_compare():
                         "src": [ _lab(i) for i in _sel5], "surv": sorted(set(_surv_all))}
                 _M5 = st.session_state.get("u_must5")
                 _cur_sig5 = (st.session_state.get("u_union") or {}).get("sig")
-                if _M5 and _cur_sig5 and _M5.get("sig") and \
-                        _M5.get("sig") != _cur_sig5:
+                if _M5 and _cur_sig5 and (_M5.get("sig") != _cur_sig5):
                     st.warning("并集（或 10不中抵消）已变化，旧的必杀结果已作废 —— "
                                "请重新点上面的「🔎 开始必杀筛选」。")
                     st.session_state.pop("u_must5", None)
