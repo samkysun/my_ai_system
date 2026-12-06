@@ -11006,6 +11006,18 @@ def render_fx_board_compare():
                     _M5 = None
                 if _M5:
                     _rows5 = _M5["rows"]
+                    # 只保留当前并集（抵消后）里仍存在的号码
+                    _cur_map5 = (st.session_state.get("u_union") or {}).get("map") or {}
+                    if _cur_map5:
+                        _allowed5 = set()
+                        for _vv in _cur_map5.values():
+                            _allowed5 |= set(int(x) for x in _vv)
+                        _before5 = len(_rows5)
+                        _rows5 = [r for r in _rows5
+                                  if int(r["号码"]) in _allowed5]
+                        if len(_rows5) != _before5:
+                            st.caption(f"（已按当前并集过滤掉 "
+                                       f"{_before5 - len(_rows5)} 个不在并集内的号）")
                     # 兼容旧版本存下的行（字段改名）
                     for _r0 in _rows5:
                         _r0.setdefault("总命中", _r0.get("合计杀号条数", 0))
