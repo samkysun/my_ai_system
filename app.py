@@ -13076,6 +13076,7 @@ def _no10_next(bb):
 
 @st.cache_data(show_spinner=False, ttl=3600)
 def no10_period(period, balls):
+    import numpy as _np
     """指定期（NO10_NEXT 表示下一期）的各球不中号 + 实际/是否成功"""
     per, up, de = _kill_dataset()
     arr_np = None
