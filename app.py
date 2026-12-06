@@ -1781,14 +1781,14 @@ def _multi_ai_ui():
                 with _c51:
                     if st.button("📨 分球位推送看板", key="no10_push"):
                         for _b in _balls5:
-                            _t5 = (f"【10不中】{_lbl5} 第{_b}球\n"
+                            _t5 = (f"【{_side5} 10不中】{_lbl5} 第{_b}球\n"
                                    + " ".join(f"{x:02d}"
                                               for x in _r5["balls"][_b]))
                             if _r5["actual"].get(_b) is not None:
                                 _t5 += (f"\n实际 {_r5['actual'][_b]:02d}　"
                                         f"{'✅不中成功' if _r5['hit'][_b] else '❌被开出'}")
                             _board_add("10不中",
-                                       f"{_lbl5} {_side5} 第{_b}球 10不中",
+                                       f"{_side5} 10不中｜{_lbl5} 第{_b}球",
                                        _t5)
                         st.success(f"已分球位推送 {len(_balls5)} 条到看板"
                                    "（来源：10不中）")
