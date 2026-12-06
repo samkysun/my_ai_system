@@ -10737,8 +10737,8 @@ def render_fx_board_compare():
             _cancel_desc = (f"{_cancel_sel}" if _cancel_b else "未抵消")
             st.session_state["u_union"] = {
                 "period": _tgt_p, "map": _after_map,
-                "map_full": _union_map, "common": _common_after,
-                "common_full": _common_map,
+                "map_full": _union_map, "common": _common_map,
+                "common_full": _common_map, "common_after": _common_after,
                 "cancel": _cancel_desc,
                 "src4": _u_src, "freq_all": sorted(_ufreq),
                 "sig": (tuple(sorted(_after_map)),
@@ -11155,6 +11155,11 @@ def render_fx_board_compare():
                                        + "，".join(f"{x:02d}" for x in _uni))
                         _m5_txt.append(f"  → 三方共有（{len(_com)}）："
                                        + ("，".join(f"{x:02d}" for x in _com) or "无"))
+                        if _UU5.get("cancel") and _UU5.get("cancel") != "未抵消":
+                            _comA = (_UU5.get("common_after") or {}).get(_b5k, [])
+                            _m5_txt.append(f"  → 抵消后三方共有（{len(_comA)}）："
+                                           + ("，".join(f"{x:02d}" for x in _comA)
+                                              or "无"))
                         # 该球的必杀/保留判定
                         for _r5 in [r for r in _rows5
                                     if str(r["球位"]) == f"第{_b5k}球"]:
