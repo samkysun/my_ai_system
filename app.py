@@ -1788,7 +1788,8 @@ def _multi_ai_ui():
                                 _t5 += (f"\n实际 {_r5['actual'][_b]:02d}　"
                                         f"{'✅不中成功' if _r5['hit'][_b] else '❌被开出'}")
                             _board_add("10不中",
-                                       f"{_lbl5} 第{_b}球 10不中", _t5)
+                                       f"{_lbl5} {_side5} 第{_b}球 10不中",
+                                       _t5)
                         st.success(f"已分球位推送 {len(_balls5)} 条到看板"
                                    "（来源：10不中）")
                 with _c52:
@@ -1990,7 +1991,8 @@ def _multi_ai_ui():
                 _a1, _a2, _a3 = st.columns(3)
                 with _a1:
                     if st.button("📨 推送到看板", key="rec10_push"):
-                        _board_add("推荐10号", f"{_next_lbl} 推荐10号", _pub_txt)
+                        _board_add("推荐10号",
+                                   f"{_next_lbl} 升序 推荐10号", _pub_txt)
                         st.success("已推送到看板（来源：推荐10号）")
                 with _a2:
                     st.download_button(
@@ -10497,7 +10499,8 @@ def render_fx_board_compare():
                 _tgt_label0 = "下一期 预测"
             _cancel_map = {"不抵消": 0}
             for _b0 in range(1, 8):
-                _cancel_map[f"{_tgt_label0} 第{_b0}球 10不中"] = _b0
+                _side_lbl0 = "按序" if _de_mode else "升序"
+                _cancel_map[f"{_tgt_label0} {_side_lbl0} 第{_b0}球 10不中"] = _b0
             _cancel_sel = st.selectbox(
                 "🧹 用哪个球位的 10 不中 抵消并集（可选）",
                 list(_cancel_map.keys()), key="union_cancel")
