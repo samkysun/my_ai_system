@@ -10568,9 +10568,13 @@ def render_fx_board_compare():
                 })
             st.dataframe(pd.DataFrame(_u_rows), use_container_width=True,
                          hide_index=True)
-            _u_tot = len(set(_u_all))
-            _u_c1, _u_c2, _u_c3 = st.columns(3)
-            _u_c1.metric("并集去重总号数", f"{_u_tot} 个")
+            _u_tot_full = len(set(x for _b0 in _union_map
+                                  for x in _union_map[_b0]))
+            _u_tot = len(set(_u_all))          # 抵消后（未抵消时=全量）
+            _u_c1, _u_c2, _u_c3, _u_c4 = st.columns(4)
+            _u_c1.metric("并集去重总号数（抵消前）", f"{_u_tot_full} 个")
+            _u_c4.metric("抵消后总号数",
+                         f"{_u_tot} 个" if _cancel_b else "未抵消")
             _u_c2.metric("三方共有个数（合计）",
                          f"{sum(r['三方共有数'] for r in _u_rows)} 个")
             _u_c3.metric("涉及球位", f"{len(_u_rows)} 个")
@@ -10655,7 +10659,11 @@ def render_fx_board_compare():
                                  or "无"))
                 _u_txt.append("")
             _u_txt.append("")
-            _u_txt.append(f"并集去重总计：{_u_tot} 个")
+            _u_txt.append(f"并集去重总计（抵消前）：{_u_tot_full} 个")
+            if _cancel_b:
+                _u_txt.append(f"10不中抵消：第{_cancel_b}球 "
+                              f"{len(_no10_set)} 个")
+                _u_txt.append(f"抵消后总计：{_u_tot} 个")
             _u_txt = "\n".join(_u_txt)
             _u_html = ("<!doctype html><html><head><meta charset='utf-8'>"
                        "<title>并集</title><style>"
