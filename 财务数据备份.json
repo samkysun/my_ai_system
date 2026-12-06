@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-06T14:07:56",
+ "updated": "2026-12-06T14:08:10",
  "records": [
   {
    "id": "a13e8e533919",
@@ -335,28 +335,6 @@
    "_updated": "2026-12-06T14:00:07+00:00"
   },
   {
-   "id": "ab8ae0c8c023",
-   "kind": "支出",
-   "date": "2026-12-06",
-   "place": "",
-   "item": "广州到珠海",
-   "category": "交通费",
-   "amount": 350.0,
-   "created_by": "lu666",
-   "created_by_name": "lu666",
-   "payer": "lu666",
-   "approver": "lu666",
-   "note": "广州代驾到珠海",
-   "status": "已核销",
-   "settle_month": "2026-12",
-   "created_at": "2026-12-06T13:54:53",
-   "settled_at": "2026-12-06T14:00:09",
-   "seal": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"170\" height=\"170\"\n viewBox=\"0 0 200 200\">\n  <circle cx=\"100\" cy=\"100\" r=\"95\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"5\"/>\n  <circle cx=\"100\" cy=\"100\" r=\"86\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.6\"\n          stroke-dasharray=\"4 3\"/>\n  <text x=\"100\" y=\"48\" text-anchor=\"middle\" font-size=\"15\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\" letter-spacing=\"4\">电子签章</text>\n  <text x=\"100\" y=\"100\" text-anchor=\"middle\" font-size=\"30\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">lu666</text>\n  <text x=\"100\" y=\"128\" text-anchor=\"middle\" font-size=\"14\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">审批人</text>\n  <text x=\"100\" y=\"150\" text-anchor=\"middle\" font-size=\"12\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">2026-12-06</text>\n  <text x=\"100\" y=\"170\" text-anchor=\"middle\" font-size=\"10\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">NO.73C38178 </text>\n</svg>",
-   "payer_seal": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"170\" height=\"170\"\n viewBox=\"0 0 200 200\">\n  <circle cx=\"100\" cy=\"100\" r=\"95\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"5\"/>\n  <circle cx=\"100\" cy=\"100\" r=\"86\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.6\"\n          stroke-dasharray=\"4 3\"/>\n  <text x=\"100\" y=\"48\" text-anchor=\"middle\" font-size=\"15\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\" letter-spacing=\"4\">电子签章</text>\n  <text x=\"100\" y=\"100\" text-anchor=\"middle\" font-size=\"30\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">lu666</text>\n  <text x=\"100\" y=\"128\" text-anchor=\"middle\" font-size=\"14\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">报销人</text>\n  <text x=\"100\" y=\"150\" text-anchor=\"middle\" font-size=\"12\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">2026-12-06</text>\n  <text x=\"100\" y=\"170\" text-anchor=\"middle\" font-size=\"10\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">NO.73C38178 </text>\n</svg>",
-   "settled_by": "lu666",
-   "_updated": "2026-12-06T14:00:09+00:00"
-  },
-  {
    "id": "1d2d05eae95f",
    "kind": "支出",
    "date": "2026-12-06",
@@ -431,6 +409,33 @@
    "approved_at": "2026-12-06T14:07:55",
    "approved_by": "孙科达",
    "_updated": "2026-12-06T14:07:55+00:00"
+  },
+  {
+   "id": "ab8ae0c8c023",
+   "kind": "支出",
+   "date": "2026-12-06",
+   "place": "",
+   "item": "广州到珠海",
+   "category": "交通费",
+   "amount": 350.0,
+   "created_by": "lu666",
+   "created_by_name": "lu666",
+   "payer": "lu666",
+   "approver": "lu666",
+   "note": "广州代驾到珠海",
+   "status": "已审批",
+   "settle_month": "2026-12",
+   "created_at": "2026-12-06T13:54:53",
+   "settled_at": "2026-12-06T14:00:09",
+   "seal": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"170\" height=\"170\"\n viewBox=\"0 0 200 200\">\n  <circle cx=\"100\" cy=\"100\" r=\"95\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"5\"/>\n  <circle cx=\"100\" cy=\"100\" r=\"86\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.6\"\n          stroke-dasharray=\"4 3\"/>\n  <text x=\"100\" y=\"48\" text-anchor=\"middle\" font-size=\"15\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\" letter-spacing=\"4\">电子签章</text>\n  <text x=\"100\" y=\"100\" text-anchor=\"middle\" font-size=\"30\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">孙科达</text>\n  <text x=\"100\" y=\"128\" text-anchor=\"middle\" font-size=\"14\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">报销人／审批人</text>\n  <text x=\"100\" y=\"150\" text-anchor=\"middle\" font-size=\"12\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">终身有效</text>\n  <text x=\"100\" y=\"170\" text-anchor=\"middle\" font-size=\"10\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">NO.51AF9AB8 ID3AB8A789</text>\n</svg>",
+   "payer_seal": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"170\" height=\"170\"\n viewBox=\"0 0 200 200\">\n  <circle cx=\"100\" cy=\"100\" r=\"95\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"5\"/>\n  <circle cx=\"100\" cy=\"100\" r=\"86\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.6\"\n          stroke-dasharray=\"4 3\"/>\n  <text x=\"100\" y=\"48\" text-anchor=\"middle\" font-size=\"15\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\" letter-spacing=\"4\">电子签章</text>\n  <text x=\"100\" y=\"100\" text-anchor=\"middle\" font-size=\"30\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">lu666</text>\n  <text x=\"100\" y=\"128\" text-anchor=\"middle\" font-size=\"14\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">报销人</text>\n  <text x=\"100\" y=\"150\" text-anchor=\"middle\" font-size=\"12\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">2026-12-06</text>\n  <text x=\"100\" y=\"170\" text-anchor=\"middle\" font-size=\"10\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">NO.73C38178 </text>\n</svg>",
+   "month": "2026-12",
+   "year": "2026",
+   "day": "2026-12-06",
+   "settled_by": "lu666",
+   "approved_at": "2026-12-06T14:08:09",
+   "approved_by": "孙科达",
+   "_updated": "2026-12-06T14:08:09+00:00"
   }
  ]
 }
