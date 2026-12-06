@@ -1726,7 +1726,7 @@ def _multi_ai_ui():
                            "81.2%**（随机 79.6%），差距几乎为零。"
                            "历史高值来自早期数据缺失与偏态，近期参考价值有限。")
             _per5 = _kill_dataset()[0]
-            _ball_opts = [f"第{b}球" for b in range(1, 7)]
+            _ball_opts = [f"第{b}球" for b in range(1, 8)]
             _bsel = st.multiselect("选择球位（可单球、可多球、可全选）",
                                    _ball_opts, default=_ball_opts,
                                    key="no10_balls")
@@ -10488,6 +10488,21 @@ def render_fx_board_compare():
             if _de_mode:
                 st.caption("融合来源含「按序」条目 → 号码池按 **1~49** 计算"
                            "（按序每个球位都可能开出任意号）")
+            _cancel_opts = ["不抵消"] + [f"第{b}球" for b in range(1, 8)]
+            _cancel_sel = st.selectbox(
+                "🧹 用哪个球位的 10 不中 抵消并集（可选）",
+                _cancel_opts, key="union_cancel")
+            _cancel_b = (0 if _cancel_sel == "不抵消"
+                         else int(_cancel_sel.replace("第", "").replace("球", "")))
+            _no10_set = set()
+            if _cancel_b:
+                _side_u = "按序" if _de_mode else "升序"
+                _tgt_label = _tgt_p if _tgt_p else "NO10_NEXT"
+                _no10_res = no10_period(_tgt_label, (_cancel_b,), _side_u)
+                if _no10_res:
+                    _no10_set = set(_no10_res["balls"][_cancel_b])
+                st.caption(f"第{_cancel_b}球 10不中（{len(_no10_set)} 个）："
+                           + "、".join(f"{x:02d}" for x in sorted(_no10_set)))
             _u_rows, _u_all = [], []
             _union_map, _common_map, _u_src = {}, {}, {}
             for _b in _u_balls:
@@ -10497,6 +10512,11 @@ def render_fx_board_compare():
                 _G = {x for x in _ufreq if _plo <= x <= _phi}
                 _K = {x for x in _urem.get(_b, set()) if _plo <= x <= _phi}
                 _U = _F | _G | _K
+                _U_before = set(_U)
+                _removed = set()
+                if _cancel_b and _cancel_b == int(_b):
+                    _removed = _U & _no10_set
+                    _U = _U - _removed
                 _u_all += sorted(_U)
                 _cnt = {x: (x in _F) + (x in _G) + (x in _K) for x in _U}
                 _all3 = sorted(_F & _G & _K)
@@ -10514,6 +10534,10 @@ def render_fx_board_compare():
                         f"{x:02d}({_cnt[x]})" for x in sorted(_U)),
                     "三方共有": "、".join(f"{x:02d}" for x in _all3) or "—",
                     "三方共有数": len(_all3),
+                    "10不中抵消数": len(_removed),
+                    "抵消后并集数": len(_U),
+                    "抵消后号码": ("、".join(f"{x:02d}" for x in sorted(_U))
+                                   if _removed else "—"),
                 })
             st.dataframe(pd.DataFrame(_u_rows), use_container_width=True,
                          hide_index=True)
@@ -13132,11 +13156,13 @@ def rec10_batch(n_back=100, counts=(10, 10, 10, 10, 10, 10)):
 # 升序权重（全样本 5895 期网格搜索）
 _NO10_CHOICE = {1: (0.5, 0.0, 0.0), 2: (1.0, 0.0, 0.1),
                 3: (1.0, 0.5, 0.2), 4: (1.0, 0.5, 0.0),
-                5: (0.5, 1.0, 0.0), 6: (0.0, 0.5, 0.0)}
+                5: (0.5, 1.0, 0.0), 6: (0.0, 0.5, 0.0),
+                7: (0.5, 0.0, 0.1)}   # 第7球（特码，池1-49）：85.0%
 # 按序权重（全样本，池 1-49）
 _NO10_CHOICE_DE = {1: (1.0, 0.0, 0.1), 2: (0.5, 0.0, 0.0),
                    3: (0.5, 0.0, 0.0), 4: (1.0, 0.0, 0.1),
-                   5: (0.5, 0.0, 0.0), 6: (0.5, 0.0, 0.0)}
+                   5: (0.5, 0.0, 0.0), 6: (0.5, 0.0, 0.0),
+                   7: (0.5, 0.0, 0.1)}
 
 
 def _no10_choice(side):
@@ -13158,7 +13184,7 @@ def _no10_tables(side="升序"):
     arr = _np.array(src, dtype=_np.int16)
     T = len(arr)
     out = {}
-    for b in range(1, 7):
+    for b in range(1, 8):
         lo, hi = _no10_pool(side, b)
         nums = _np.arange(lo, hi + 1)
         N = len(nums)
