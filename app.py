@@ -1670,6 +1670,42 @@ def _multi_ai_ui():
                         f"第{_b}球（{_lo0}-{_hi0}）", 1,
                         min(10, _hi0 - _lo0 + 1), 10, 1,
                         key=f"rec10_k_{_b}")))
+            _per_all2 = _kill_dataset()[0]
+            _sel_opts = ["下一期（最新）"] + list(reversed(_per_all2[-300:]))
+            _sel_per = st.selectbox("🎯 预测期数（可选历史任意期复算）",
+                                    _sel_opts, key="rec10_target")
+            if _sel_per != "下一期（最新）":
+                _hres = rec10_backtest_period(_sel_per, tuple(_ksel))
+                if not _hres:
+                    st.warning("该期太早（需要至少 300 期历史）或没有开奖数据")
+                else:
+                    st.markdown(f"#### {_sel_per} 回算结果"
+                                f"（只用该期之前的 {len(_per_all2)} 期内数据）")
+                    _hn = sum(1 for b in range(1, 7) if _hres["hit"][b])
+                    if _hn >= 4:
+                        st.success(f"命中 {_hn}/6 个球位")
+                    elif _hn >= 3:
+                        st.info(f"命中 {_hn}/6 个球位")
+                    else:
+                        st.warning(f"命中 {_hn}/6 个球位")
+                    for b in range(1, 7):
+                        _recs = _hres["balls"][b]
+                        _act = _hres["actual"][b]
+                        _chips = "".join(
+                            (f"<span style='display:inline-block;padding:2px 7px;"
+                             f"margin:2px;border-radius:5px;font-weight:700;"
+                             f"background:#16a34a;color:#fff'>{x:02d}</span>")
+                            if x == _act else
+                            (f"<span style='display:inline-block;padding:2px 7px;"
+                             f"margin:2px;border-radius:5px;background:#f1f5f9;"
+                             f"color:#334155'>{x:02d}</span>")
+                            for x in _recs)
+                        st.markdown(
+                            f"**第{b}球** 实际 **{_act:02d}** "
+                            f"{'✅' if _hres['hit'][b] else '❌'}<br>{_chips}",
+                            unsafe_allow_html=True)
+                st.markdown("---")
+                st.caption("下面是「下一期」的推荐（与上面选择无关）")
             try:
                 _r10 = rec10_compute(tuple(_ksel))
             except Exception as _e:
