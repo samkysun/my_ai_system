@@ -1,27 +1,6 @@
 {
- "updated": "2026-12-06T13:59:58",
+ "updated": "2026-12-06T13:59:59",
  "records": [
-  {
-   "id": "a719370d6b30",
-   "kind": "支出",
-   "date": "2026-12-05",
-   "place": "荔湾",
-   "item": "午餐",
-   "category": "餐饮费",
-   "amount": 67.0,
-   "created_by": "林媛",
-   "created_by_name": "林媛",
-   "payer": "林媛",
-   "approver": "林媛",
-   "note": "周总已结",
-   "status": "待核销",
-   "settle_month": "2026-12",
-   "created_at": "2026-12-06T13:17:34",
-   "settled_at": "",
-   "seal": "",
-   "payer_seal": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"170\" height=\"170\"\n viewBox=\"0 0 200 200\">\n  <circle cx=\"100\" cy=\"100\" r=\"95\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"5\"/>\n  <circle cx=\"100\" cy=\"100\" r=\"86\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.6\"\n          stroke-dasharray=\"4 3\"/>\n  <text x=\"100\" y=\"48\" text-anchor=\"middle\" font-size=\"15\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\" letter-spacing=\"4\">电子签章</text>\n  <text x=\"100\" y=\"100\" text-anchor=\"middle\" font-size=\"30\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">林媛</text>\n  <text x=\"100\" y=\"128\" text-anchor=\"middle\" font-size=\"14\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">报销人</text>\n  <text x=\"100\" y=\"150\" text-anchor=\"middle\" font-size=\"12\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">2026-12-05</text>\n  <text x=\"100\" y=\"170\" text-anchor=\"middle\" font-size=\"10\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">NO.FEA32CF5 </text>\n</svg>",
-   "_updated": "2026-12-06T13:17:34+00:00"
-  },
   {
    "id": "099d71edb77d",
    "kind": "支出",
@@ -414,6 +393,28 @@
    "payer_seal": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"170\" height=\"170\"\n viewBox=\"0 0 200 200\">\n  <circle cx=\"100\" cy=\"100\" r=\"95\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"5\"/>\n  <circle cx=\"100\" cy=\"100\" r=\"86\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.6\"\n          stroke-dasharray=\"4 3\"/>\n  <text x=\"100\" y=\"48\" text-anchor=\"middle\" font-size=\"15\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\" letter-spacing=\"4\">电子签章</text>\n  <text x=\"100\" y=\"100\" text-anchor=\"middle\" font-size=\"30\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">林媛</text>\n  <text x=\"100\" y=\"128\" text-anchor=\"middle\" font-size=\"14\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">报销人</text>\n  <text x=\"100\" y=\"150\" text-anchor=\"middle\" font-size=\"12\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">2026-12-04</text>\n  <text x=\"100\" y=\"170\" text-anchor=\"middle\" font-size=\"10\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">NO.FEA32CF5 </text>\n</svg>",
    "settled_by": "lu666",
    "_updated": "2026-12-06T13:59:57+00:00"
+  },
+  {
+   "id": "a719370d6b30",
+   "kind": "支出",
+   "date": "2026-12-05",
+   "place": "荔湾",
+   "item": "午餐",
+   "category": "餐饮费",
+   "amount": 67.0,
+   "created_by": "林媛",
+   "created_by_name": "林媛",
+   "payer": "林媛",
+   "approver": "林媛",
+   "note": "周总已结",
+   "status": "已核销",
+   "settle_month": "2026-12",
+   "created_at": "2026-12-06T13:17:34",
+   "settled_at": "2026-12-06T13:59:59",
+   "seal": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"170\" height=\"170\"\n viewBox=\"0 0 200 200\">\n  <circle cx=\"100\" cy=\"100\" r=\"95\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"5\"/>\n  <circle cx=\"100\" cy=\"100\" r=\"86\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.6\"\n          stroke-dasharray=\"4 3\"/>\n  <text x=\"100\" y=\"48\" text-anchor=\"middle\" font-size=\"15\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\" letter-spacing=\"4\">电子签章</text>\n  <text x=\"100\" y=\"100\" text-anchor=\"middle\" font-size=\"30\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">lu666</text>\n  <text x=\"100\" y=\"128\" text-anchor=\"middle\" font-size=\"14\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">审批人</text>\n  <text x=\"100\" y=\"150\" text-anchor=\"middle\" font-size=\"12\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">2026-12-06</text>\n  <text x=\"100\" y=\"170\" text-anchor=\"middle\" font-size=\"10\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">NO.73C38178 </text>\n</svg>",
+   "payer_seal": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"170\" height=\"170\"\n viewBox=\"0 0 200 200\">\n  <circle cx=\"100\" cy=\"100\" r=\"95\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"5\"/>\n  <circle cx=\"100\" cy=\"100\" r=\"86\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.6\"\n          stroke-dasharray=\"4 3\"/>\n  <text x=\"100\" y=\"48\" text-anchor=\"middle\" font-size=\"15\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\" letter-spacing=\"4\">电子签章</text>\n  <text x=\"100\" y=\"100\" text-anchor=\"middle\" font-size=\"30\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">林媛</text>\n  <text x=\"100\" y=\"128\" text-anchor=\"middle\" font-size=\"14\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">报销人</text>\n  <text x=\"100\" y=\"150\" text-anchor=\"middle\" font-size=\"12\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">2026-12-05</text>\n  <text x=\"100\" y=\"170\" text-anchor=\"middle\" font-size=\"10\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">NO.FEA32CF5 </text>\n</svg>",
+   "settled_by": "lu666",
+   "_updated": "2026-12-06T13:59:59+00:00"
   }
  ]
 }
