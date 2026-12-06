@@ -10546,10 +10546,17 @@ def render_fx_board_compare():
                         f"{x:02d}({_cnt[x]})" for x in sorted(_U)),
                     "三方共有": "、".join(f"{x:02d}" for x in _all3) or "—",
                     "三方共有数": len(_all3),
+                    "10不中号码": ("、".join(f"{x:02d}"
+                                             for x in sorted(_no10_set))
+                                    if (_cancel_b and _cancel_b == int(_b))
+                                    else "—"),
+                    "10不中数": (len(_no10_set)
+                                 if (_cancel_b and _cancel_b == int(_b)) else 0),
                     "10不中抵消数": len(_removed),
                     "抵消后并集数": len(_U),
                     "抵消后号码": ("、".join(f"{x:02d}" for x in sorted(_U))
-                                   if _removed else "—"),
+                                   if (_cancel_b and _cancel_b == int(_b))
+                                   else "—"),
                 })
             st.dataframe(pd.DataFrame(_u_rows), use_container_width=True,
                          hide_index=True)
