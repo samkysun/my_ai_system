@@ -10985,11 +10985,20 @@ def render_fx_board_compare():
                     st.session_state.pop("u_surv_txt", None)
                     st.session_state.pop("_u_surv_prev_def", None)
                     st.session_state["u_must5"] = {
-                        "ver": _MUST5_VER,
+                        "ver": _MUST5_VER, "sig": _UU5.get("sig"),
                         "rows": _must_rows, "period": _tgt_p,
                         "detail": _detail5, "conds": _cond_hit5,
                         "src": [ _lab(i) for i in _sel5], "surv": sorted(set(_surv_all))}
                 _M5 = st.session_state.get("u_must5")
+                _cur_sig5 = (st.session_state.get("u_union") or {}).get("sig")
+                if _M5 and _cur_sig5 and _M5.get("sig") and \
+                        _M5.get("sig") != _cur_sig5:
+                    st.warning("并集（或 10不中抵消）已变化，旧的必杀结果已作废 —— "
+                               "请重新点上面的「🔎 开始必杀筛选」。")
+                    st.session_state.pop("u_must5", None)
+                    st.session_state.pop("u_surv_txt", None)
+                    st.session_state.pop("_u_surv_prev_def", None)
+                    _M5 = None
                 if _M5 and _M5.get("ver") != _MUST5_VER:
                     st.warning("必杀判定规则已更新，旧结果已作废 —— "
                                "请重新点上面的「🔎 开始必杀筛选（针对并集）」。")
