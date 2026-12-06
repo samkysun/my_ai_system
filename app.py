@@ -10506,13 +10506,21 @@ def render_fx_board_compare():
                 list(_cancel_map.keys()), key="union_cancel")
             _cancel_b = _cancel_map.get(_cancel_sel, 0)
             _no10_set = set()
+            _no10_src_note = ""
             if _cancel_b:
                 _side_u = "按序" if _de_mode else "升序"
-                _tgt_label = _tgt_p if _tgt_p else "NO10_NEXT"
+                _p_all0 = _kill_dataset()[0]
+                if _tgt_p and _tgt_p in _p_all0:
+                    _tgt_label = _tgt_p
+                    _no10_src_note = "（已开奖期，用该期之前数据）"
+                else:
+                    _tgt_label = "NO10_NEXT"
+                    _no10_src_note = "（未开奖，按最新数据预测）"
                 _no10_res = no10_period(_tgt_label, (_cancel_b,), _side_u)
                 if _no10_res:
                     _no10_set = set(_no10_res["balls"][_cancel_b])
-                st.caption(f"第{_cancel_b}球 10不中（{len(_no10_set)} 个）："
+                st.caption(f"第{_cancel_b}球 10不中（{len(_no10_set)} 个）"
+                           f"{_no10_src_note}："
                            + "、".join(f"{x:02d}" for x in sorted(_no10_set)))
             _u_rows, _u_all, _cancel_info = [], [], {}
             _union_map, _common_map, _u_src = {}, {}, {}
@@ -10603,6 +10611,11 @@ def render_fx_board_compare():
                             f"**✂ 抵消后并集（{len(_aft)}）＝ 并集 {len(_uni)} − "
                             f"10不中命中 {len(_rm)} 个**\n\n"
                             + ("  ".join(f"{x:02d}" for x in _aft) or "无"))
+                        _still = sorted(set(_aft) & _no10_set)
+                        st.success(
+                            f"✅ 校验：并集共 {len(_uni)} 个 → 命中 10不中 {len(_rm)} 个 "
+                            f"→ 剩余 {len(_aft)} 个；剩余中仍含 10不中："
+                            f"{len(_still)} 个" + ("（已全部剔除）" if not _still else ""))
                     st.caption("★ 标记的号码＝融合、频率、杀号剩余三方都包含（最稳的候选）；"
                                "未标记的只被 1~2 方包含。")
 
