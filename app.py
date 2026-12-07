@@ -4166,10 +4166,7 @@ def render_multi_analysis(df_data):
         # =====防重复计算：生成当前参数唯一签名（包含期数、属性、球号、分析模式等）=====
         current_signature = f"{selected_file_type}_{selected_period}_{selected_attr}_{ball_str}_{min_len}_{max_len}_{analysis_mode}"
 
-        # =====防重复计算：如果与上次参数完全一致，且不是全属性遍历，直接拦截不计算=====
-        if st.session_state.get("last_multi_signature") == current_signature and "全属性" not in analysis_mode:
-            st.warning("⚠️ 检测到条件与上次完全一样，已跳过重复计算。如需重算，请修改任意条件或清空结果。")
-            st.stop()
+        # 允许反复重算：不再拦截相同参数
 
         # =====防重复计算：记录本次计算条件签名=====
         st.session_state.last_multi_signature = current_signature
