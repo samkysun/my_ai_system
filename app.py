@@ -4208,6 +4208,178 @@ def render_multi_analysis(df_data):
                 except Exception as _e:
                     st.error(f"全自动核算失败：{type(_e).__name__}: {_e}")
 
+    # ==========================================
+    # 逐期回测（基准 = 所选期上一期；报告与预测同格式；标注是否测中）
+    # ==========================================
+    with st.expander("📈 逐期回测（任意一期 · 报告同格式 · 标注是否测中）",
+                     expanded=False):
+        st.caption("**基准期 = 所选期的上一期**（只用该期之前的数据，不偷看未来）；"
+                   "报告写法与「预测最新一期」完全一致：基准行排列 + 触发行，"
+                   "**行号 = 当前数据文件的真实行号**。"
+                   "判定：实际开出的属性**没有**落在「杀的对象」里 → ✅ 杀对；落在里面 → ❌ 误杀。")
+        _bt_all_p = sorted({p for p in df_data.iloc[:, 18].apply(clean_period).tolist() if p},
+                           key=lambda x: (x.isdigit(), int(x) if x.isdigit() else 0),
+                           reverse=True)
+        _bc1, _bc2, _bc3 = st.columns([1, 1, 1])
+        with _bc1:
+            _bt_period = st.selectbox("回测期数", _bt_all_p, index=0,
+                                      key="bt_period_v1")
+        with _bc2:
+            _bt_scope = st.selectbox("回测范围",
+                                     ["7 球全算"] + [f"第{i}球" for i in range(1, 8)],
+                                     index=0, key="bt_scope_v1")
+        with _bc3:
+            st.write("")
+            st.write("")
+            _bt_go = st.button("▶ 开始逐期回测", type="primary",
+                               use_container_width=True, key="bt_go_v1")
+
+        if _bt_go:
+            _bt_file = ("升序全套.csv" if selected_file_type == "升序全套"
+                        else "按序全套.csv")
+            _bt_order = "升序" if selected_file_type == "升序全套" else "按序"
+            _bt_rows = load_excel_data(_bt_file, None)
+            if not _bt_rows:
+                st.error(f"读取 {_bt_file} 失败")
+            else:
+                _bt_balls = (list(range(1, 8)) if _bt_scope.startswith("7")
+                             else [int(_bt_scope.replace("第", "").replace("球", ""))])
+                _iX0 = _bt_find_period(_bt_rows, _bt_period)
+                if _iX0 < 2:
+                    st.error(f"找不到 {_bt_period} 期，或它是最早一期（没有上一期可做基准）")
+                else:
+                    _prog = st.progress(0.0, text="回测中…")
+                    _store = {"period": str(_bt_period), "order": _bt_order,
+                              "file": selected_file_type, "balls": [],
+                              "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+                    for _k, _b in enumerate(_bt_balls, 1):
+                        _txt, _blocks, _iX, _shift = _multi_report_for_period(
+                            _bt_period, _bt_order, _b, _bt_rows, attrs=show_attrs)
+                        _act = (_bt_ball_number(_bt_rows[_iX], _b) if _iX >= 0 else 0)
+                        _av = _bt_actual_values(_act)
+                        _det, _badn, _nall = [], 0, 0
+                        for _blk in _blocks:
+                            _trs = _blk.get("triggers") or []
+                            _nall += len(_trs)
+                            if not _trs:
+                                continue
+                            # 同一属性多条触发行时，取「最长匹配」那条作为该属性的判定
+                            _trg = max(_trs, key=lambda t: int(t.get("n") or 0))
+                            _toks = _bt_kill_tokens(_trg)
+                            _bad, _shown = _bt_judge(_blk["attr"], _toks, _av)
+                            _badn += 1 if _bad else 0
+                            _det.append({"球位": f"第{_b}球", "属性": _blk["attr"],
+                                         "杀的对象": "、".join(_toks) or "—",
+                                         "实际值": _shown or "—",
+                                         "触发行": _trg.get("row") or "",
+                                         "匹配行数": _trg.get("n") or 0,
+                                         "结果": "❌ 误杀" if _bad else "✅ 杀对"})
+                        _store["balls"].append({
+                            "ball": _b, "text": _txt, "detail": _det,
+                            "actual": _act, "n": len(_det), "nall": _nall,
+                            "bad": _badn,
+                            "ok": (len(_det) > 0 and _badn == 0),
+                        })
+                        _prog.progress(_k / len(_bt_balls), text=f"第{_b}球完成")
+                    _prog.empty()
+                    st.session_state["bt_result"] = _store
+
+        _BT = st.session_state.get("bt_result")
+        if _BT:
+            def _bt_verify_text(_b):
+                _a = _b["actual"]
+                _av = _bt_actual_values(_a)
+                _head = (f"【测中核对】实际 {_a:02d}｜生肖 {_av.get('生肖', '—')}"
+                         f"｜尾数 {_av.get('尾数', '—')}｜数字五行 {_av.get('数字五行', '—')}"
+                         f"｜达标属性 {_b['n']} 个（触发行 {_b.get('nall', _b['n'])} 条）")
+                if _b["n"] == 0:
+                    return _head + "　→ 本期该球无达标触发行"
+                if _b["ok"]:
+                    return _head + "　→ ✅ 全部杀对（0 个属性误杀）"
+                _badlist = [f"{d['属性']}（杀 {d['杀的对象']}，实际 {d['实际值']}）"
+                            for d in _b["detail"] if d["结果"].startswith("❌")]
+                return (_head + f"　→ ❌ 误杀 {_b['bad']} 个属性："
+                        + "；".join(_badlist))
+
+            st.markdown(f"##### 回测结果：**{_BT['period']} 期**（{_BT['order']}）"
+                        f"｜基准 = 上一期｜生成于 {_BT['ts']}")
+            _sum = [{"球位": f"第{b['ball']}球",
+                     "实际号": f"{b['actual']:02d}" if b["actual"] else "—",
+                     "核对属性": b["n"], "触发行": b.get("nall", b["n"]),
+                     "误杀属性": b["bad"],
+                     "结果": ("✅ 全部杀对" if b["ok"]
+                              else ("❌ 有误杀" if b["n"] else "—"))}
+                    for b in _BT["balls"]]
+            _tot_n = sum(b["n"] for b in _BT["balls"])
+            _tot_bad = sum(b["bad"] for b in _BT["balls"])
+            _ok_balls = sum(1 for b in _BT["balls"] if b["ok"])
+            st.caption(f"合计：{len(_BT['balls'])} 球｜核对属性 {_tot_n} 个｜"
+                       f"杀对 {_tot_n - _tot_bad} 个｜误杀 {_tot_bad} 个｜"
+                       f"全对球位 {_ok_balls}/{len(_BT['balls'])}")
+            st.dataframe(pd.DataFrame(_sum), use_container_width=True, hide_index=True)
+
+            _all_det = [d for b in _BT["balls"] for d in b["detail"]]
+            if _all_det:
+                st.markdown("##### 逐条明细（每个属性的杀对象 vs 实际）")
+                st.dataframe(pd.DataFrame(_all_det), use_container_width=True,
+                             hide_index=True)
+
+            st.markdown("##### 完整报告（与预测同格式，含基准行/触发行行号）")
+            _bt_txt_parts = []
+            for b in _BT["balls"]:
+                if not b["text"]:
+                    _bt_txt_parts.append(
+                        f"========={_BT['period']}期{_BT['order']}-第{b['ball']}球=======\n"
+                        "（本期无达标触发行）\n" + _bt_verify_text(b))
+                    continue
+                _bt_txt_parts.append(b["text"] + "\n" + _bt_verify_text(b))
+            _bt_all_txt = "\n\n".join(_bt_txt_parts)
+            st.text_area("回测报告（可复制）", _bt_all_txt, height=320,
+                         key="bt_report_v1")
+
+            _q1, _q2, _q3 = st.columns(3)
+            with _q1:
+                st.download_button(
+                    "💾 保存回测报告（TXT）", _bt_all_txt.encode("utf-8-sig"),
+                    file_name=f"多维回测_{_BT['period']}_{_BT['order']}.txt",
+                    mime="text/plain", key="bt_dl_txt")
+            with _q2:
+                _bt_html = ("<!doctype html><html><head><meta charset='utf-8'>"
+                            "<title>多维回测</title><style>"
+                            "body{font-family:'Microsoft YaHei',sans-serif;margin:14px}"
+                            ".ln{font-size:13px;line-height:1.8;border-bottom:1px dotted #ccc}"
+                            "button{margin:8px 0;padding:6px 16px}"
+                            "@media print{button{display:none}}"
+                            "</style></head><body>"
+                            f"<h2>多维分析 · 逐期回测 · {_BT['period']} 期"
+                            f"（{_BT['order']}）</h2>"
+                            "<button onclick=\"window.print()\">🖨 打印</button>"
+                            + "".join(f"<div class='ln'>{ln}</div>"
+                                      for ln in _bt_all_txt.splitlines())
+                            + "</body></html>")
+                st.download_button(
+                    "🖨 打印回测报告（HTML）", _bt_html.encode("utf-8"),
+                    file_name=f"多维回测_{_BT['period']}_{_BT['order']}.html",
+                    mime="text/html", key="bt_dl_html")
+            with _q3:
+                if st.button("📨 按球位推送回测报告", use_container_width=True,
+                             key="bt_push_v1"):
+                    _npush = 0
+                    for b in _BT["balls"]:
+                        _body = ((b["text"] if b["text"]
+                                  else "（本期无达标触发行）")
+                                 + "\n" + _bt_verify_text(b))
+                        _board_add("多维回测",
+                                   f"{_BT['period']} {_BT['order']} 第{b['ball']}球",
+                                   _body)
+                        _npush += 1
+                    st.success(f"已按球位推送 {_npush} 条到看板（来源：多维回测）")
+
+            for b in _BT["balls"]:
+                with st.expander(f"第{b['ball']}球 报告 ｜ {_bt_verify_text(b)}",
+                                 expanded=False):
+                    st.code(b["text"] or "（本期无达标触发行）", language="text")
+
     st.divider()
 
     # ==========================================
@@ -14465,8 +14637,12 @@ def _mwx(s):
 
 
 def _multi_scan_report(all_rows, target_row_idx, attr_name, attr_base_col,
-                       ball_n, min_l, max_l, only_ball=None):
-    """返回报告文本（含基准行排列与触发行），供 _parse_multi_blocks 解析"""
+                       ball_n, min_l, max_l, only_ball=None, row_shift=0):
+    """返回报告文本（含基准行排列与触发行），供 _parse_multi_blocks 解析
+
+    row_shift：显示行号偏移。逐期回测会先把「比基准期更新的行」删掉，
+    此时数据里的下标会比原文件小，加上 row_shift 可让报告显示**原文件的真实行号**。
+    """
     from openpyxl.utils import get_column_letter
     is_cross_mode = attr_name in ("生肖五行与数字五行相生", "生肖五行与数字五行相克",
                                   "数字五行与生肖五行相生", "数字五行与生肖五行相克")
@@ -14614,11 +14790,11 @@ def _multi_scan_report(all_rows, target_row_idx, attr_name, attr_base_col,
                 if is_self:
                     detail += " [自身参考列匹配]"
                 if str(w1).strip() not in ("空", "无", "", "0", "0.0", "None", "nan"):
-                    if er + 1 <= 25:
-                        lines.append(f"触发行：{n}球({col_name}) 行{sr + 1}-{er + 1}"
+                    if er + 1 + row_shift <= 25:
+                        lines.append(f"触发行：{n}球({col_name}) 行{sr + 1 + row_shift}-{er + 1 + row_shift}"
                                      f"({hit}行)近{hit}期一致: {detail}")
                     else:
-                        lines.append(f"触发行：{n}球({col_name}) 行{sr + 1}-{er + 1}"
+                        lines.append(f"触发行：{n}球({col_name}) 行{sr + 1 + row_shift}-{er + 1 + row_shift}"
                                      f"({hit}行): {detail}")
                 # 命中后跳过整个窗口
                 while _ci < len(_cand) and _cand[_ci] < k + hit:
@@ -14631,7 +14807,7 @@ def _multi_scan_report(all_rows, target_row_idx, attr_name, attr_base_col,
     head = []
     for r in range(target_row_idx, len(ref)):
         if ref[r]:
-            head.append(f"{ref_letter}{r + 1}:{ref[r]}")
+            head.append(f"{ref_letter}{r + 1 + row_shift}:{ref[r]}")
         if len(head) >= max_l:
             break
     return (f"【基准行排列】({len(head)}行): {', '.join(head)}\n\n"
@@ -14707,6 +14883,155 @@ def _multi_blocks_for_period(period, order, ball, all_rows, min_l=4, max_l=17):
             keep[k] = None
             out.append(nb)
     return out
+
+
+# =====================================================================
+# 多维分析 · 逐期回测（基准期 = 所选期的上一期；报告与预测同格式）
+# =====================================================================
+_BT_ATTR_ORDER = ["数字五行", "生肖", "尾数", "数字合", "门数", "段数", "单双组合",
+                  "单双笔", "独合字", "单双头", "单双", "波单双", "生肖五行", "颜色肖",
+                  "四宝", "物象", "波色", "阴阳", "家野", "天地", "阴阳天地", "吉凶",
+                  "男女", "方位", "3模", "尾五行", "福禄寿", "大小肖"]
+_BT_WX_SUF = ("肖", "号", "尾")
+# 与「全自动核算」一致的开放属性集（未开放的属性不参与回测）
+_BT_OPEN_ATTRS = ["生肖", "尾数", "数字合", "数字五行", "门数", "段数", "单双组合",
+                  "波单双", "生肖五行", "四宝", "物象", "阴阳天地", "方位", "尾五行",
+                  "颜色肖", "波色", "3模", "福禄寿", "大小肖",
+                  "生肖五行相生", "生肖五行相克", "数字五行相生", "数字五行相克",
+                  "尾五行相生", "尾五行相克", "生肖五行与数字五行相生",
+                  "生肖五行与数字五行相克", "数字五行与生肖五行相生",
+                  "数字五行与生肖五行相克"]
+
+
+def _bt_period_key(r):
+    """行 → 期号（年份 + 三位期号）"""
+    try:
+        if len(r) <= 213:
+            return ""
+        return f"{_mclean(r[213])}{_mclean(r[0])}{_mclean(r[1])}{_mclean(r[2])}"
+    except Exception:
+        return ""
+
+
+def _bt_find_period(all_rows, period):
+    """在全套表里找到某期的行号；找不到返回 -1"""
+    key = str(period).strip()
+    for i, r in enumerate(all_rows):
+        if _bt_period_key(r) == key:
+            return i
+    # 兼容只传后三位
+    k3 = key[-3:] if len(key) >= 3 else key
+    for i, r in enumerate(all_rows):
+        k = _bt_period_key(r)
+        if k and len(k) >= 3 and k.endswith(k3) and (len(key) < 5 or key[:4] == k[:4]):
+            return i
+    return -1
+
+
+def _bt_rows_and_shift(all_rows, iX):
+    """把「比 X 更新的行」删掉（含 X 本身），让引擎以 X-1 为最新；
+    返回（截断后的行, 行号偏移）。行号偏移用于报告显示原文件的真实行号。"""
+    rows_use = list(all_rows[:2]) + list(all_rows[iX + 1:])
+    return rows_use, max(0, iX - 1)
+
+
+def _bt_ball_number(row, ball):
+    """某行某球的号码（0 表示没有）"""
+    try:
+        i = 3 + (int(ball) - 1) * 30
+        return int((_mclean(row[i]) or "0") + (_mclean(row[i + 1]) or "0"))
+    except Exception:
+        return 0
+
+
+def _multi_report_for_period(period, order, ball, all_rows, min_l=4, max_l=17,
+                             attrs=None):
+    """生成「某期某球位」的报告（与线上预测同格式：基准行排列 + 触发行）。
+    基准期 = 该期的上一期（绝不使用该期及之后的数据）。
+    attrs：参与计算的属性；默认与「全自动核算」的开放属性一致。
+    返回 (报告文本, 解析后的 blocks, 该期行号, 行号偏移)"""
+    iX = _bt_find_period(all_rows, period)
+    if iX < 2:
+        return "", [], iX, 0
+    rows_use, shift = _bt_rows_and_shift(all_rows, iX)
+    if len(rows_use) < 4:
+        return "", [], iX, shift
+    out = []
+    for attr in (attrs or _BT_OPEN_ATTRS):
+        base_col = _MULTI_ATTR_MAP.get(attr)
+        if base_col is None:
+            continue
+        rule = _auto_rule(attr, ball)
+        # 与线上「全自动核算」完全一致：最少 4 行、最多 17 行，
+        # 再由 _auto_keep 按死规则（近N期/自身/普通阈值）筛选，不另设门槛。
+        txt = _multi_scan_report(rows_use, 2, attr, base_col, ball,
+                                 int(min_l), max_l,
+                                 only_ball=ball, row_shift=shift)
+        if not txt:
+            continue
+        base_line = [l for l in txt.splitlines() if l.startswith("【基准行排列】")]
+        kept = [l for l in txt.splitlines()
+                if l.startswith("触发行") and _auto_keep(l, rule)]
+        if not kept:
+            continue
+        out.append(f"========={period}期{order}-{attr}{ball}球=======")
+        out.extend(base_line)
+        out.append("")
+        out.extend(kept)
+    text = "\n".join(out)
+    return text, _parse_multi_blocks(text), iX, shift
+
+
+def _bt_actual_values(num):
+    """号码 → {属性: 值}"""
+    if not num:
+        return {}
+    vec = calculate_all_attributes(num)
+    return {a: (vec[i] if i < len(vec) else "") for i, a in enumerate(_BT_ATTR_ORDER)}
+
+
+def _bt_norm_token(tok):
+    t = str(tok).strip()
+    for s in _BT_WX_SUF:
+        if t.endswith(s) and len(t) > len(s):
+            return t[:-1]
+    return t
+
+
+def _bt_kill_tokens(trg):
+    """一条触发行 → 杀的对象列表（有括号只认括号里的，否则认「上：」值）"""
+    kill = str(trg.get("kill") or "").strip()
+    if kill:
+        toks = [(a + b) for a, b in re.findall(r"([金木水火土])([肖号尾])", kill)]
+        return toks if toks else [kill]
+    up = str(trg.get("up") or "").strip()
+    return [up] if up else []
+
+
+def _bt_judge(attr, toks, av):
+    """判断该条触发行是否误杀（实际值落在杀的对象里）。
+    返回 (是否误杀, 实际值显示)"""
+    is_cross = ("相生" in attr) or ("相克" in attr)
+    shown = ""
+    for tok in toks:
+        if not tok:
+            continue
+        if is_cross:
+            suf = tok[-1] if tok[-1] in _BT_WX_SUF else ""
+            core = tok[:-1] if suf else tok
+            actual = {"肖": av.get("生肖五行", ""),
+                      "号": av.get("数字五行", ""),
+                      "尾": av.get("尾五行", "")}.get(suf, av.get(attr, ""))
+            hit = (str(actual) == core)
+        else:
+            actual = av.get(attr, "")
+            hit = (str(actual) == str(tok)) or (str(actual) == _bt_norm_token(tok))
+        if not shown:
+            shown = str(actual) if str(actual) != "" else "—"
+        if hit:
+            shown = f"{actual if str(actual) != '' else '—'}（命中：{tok}）"
+            return True, shown
+    return False, shown
 
 
 # =====================================================================
