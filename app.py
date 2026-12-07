@@ -4089,6 +4089,33 @@ def render_multi_analysis(df_data):
     # ==========================================
     # 全自动核算（单个球，按死规则筛选）
     # ==========================================
+    st.divider()
+    st.markdown("### 🤖 全自动历史回测（任意历史期 · 7球 × 18属性）")
+    st.caption("只读数据：预测值取基准期的“上”值，命中=实际值相同；"
+               "结果可写入看板（source=历史回测）。")
+    _bt_p = st.selectbox("回测期号", list(reversed([str(d[0]) for d in (lab_page._load_index6({"load_excel_data": load_excel_data}) or [])[-300:]])),
+                         key="bt_period_v1")
+    if st.button("▶ 开始历史回测", key="bt_go_v1", type="primary"):
+        _res, _err = auto_backtest_all(_bt_p)
+        if _err:
+            st.error(_err)
+        else:
+            st.session_state["bt_res"] = _res
+            _txt = auto_backtest_text(_res)
+            _board_add("历史回测", f"{_res['period']} 全自动回测", _txt)
+            st.success("回测完成，已写入看板")
+    if st.session_state.get("bt_res"):
+        _R = st.session_state["bt_res"]
+        _df = pd.DataFrame(_R["rows"])
+        st.markdown(f"**{_R['period']}｜基准 {_R['base']}**")
+        st.dataframe(_df, use_container_width=True, hide_index=True)
+        _ok = (_df["是否测中"] == "✅").sum()
+        st.metric("总命中率", f"{_ok}/{len(_df)} = {_ok/len(_df)*100:.1f}%")
+        st.download_button("📥 下载回测结果",
+                           _df.to_csv(index=False).encode("utf-8-sig"),
+                           f"回测_{_R['period']}.csv", "text/csv",
+                           key="bt_dl_v1")
+
     with st.expander(f"🤖 全自动核算（{ball_str}，按死规则筛选）", expanded=False):
         st.caption("自动把当前球的 29 个属性各算一遍，再按你的固定阈值筛选后录入结果区。"
                    "**不修改任何原有核算代码**，只做外层筛选；只读数据，不写入。")
@@ -13986,6 +14013,57 @@ def _audit_apply_fix(audit):
     st.session_state.pop("u_union", None)
     st.session_state.pop("u_must5", None)
     return ok
+
+
+_BT_ATTRS = ["生肖", "尾数", "3模", "数字合", "四宝", "物象", "方位",
+             "数字五行", "尾五行", "生肖五行", "颜色肖", "阴阳天地",
+             "福禄寿", "大小肖", "波色", "波单双", "门数", "段数"]
+
+
+def auto_backtest_all(target_period):
+    """逐球位×逐属性回测：预测值=基准期“上”值；命中=实际==预测"""
+    loader = {"load_excel_data": load_excel_data}
+    data = lab_page._load_index6(loader) or []
+    amap = lab_page._load_attr_map(loader) or {}
+    zodiac = {r[0]: list(r[1:8])
+              for r in (lab_page._load_zodiac(loader) or [])}
+    zattrs = lab_page._load_zodiac_attrs(loader) or {}
+    periods = [str(d[0]) for d in data]
+    pos = {p: i for i, p in enumerate(periods)}
+    tp = str(target_period)
+    if tp not in pos:
+        return None, "目标期不在数据里"
+    ti = pos[tp]
+    if ti < 1:
+        return None, "没有上一期可作基准"
+    base = ti - 1
+    rows = []
+    for b in range(1, 8):
+        for a in _BT_ATTRS:
+            seq = [str(lab_page._attr_of(d, b, a, zodiac, zattrs, amap))
+                   for d in data]
+            pred = seq[base]
+            act = seq[ti]
+            hit = "✅" if (pred and pred == act) else ("—" if not pred else "❌")
+            rows.append({"球位": f"第{b}球", "属性": a, "预测(上)": pred or "无",
+                         "实际": act, "是否测中": hit})
+    return {"period": tp, "base": periods[base], "rows": rows}, ""
+
+
+def auto_backtest_text(res):
+    rows = res["rows"]
+    ok = sum(1 for r in rows if r["是否测中"] == "✅")
+    tot = len(rows)
+    lines = [f"全自动历史回测｜{res['period']}（基准 {res['base']}）",
+             f"命中 {ok}/{tot} = {ok / max(1, tot) * 100:.1f}%", ""]
+    cur = ""
+    for r in rows:
+        if r["球位"] != cur:
+            cur = r["球位"]
+            lines.append(f"== {cur} ==")
+        lines.append(f"{r['属性']}：预测 {r['预测(上)']} ｜实际 {r['实际']} "
+                     f"｜{r['是否测中']}")
+    return "\n".join(lines)
 
 
 def main_app():
