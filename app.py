@@ -3479,8 +3479,8 @@ def _auto_run(file_key, rows, ball_str, attrs, runner, fake, period="", order="�
         runner.__globals__["load_excel_data"] = lambda *a, **k: rows
     except Exception:
         pass
-    # 自动核算要用更低的对比行数，否则 4~6 行的匹配根本算不出来
-    fake.min_len = 4
+    # 与单属性页面保持一致：最少 7 行、最多 17 行
+    fake.min_len = 7
     fake.max_len = 17
     fake.session_state["_allow_raw_btn"] = True   # 让虚拟界面能触发计算
     fake.ctrl["file"] = file_key
