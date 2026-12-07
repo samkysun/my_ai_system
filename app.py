@@ -4208,8 +4208,9 @@ def render_multi_analysis(df_data):
                     break
 
             # 找到所选期本身时，基准行回退到它的上一期（与其他页面口径一致）
-            if _x_found and target_row_idx > 1:
-                target_row_idx -= 1
+            # 文件按“新→旧”排列：更早一期在下一行
+            if _x_found:
+                target_row_idx += 1
 
             # 第二步：如果找不到（说明是未来期），自动回退找上一期（121）
             if target_row_idx == -1:
