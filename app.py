@@ -4089,80 +4089,6 @@ def render_multi_analysis(df_data):
     # ==========================================
     # 全自动核算（单个球，按死规则筛选）
     # ==========================================
-    st.divider()
-    st.markdown("### 🤖 全自动历史回测（任意历史期 · 7球 × 18属性）")
-    st.caption("只读数据：预测值取基准期的“上”值，命中=实际值相同；"
-               "结果可写入看板（source=历史回测）。")
-    _bt_p = st.selectbox("回测期号", list(reversed([str(d[0]) for d in (lab_page._load_index6({"load_excel_data": load_excel_data}) or [])[-300:]])),
-                         key="bt_period_v1")
-    if st.button("▶ 开始历史回测", key="bt_go_v1", type="primary"):
-        _res, _err = auto_backtest_all(_bt_p)
-        if _err:
-            st.error(_err)
-        else:
-            st.session_state["bt_res"] = _res
-            st.success("回测完成。如需入看板，请勾选下方确认后点「写入看板」。")
-    if st.session_state.get("bt_res"):
-        _R = st.session_state["bt_res"]
-        _df = pd.DataFrame(_R["rows"])
-        st.markdown(f"**{_R['period']}｜基准 {_R['base']}**")
-        st.dataframe(_df, use_container_width=True, hide_index=True)
-        if st.button("📄 生成完整报告（基准行+触发行）", key="bt_rep_v1"):
-            _txts = []
-            for _b in range(1, 8):
-                _r, _e = backtest_report(_R["period"], _b)
-                if _r:
-                    _txts.append(_r)
-            _all = "\n".join(_txts)
-            st.session_state["bt_report"] = _all
-            st.success("报告已生成（尚未写入看板）")
-        if st.session_state.get("bt_report"):
-            _rep = st.session_state["bt_report"]
-            st.caption(f"报告共 {len(_rep.splitlines())} 行，可上下滚动、可全选复制")
-            st.text_area("回测报告", _rep, height=620, key="bt_report_box")
-        _ok = _df["是否杀对"].str.startswith("✅").sum()
-        st.metric("总杀对率", f"{_ok}/{len(_df)} = {_ok/len(_df)*100:.1f}%")
-        if st.button("🖨 打印回测结果", key="bt_print_v1"):
-            try:
-                _fx_print_html(f"全自动历史回测｜{_R['period']}"
-                               f"（基准 {_R['base']}）",
-                               list(_df.columns), _df)
-            except Exception as _e:
-                st.error(f"打印失败：{_e}")
-        st.divider()
-        st.markdown("**写入看板（可选）**")
-        _cb_split = st.checkbox(
-            "我确认按 7 个球位分拆写入看板", key="bt_split_ok")
-        _cb_rep = st.checkbox(
-            "同时写入完整报告（含基准行/触发行）", key="bt_rep_ok")
-        if st.button("📥 写入看板（7球分拆）", key="bt_write_board",
-                     disabled=not _cb_split):
-            _n = 0
-            for _b in range(1, 8):
-                _rows_b = [r for r in _R["rows"] if r["球位"] == f"第{_b}球"]
-                if not _rows_b:
-                    continue
-                _okb = sum(1 for r in _rows_b
-                           if r["是否杀对"].startswith("✅"))
-                _lines = [f"历史回测｜{_R['period']} 第{_b}球"
-                          f"（基准 {_R['base']}）",
-                          f"杀对 {_okb}/{len(_rows_b)}", ""]
-                for r in _rows_b:
-                    _lines.append(f"{r['属性']}：杀 {r['杀(上)']} ｜"
-                                  f"实际 {r['实际']} ｜{r['是否杀对']}")
-                _board_add("历史回测", f"{_R['period']} 第{_b}球 回测",
-                           "\n".join(_lines))
-                _n += 1
-            if _cb_rep and st.session_state.get("bt_report"):
-                _board_add("历史回测报告", f"{_R['period']} 全属性",
-                           st.session_state["bt_report"])
-            st.success(f"已写入 {_n} 条（每球一条）"
-                       + ("，另含完整报告" if _cb_rep else ""))
-        st.download_button("📥 下载回测结果",
-                           _df.to_csv(index=False).encode("utf-8-sig"),
-                           f"回测_{_R['period']}.csv", "text/csv",
-                           key="bt_dl_v1")
-
     with st.expander(f"🤖 全自动核算（{ball_str}，按死规则筛选）", expanded=False):
         st.caption("自动把当前球的 29 个属性各算一遍，再按你的固定阈值筛选后录入结果区。"
                    "**不修改任何原有核算代码**，只做外层筛选；只读数据，不写入。")
@@ -14163,10 +14089,9 @@ def backtest_report(target_period, ball, min_l=4, max_l=17):
                 continue
             tpl = seq[base - L + 1:base + 1]
             hits = []
-            # 允许“自身位置”命中（与在线引擎一致），下值取更早一期
-            for i in range(1, base - L + 2):
-                if seq[i:i + L] == tpl and seq[i - 1]:
-                    hits.append((i, seq[i + L - 1], seq[i - 1]))
+            for i in range(0, base - L + 1):
+                if seq[i:i + L] == tpl and seq[i + L]:
+                    hits.append((i, seq[i + L - 1], seq[i + L]))
             if hits:
                 _rule = _auto_rule(a, int(ball))
                 _th = int(_rule.get("normal") or 5)
