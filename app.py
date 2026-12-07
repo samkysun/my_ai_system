@@ -4263,35 +4263,12 @@ def render_multi_analysis(df_data):
 
                 template = []
                 template_rows_info = []
-                # 基准行 = 所选期；模板只取它之前的历史行
-                _hist_end = target_row_idx if _x_found else target_row_idx + 1
-                _hist_rows = [r for r in range(2, _hist_end)
-                              if ref_col_data[r][1]]
-                _pick_rows = _hist_rows[-int(max_len):]
-                for r in _pick_rows:
-                    template.append(ref_col_data[r][1])
-                    template_rows_info.append((r + 1, ref_col_data[r][1]))
-                # 若该模板在历史里从未出现，自动缩短直到能匹配
-                if template:
-                    _hist_seq = [ref_col_data[r][1] for r in _hist_rows]
-                    _matched = False
-                    for _L in range(len(template), int(min_l) - 1, -1):
-                        _tp = tuple(template[-_L:])
-                        _hit = False
-                        for _i in range(0, max(0, len(_hist_seq) - _L)):
-                            if tuple(_hist_seq[_i:_i + _L]) == _tp:
-                                _hit = True
-                                break
-                        if _hit:
-                            template = list(_tp)
-                            template_rows_info = template_rows_info[-_L:]
-                            _matched = True
-                            break
-                    if not _matched:
-                        _L0 = max(1, min(int(min_l), len(template)))
-                        template = template[-_L0:]
-                        template_rows_info = template_rows_info[-_L0:]
-
+                for r in range(target_row_idx, len(ref_col_data)):
+                    if ref_col_data[r][1]:
+                        template.append(ref_col_data[r][1])
+                        template_rows_info.append((r + 1, ref_col_data[r][1]))
+                    if len(template) >= max_len:
+                        break
                 if len(template) < min_l: return []
 
                 results = []
@@ -4304,7 +4281,7 @@ def render_multi_analysis(df_data):
 
                     col_data = get_col_data(current_col_idx)
                     valid_data = [(r, col_data[r][1])
-                                  for r in range(2, _hist_end)
+                                  for r in range(2, len(col_data))
                                   if col_data[r][1]]
                     if is_cross_mode or is_sheng_mode or is_ke_mode:
                         _wx_col = get_column_letter(6 + (n - 1) * 30)
