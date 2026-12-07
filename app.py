@@ -4271,6 +4271,7 @@ def render_multi_analysis(df_data):
                               "order": _bt_order, "file": selected_file_type,
                               "has_actual": _iP >= 2, "balls": [], "sig": _bt_sig,
                               "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+                    _audit_n, _audit_bad = 0, []
                     for _k, _b in enumerate(_bt_balls, 1):
                         _txt, _blocks, _j, _shift = _multi_report_for_period(
                             _bt_rep, _bt_order, _b, _bt_rows,
@@ -4298,6 +4299,9 @@ def render_multi_analysis(df_data):
                                          "触发行": _trg.get("row") or "",
                                          "匹配行数": _trg.get("n") or 0,
                                          "结果": _res})
+                        _an, _ab = _bt_audit_text(_txt, _bt_rows, _shift, _iP, _b)
+                        _audit_n += _an
+                        _audit_bad += _ab
                         _store["balls"].append({
                             "ball": _b, "text": _txt, "detail": _det,
                             "actual": _act, "n": len(_det), "nall": _nall,
@@ -4306,6 +4310,13 @@ def render_multi_analysis(df_data):
                         })
                         _prog.progress(_k / len(_bt_balls), text=f"第{_b}球完成")
                     _prog.empty()
+                    try:
+                        _src = ("云端 GitHub" if st.secrets.get("GITHUB_TOKEN")
+                                else "本地文件")
+                    except Exception:
+                        _src = "本地文件"
+                    _store["audit"] = {"n": _audit_n, "bad": _audit_bad,
+                                       "source": _src}
                     st.session_state["bt_result"] = _store
 
         _BT = st.session_state.get("bt_result")
@@ -4365,6 +4376,19 @@ def render_multi_analysis(df_data):
                 st.dataframe(pd.DataFrame(_all_det), use_container_width=True,
                              hide_index=True)
 
+            _aud = _BT.get("audit") or {}
+            _aud_bad = _aud.get("bad") or []
+            if _aud:
+                if _aud_bad:
+                    st.error(f"❌ 自动对账未通过：{len(_aud_bad)} 项与数据源不符"
+                             f"（共核对 {_aud.get('n', 0)} 项，数据源：{_aud.get('source')}）。"
+                             "已禁止推送，请把下面的明细发给开发者。\n\n"
+                             + "\n".join(f"· {x}" for x in _aud_bad[:10]))
+                else:
+                    st.success(f"✅ 自动对账通过：{_aud.get('n', 0)} 项全部与数据源逐格一致"
+                               f"（数据源：{_aud.get('source')}，核对内容：基准行排列、"
+                               f"每条触发行的行号/匹配串/上值/下值、实际开奖号）")
+
             st.markdown("##### 完整报告（与预测同格式，含基准行/触发行行号）")
             _bt_txt_parts = []
             for b in _BT["balls"]:
@@ -4375,7 +4399,9 @@ def render_multi_analysis(df_data):
                     continue
                 _bt_txt_parts.append(b["text"] + "\n" + _bt_verify_text(b))
             _bt_all_txt = (f"计算目标期：{_BT['period']}（基准期 {_BT['base']}）"
-                           f"｜{_BT['order']}｜生成：{_BT['ts']}\n\n"
+                           f"｜{_BT['order']}｜生成：{_BT['ts']}\n"
+                           f"自动对账：核对 {_aud.get('n', 0)} 项，"
+                           f"失败 {len(_aud_bad)} 项（数据源：{_aud.get('source', '—')}）\n\n"
                            + "\n\n".join(_bt_txt_parts))
             # key 跟随本次核算时间戳：每次重算都换新 key，避免 Streamlit 保留旧文本框内容
             st.text_area("回测报告（可复制）", _bt_all_txt, height=320,
@@ -4407,8 +4433,11 @@ def render_multi_analysis(df_data):
                     mime="text/html", key="bt_dl_html")
             with _q3:
                 if st.button("📨 按球位推送回测报告", use_container_width=True,
-                             key="bt_push_v1"):
+                             key="bt_push_v1", disabled=bool(_aud_bad)):
                     _npush = 0
+                    _aud_line = (f"【自动对账】核对 {_aud.get('n', 0)} 项，"
+                                 f"失败 {len(_aud_bad)} 项"
+                                 f"（数据源：{_aud.get('source', '—')}）")
                     for b in _BT["balls"]:
                         # 看板标题与正文都以「计算目标期」为准，基准期只作附加说明
                         _title = (f"目标期 {_BT['period']}｜{_BT['order']}"
@@ -4419,7 +4448,8 @@ def render_multi_analysis(df_data):
                         _body = (_head + "\n\n"
                                  + (b["text"] if b["text"]
                                     else "（本期无达标触发行）")
-                                 + "\n" + _bt_verify_text(b))
+                                 + "\n" + _bt_verify_text(b)
+                                 + "\n" + _aud_line)
                         _board_add("多维回测", _title, _body)
                         _npush += 1
                     st.success(f"已按球位推送 {_npush} 条到看板（来源：多维回测）")
@@ -15091,6 +15121,60 @@ def _bt_judge(attr, toks, av):
             shown = f"{actual if str(actual) != '' else '—'}（命中：{tok}）"
             return True, shown
     return False, shown
+
+
+def _bt_audit_text(text, rows, shift, iP, ball):
+    """把刚生成的报告逐行回查数据源（每期核算自动对账）。
+    返回 (核对项数, 失败清单)。
+    报告里的行号已被 row_shift 还原成**原文件真实行号**，因此直接按行号取 rows。"""
+    from openpyxl.utils import column_index_from_string
+    checks, bad = 0, []
+
+    def cell(row_display, ci):
+        idx = int(row_display) - 1
+        if idx < 0 or idx >= len(rows):
+            return None
+        r = rows[idx]
+        return r[ci] if ci < len(r) else None
+
+    for ln in text.splitlines():
+        if ln.startswith("【基准行排列】"):
+            body = ln.split(": ", 1)[1] if ": " in ln else ""
+            for item in body.split(", "):
+                checks += 1
+                m = re.match(r"([A-Z]+)(\d+):(.*)$", item.strip())
+                if not m:
+                    bad.append(f"基准行格式异常：{item[:30]}")
+                    continue
+                ci = column_index_from_string(m.group(1)) - 1
+                real = cell(m.group(2), ci)
+                if m.group(3) != real:
+                    bad.append(f"基准行 {m.group(1)}{m.group(2)}：报告「{m.group(3)}」/数据「{real}」")
+        elif ln.startswith("触发行："):
+            checks += 1
+            m = re.search(r"\(([A-Z]+)\)\s*行(\d+)-(\d+)\((\d+)行\)", ln)
+            if not m:
+                bad.append(f"触发行格式异常：{ln[:40]}")
+                continue
+            ci = column_index_from_string(m.group(1)) - 1
+            s, e = int(m.group(2)), int(m.group(3))
+            seq = "".join((cell(r, ci) or "") for r in range(s, e + 1))
+            mm = re.search(r"匹配[:：]([^\)）]*)", ln)
+            checks += 1
+            if not mm or mm.group(1) != seq:
+                bad.append(f"触发行 行{s}-{e} 匹配不符：报告「{mm.group(1) if mm else '—'}」/数据「{seq}」")
+            for tag, rowno, pat in (
+                    ("上", s - 1, r"上[:：]([^\s(（]+)"),
+                    ("下", e + 1, r"下[:：]([^\s(\[（]+)")):
+                checks += 1
+                mv = re.search(pat, ln)
+                real = cell(rowno, ci)
+                if not mv or _bt_norm_token(mv.group(1)) != _bt_norm_token(real):
+                    bad.append(f"{tag}值 行{rowno}：报告「{mv.group(1) if mv else '—'}」/数据「{real}」")
+    checks += 1
+    if not (_bt_ball_number(rows[iP], ball) if 0 <= iP < len(rows) else 0):
+        bad.append("实际开奖号在数据源里找不到")
+    return checks, bad
 
 
 # =====================================================================
