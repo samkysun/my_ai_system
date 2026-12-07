@@ -3942,11 +3942,8 @@ def render_multi_analysis(df_data):
             _next_m = str(next_p)
         except Exception:
             _next_m = ""
-        if _next_m and str(_sel_m) == _next_m:
-            _base_m = str(unique_periods[1]) if len(unique_periods) > 1 \
-                else str(_sel_m)
-        else:
-            _base_m = str(_sel_m)      # 基准=对象期本身（内部只用它之前的数据）
+        # 标题一律用所选期；若该期无数据（未开奖），引擎自动回退到上一期
+        _base_m = str(_sel_m)
         selected_period = _base_m
         st.caption(f"对象期 **{_sel_m}**（基准 {_base_m}）"
                    + ("　→ 预测未开奖期" if _next_m and str(_sel_m) == _next_m
@@ -4789,10 +4786,7 @@ def render_deep_linkage(df_data):
                                       key="dl_period")
         _target9 = str(selected_label).split("（")[0].strip()
         # 语义：选历史期=回测该期（基准=上一期）；选未开奖期=预测（基准=最新）
-        if _next9 and _target9 == _next9:
-            _base9 = str(unique_periods[0])
-        else:
-            _base9 = _target9          # 基准=对象期本身
+        _base9 = _target9             # 标题用所选期；无数据时引擎自动回退
         selected_period = _base9
         st.caption(f"对象期 **{_target9}**（基准 {_base9}）"
                    + ("　→ 预测未开奖期" if _next9 and _target9 == _next9
