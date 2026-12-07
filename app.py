@@ -3402,6 +3402,7 @@ def _raw_report_for_ball(file_key, rows, ball_str, attrs, runner, fake):
     fake.ctrl["file"] = file_key
     fake.session_state["current_file"] = file_key
     fake.ctrl["ball"] = ball_str
+    fake.ctrl["period"] = str(period) if period else str(periods[0] if periods else "")
     if period:
         fake.ctrl["period"] = str(period)
     if period:
