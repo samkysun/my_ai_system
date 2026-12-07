@@ -4243,6 +4243,7 @@ def render_multi_analysis(df_data):
                                use_container_width=True, key="bt_go_v1")
         _bt_known = {p for p in df_data.iloc[:, 18].apply(clean_period).tolist() if p}
         _bt_has_actual = bool(_bt_rep) and (_bt_rep in _bt_known)
+        _bt_sig = f"{selected_file_type}|{_bt_base}|{_bt_scope}"
         if _bt_has_actual:
             st.caption(f"基准期 **{_bt_base}** → 核对 **{_bt_rep}**"
                        f"（该期已开奖，可核对是否测中）")
@@ -4268,7 +4269,7 @@ def render_multi_analysis(df_data):
                     _prog = st.progress(0.0, text="核算中…")
                     _store = {"base": str(_bt_base), "period": _bt_rep,
                               "order": _bt_order, "file": selected_file_type,
-                              "has_actual": _iP >= 2, "balls": [],
+                              "has_actual": _iP >= 2, "balls": [], "sig": _bt_sig,
                               "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
                     for _k, _b in enumerate(_bt_balls, 1):
                         _txt, _blocks, _j, _shift = _multi_report_for_period(
@@ -4308,6 +4309,11 @@ def render_multi_analysis(df_data):
                     st.session_state["bt_result"] = _store
 
         _BT = st.session_state.get("bt_result")
+        if _BT and _BT.get("sig") and _BT["sig"] != _bt_sig:
+            st.warning(f"参数已改成「基准期 {_bt_base} / {_bt_scope} / {selected_file_type}」，"
+                       f"下面已隐藏上一次的报告（基准 {_BT['base']} → {_BT['period']}）。"
+                       f"请点「▶ 开始逐期回测」重新核算。")
+            _BT = None
         if _BT:
             def _bt_verify_text(_b):
                 _a = _b["actual"]
@@ -4316,7 +4322,8 @@ def render_multi_analysis(df_data):
                             f"达标属性 {_b['n']} 个（触发行 {_b.get('nall', _b['n'])} 条）"
                             f"　→ 只给推荐，暂无实际可核")
                 _av = _bt_actual_values(_a)
-                _head = (f"【测中核对】实际 {_a:02d}｜生肖 {_av.get('生肖', '—')}"
+                _head = (f"【测中核对】基准 {_BT['base']} → 实际 {_a:02d}"
+                         f"｜生肖 {_av.get('生肖', '—')}"
                          f"｜尾数 {_av.get('尾数', '—')}｜数字五行 {_av.get('数字五行', '—')}"
                          f"｜达标属性 {_b['n']} 个（触发行 {_b.get('nall', _b['n'])} 条）")
                 if _b["n"] == 0:
@@ -4368,8 +4375,9 @@ def render_multi_analysis(df_data):
                     continue
                 _bt_txt_parts.append(b["text"] + "\n" + _bt_verify_text(b))
             _bt_all_txt = "\n\n".join(_bt_txt_parts)
+            # key 跟随本次核算时间戳：每次重算都换新 key，避免 Streamlit 保留旧文本框内容
             st.text_area("回测报告（可复制）", _bt_all_txt, height=320,
-                         key="bt_report_v1")
+                         key=f"bt_report_{_BT.get('ts', '').replace(':', '').replace(' ', '_')}")
 
             _q1, _q2, _q3 = st.columns(3)
             with _q1:
