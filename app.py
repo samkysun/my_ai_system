@@ -4327,12 +4327,26 @@ def render_multi_analysis(df_data):
 
                 template = []
                 template_rows_info = []
-                # 原始口径：从目标期所在行开始，向后取 max_len 行
-                for r in range(target_row_idx, len(ref_col_data)):
-                    if ref_col_data[r][1]:
-                        template.append(ref_col_data[r][1])
-                        template_rows_info.append((r + 1, ref_col_data[r][1]))
-                    if len(template) >= max_len:
+                # 回测口径：模板 = 截止基准期的最后 L 行（L 从 max_len 递减到 min_l）
+                _seq_all = [ref_col_data[r][1] for r in range(2, len(ref_col_data))]
+                _base_pos = target_row_idx - 2      # 在 _seq_all 中的位置
+                _chosen = 0
+                for _L in range(int(max_len), int(min_l) - 1, -1):
+                    if _base_pos < _L:
+                        continue
+                    _tpl = _seq_all[_base_pos - _L + 1:_base_pos + 1]
+                    if not all(_tpl):
+                        continue
+                    _found = False
+                    for _i in range(0, _base_pos - _L):
+                        if _seq_all[_i:_i + _L] == _tpl and _seq_all[_i + _L]:
+                            _found = True
+                            break
+                    if _found:
+                        _chosen = _L
+                        template = list(_tpl)
+                        template_rows_info = [(target_row_idx - _L + 1 + _k + 1, _tpl[_k])
+                                              for _k in range(_L)]
                         break
                 if len(template) < min_l: return []
 
@@ -4346,7 +4360,7 @@ def render_multi_analysis(df_data):
 
                     col_data = get_col_data(current_col_idx)
                     valid_data = [(r, col_data[r][1])
-                                  for r in range(2, len(col_data))
+                                  for r in range(2, target_row_idx + 1)
                                   if col_data[r][1]]
                     if is_cross_mode or is_sheng_mode or is_ke_mode:
                         _wx_col = get_column_letter(6 + (n - 1) * 30)
