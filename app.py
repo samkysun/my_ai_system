@@ -4101,9 +4101,21 @@ def render_multi_analysis(df_data):
             st.error(_err)
         else:
             st.session_state["bt_res"] = _res
-            _txt = auto_backtest_text(_res)
-            _board_add("历史回测", f"{_res['period']} 全自动回测", _txt)
-            st.success("回测完成，已写入看板")
+            # 7 球分拆写入看板
+            for _b in range(1, 8):
+                _rows_b = [r for r in _res["rows"] if r["球位"] == f"第{_b}球"]
+                if not _rows_b:
+                    continue
+                _okb = sum(1 for r in _rows_b if r["是否测中"] == "✅")
+                _lines = [f"历史回测｜{_res['period']} 第{_b}球"
+                          f"（基准 {_res['base']}）",
+                          f"命中 {_okb}/{len(_rows_b)}", ""]
+                for r in _rows_b:
+                    _lines.append(f"{r['属性']}：预测(上) {r['预测(上)']} ｜"
+                                  f"实际 {r['实际']} ｜{r['是否测中']}")
+                _board_add("历史回测", f"{_res['period']} 第{_b}球 回测",
+                           "\n".join(_lines))
+            st.success("回测完成：已按 7 个球位分别写入看板")
     if st.session_state.get("bt_res"):
         _R = st.session_state["bt_res"]
         _df = pd.DataFrame(_R["rows"])
