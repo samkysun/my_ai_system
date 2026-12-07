@@ -14167,7 +14167,14 @@ def backtest_report(target_period, ball, min_l=4, max_l=17):
                 if seq[i:i + L] == tpl and seq[i + L]:
                     hits.append((i, seq[i + L - 1], seq[i + L]))
             if hits:
-                for (i, up, down) in hits:
+                _rule = _auto_rule(a, int(ball))
+                _th = int(_rule.get("normal") or 5)
+                _qual = [h for h in hits if L >= _th]
+                if not _qual:
+                    out.append(f"（{a} 触发行 {len(hits)} 条，均未达门槛 {_th} 行）")
+                    out.append("")
+                    continue
+                for (i, up, down) in _qual:
                     verdict = ("✅杀对" if up != actual else "❌杀错")
                     _mt = "".join(x.replace("尾", "").replace("合", "")
                                   .replace("号", "").replace("肖", "")
