@@ -14141,10 +14141,12 @@ def backtest_report(target_period, ball, min_l=4, max_l=17):
         seq = [str(lab_page._attr_of(d, int(ball), a, zodiac, zattrs, amap))
                for d in data]
         actual = seq[ti]
-        head = seq[max(0, base - 16):base + 1]
+        _hs = max(0, base - 16)
+        _head_idx = list(range(_hs, base + 1))
         out.append(f"========={tp}期 升序-{a}{ball}球=======")
-        out.append("【基准行排列】(" + str(len(head)) + "行): "
-                   + "，".join(head))
+        out.append("【基准行排列】(" + str(len(_head_idx)) + "行): "
+                   + "，".join(f"行{i + 1}({periods[i]}):{seq[i]}"
+                              for i in _head_idx))
         got = False
         for L in range(int(max_l), int(min_l) - 1, -1):
             if base - L + 1 < 0:
@@ -14157,8 +14159,10 @@ def backtest_report(target_period, ball, min_l=4, max_l=17):
             if hits:
                 for (i, up, down) in hits:
                     verdict = ("✅杀对" if up != actual else "❌杀错")
-                    out.append(f"触发行：行{i + 3}-{i + 3 + L - 1}({L}行): "
-                               f"上:{up}  下:{down}  {verdict}")
+                    out.append(
+                        f"触发行：行{i + 1}-{i + L}"
+                        f"（{periods[i]} ~ {periods[i + L - 1]}，{L}行）: "
+                        f"上:{up}  下:{down}  {verdict}")
                 got = True
                 break
         if not got:
