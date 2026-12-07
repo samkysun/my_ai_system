@@ -4261,12 +4261,12 @@ def render_multi_analysis(df_data):
 
                 template = []
                 template_rows_info = []
-                # 只用基准期之前的行（不窥视未来）
-                _cand_rows = [r for r in range(2, target_row_idx)
-                              if ref_col_data[r][1]]
-                for r in _cand_rows[-int(max_len):]:
-                    template.append(ref_col_data[r][1])
-                    template_rows_info.append((r + 1, ref_col_data[r][1]))
+                for r in range(target_row_idx, len(ref_col_data)):
+                    if ref_col_data[r][1]:
+                        template.append(ref_col_data[r][1])
+                        template_rows_info.append((r + 1, ref_col_data[r][1]))
+                    if len(template) >= max_len:
+                        break
 
                 if len(template) < min_l: return []
 
@@ -4280,7 +4280,7 @@ def render_multi_analysis(df_data):
 
                     col_data = get_col_data(current_col_idx)
                     valid_data = [(r, col_data[r][1])
-                                  for r in range(2, target_row_idx)
+                                  for r in range(2, len(col_data))
                                   if col_data[r][1]]
                     if is_cross_mode or is_sheng_mode or is_ke_mode:
                         _wx_col = get_column_letter(6 + (n - 1) * 30)
