@@ -4318,11 +4318,11 @@ def render_multi_analysis(df_data):
             def _bt_verify_text(_b):
                 _a = _b["actual"]
                 if not _BT.get("has_actual"):
-                    return (f"【测中核对】{_BT['period']} 期未开奖｜基准 {_BT['base']}｜"
-                            f"达标属性 {_b['n']} 个（触发行 {_b.get('nall', _b['n'])} 条）"
-                            f"　→ 只给推荐，暂无实际可核")
+                    return (f"【测中核对】计算目标期 {_BT['period']}（未开奖，只给推荐）"
+                            f"｜基准期 {_BT['base']}"
+                            f"｜达标属性 {_b['n']} 个（触发行 {_b.get('nall', _b['n'])} 条）")
                 _av = _bt_actual_values(_a)
-                _head = (f"【测中核对】基准 {_BT['base']} → 实际 {_a:02d}"
+                _head = (f"【测中核对】计算目标期 {_BT['period']}｜实际 {_a:02d}"
                          f"｜生肖 {_av.get('生肖', '—')}"
                          f"｜尾数 {_av.get('尾数', '—')}｜数字五行 {_av.get('数字五行', '—')}"
                          f"｜达标属性 {_b['n']} 个（触发行 {_b.get('nall', _b['n'])} 条）")
@@ -4336,8 +4336,8 @@ def render_multi_analysis(df_data):
                         + "；".join(_badlist))
 
             _mode_txt = ("核对" if _BT.get("has_actual") else "预测")
-            st.markdown(f"##### 回测结果：基准期 **{_BT['base']}**"
-                        f" → {_mode_txt}期 **{_BT['period']}**（{_BT['order']}）"
+            st.markdown(f"##### 回测结果：计算目标期 **{_BT['period']}**（{_mode_txt}）"
+                        f"｜基准期 {_BT['base']}｜{_BT['order']}"
                         f"｜生成于 {_BT['ts']}")
             _sum = [{"球位": f"第{b['ball']}球",
                      "实际号": f"{b['actual']:02d}" if b["actual"] else "—",
@@ -4374,7 +4374,9 @@ def render_multi_analysis(df_data):
                         "（本期无达标触发行）\n" + _bt_verify_text(b))
                     continue
                 _bt_txt_parts.append(b["text"] + "\n" + _bt_verify_text(b))
-            _bt_all_txt = "\n\n".join(_bt_txt_parts)
+            _bt_all_txt = (f"计算目标期：{_BT['period']}（基准期 {_BT['base']}）"
+                           f"｜{_BT['order']}｜生成：{_BT['ts']}\n\n"
+                           + "\n\n".join(_bt_txt_parts))
             # key 跟随本次核算时间戳：每次重算都换新 key，避免 Streamlit 保留旧文本框内容
             st.text_area("回测报告（可复制）", _bt_all_txt, height=320,
                          key=f"bt_report_{_BT.get('ts', '').replace(':', '').replace(' ', '_')}")
@@ -4408,12 +4410,17 @@ def render_multi_analysis(df_data):
                              key="bt_push_v1"):
                     _npush = 0
                     for b in _BT["balls"]:
-                        _body = ((b["text"] if b["text"]
-                                  else "（本期无达标触发行）")
+                        # 看板标题与正文都以「计算目标期」为准，基准期只作附加说明
+                        _title = (f"目标期 {_BT['period']}｜{_BT['order']}"
+                                  f"｜第{b['ball']}球")
+                        _head = (f"计算目标期：{_BT['period']}（基准期 {_BT['base']}）"
+                                 f"　{_BT['order']}　第{b['ball']}球"
+                                 f"　生成：{_BT['ts']}")
+                        _body = (_head + "\n\n"
+                                 + (b["text"] if b["text"]
+                                    else "（本期无达标触发行）")
                                  + "\n" + _bt_verify_text(b))
-                        _board_add("多维回测",
-                                   f"{_BT['period']} {_BT['order']} 第{b['ball']}球",
-                                   _body)
+                        _board_add("多维回测", _title, _body)
                         _npush += 1
                     st.success(f"已按球位推送 {_npush} 条到看板（来源：多维回测）")
 
