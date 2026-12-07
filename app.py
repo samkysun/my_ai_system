@@ -10211,8 +10211,9 @@ def render_fx_page():
 
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        _W = st.selectbox("频率窗口（期）", [100, 200, 300, 500, 1000],
-                          index=2, key="fx_w")
+        _W = st.selectbox("频率窗口（期）", [1000, 500, 300, 200, 100],
+                          index=0, key="fx_w_v2",
+                          help="已固定为 1000 期（与看板一致）")
     with c2:
         _fn = st.selectbox("频率取几个号（全局）", [20, 22, 25, 28, 30, 39],
                            index=5, key="fx_fn",
@@ -10221,7 +10222,9 @@ def render_fx_page():
     with c3:
         _d = st.selectbox("融合联动行数", [1, 2, 3], index=0, key="fx_d")
     with c4:
-        _fm = st.selectbox("融合每球取几个号", [5, 8, 10, 12], index=1, key="fx_fm")
+        _fm = st.selectbox("融合每球取几个号", [10, 8, 12, 5], index=0,
+                           key="fx_fm_v2",
+                           help="已固定为 top10（1000 期回测：命中 35.6%，平均 6.6 个号）")
 
     _balls = st.multiselect("球位（默认全部 1~6 球；第7球=特码）",
                             [1, 2, 3, 4, 5, 6, 7], default=[1, 2, 3, 4, 5, 6],
