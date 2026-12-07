@@ -10583,6 +10583,27 @@ def render_fx_board_compare():
                              and _side_u2 in (str(e.get("source") or "")
                                               + str(e.get("title") or ""))), None)
                 _pend2 = {}
+                def _same_period(_idx):
+                    if _idx is None:
+                        return False
+                    _t2 = (str(items[_idx].get("title") or "")
+                           + str(items[_idx].get("text") or "")[:200])
+                    return _per_u2 in _t2
+
+                _bad2 = []
+                if _fi2 is not None and not _same_period(_fi2):
+                    _bad2.append("频率条目期号不一致")
+                    _fi2 = None
+                if _ki2 is not None and not _same_period(_ki2):
+                    _bad2.append("杀号条目期号不一致")
+                    _ki2 = None
+                if _aux2 is not None and not _same_period(_aux2):
+                    _bad2.append("辅助条目期号不一致")
+                    _aux2 = None
+                _evs2 = [j for j in _evs2 if _same_period(j)] if _evs2 else []
+                if _bad2:
+                    st.warning("已跳过：" + "；".join(_bad2)
+                               + f"（统一期号 {_per_u2}）")
                 if _fi2 is not None:
                     _pend2["u_freq"] = [_fi2]
                 if _ki2 is not None:
@@ -10620,7 +10641,7 @@ def render_fx_board_compare():
                     _pend2["u_ev5"] = _evs2
                 st.session_state["_auto_pair_pending"] = _pend2
                 st.session_state["_auto_pair_msg"] = (
-                    f"已自动配套：{_per_u2} {_side_u2} 第{_ball_u2}球 "
+                    f"已自动配套（统一期号 {_per_u2}）：{_side_u2} 第{_ball_u2}球 "
                     f"（频率{'✓' if _fi2 is not None else '未找到'} / "
                     f"杀号{'✓' if _ki2 is not None else '未找到'} / "
                     f"10不中 ✓ / 辅助{'✓' if _aux2 is not None else '未找到'} / "
