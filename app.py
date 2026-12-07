@@ -9366,9 +9366,9 @@ def render_freq_page():
         pool = list(range(lo, hi + 1))
         order = sorted(pool, key=lambda v: (-c.get(v, 0), v))
         _data.append({"球位": f"第{b}球", "区间": f"{lo}~{hi}",
-                      "5个": "、".join(f"{v:02d}" for v in order[:5]),
-                      "8个": "、".join(f"{v:02d}" for v in order[:8]),
-                      "10个": "、".join(f"{v:02d}" for v in order[:10])})
+                      "5个": "、".join(f"{v:02d}" for v in sorted(order[:5])),
+                      "8个": "、".join(f"{v:02d}" for v in sorted(order[:8])),
+                      "10个": "、".join(f"{v:02d}" for v in sorted(order[:10]))})
 
     st.markdown("---")
     st.markdown("### 📅 单期预测（可选任意一期）")
@@ -9386,7 +9386,9 @@ def render_freq_page():
         _win = _seq[max(0, _io - int(_W)):min(_io, len(_seq))]
         _co = _Cf(x[1][b] for x in _win for b in range(7))
         _po = sorted(range(1, 50), key=lambda v: (-_co.get(v, 0), v))[:_No]
-        st.success(f"{_one} 期 · {_No} 个号：" + "、".join(f"{v:02d}" for v in _po))
+        _po_show = sorted(_po)          # 展示按号码大小排列
+        st.success(f"{_one} 期 · {_No} 个号："
+                   + "、".join(f"{v:02d}" for v in _po_show))
         if _io >= len(_seq):
             st.info(f"{_one} 期尚未开奖 —— 待开奖（暂无开奖号码，命中数待开奖后核对）")
             st.markdown("**命中的号码：** 待开奖")
@@ -9401,7 +9403,7 @@ def render_freq_page():
                         ("、".join(f"**{v:02d}**" for v in _inter) or "无"))
 
         # ---- 单期预测：打印 / 保存 / 推送 ----
-        _nums_s = "、".join(f"{v:02d}" for v in _po)
+        _nums_s = "、".join(f"{v:02d}" for v in sorted(_po))
         _ptxt = (f"{_one} 期 · 单期预测（{_No} 个号）\n"
                  f"统计窗口 {_W} 期｜样本 {_tail[0][0]} ~ {_tail[-1][0]}\n\n"
                  f"推荐：{_nums_s}\n"
@@ -9462,7 +9464,7 @@ def render_freq_page():
               for k in range(3, 8)) * 100
     _p4 = sum(_cb(_gN, k) * _cb(49 - _gN, 7 - k) / _tt
               for k in range(4, 8)) * 100
-    st.success(f"{_gN} 个号：" + "、".join(f"{v:02d}" for v in _gpick))
+    st.success(f"{_gN} 个号：" + "、".join(f"{v:02d}" for v in sorted(_gpick)))
     _m1, _m2, _m3 = st.columns(3)
     _m1.metric("中≥3 个（理论）", f"{_p3:.1f}%")
     _m2.metric("中≥4 个（理论）", f"{_p4:.1f}%")
