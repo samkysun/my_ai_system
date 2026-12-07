@@ -436,7 +436,7 @@ def _board_clean_title(t, limit=40):
     return t
 
 
-def _board_norm(title, text, target=None, base=None):
+def _board_norm(title, text, target=None, base=None, prefix=True):
     """统一推送口径：标题「目标期 T｜…」+ 正文首行「计算目标期：T（基准期：B）」"""
     raw_title = str(title or "")
     text = (text or "").strip()
@@ -448,7 +448,7 @@ def _board_norm(title, text, target=None, base=None):
         _base = str(base).strip() if base else ""
         if not _base and _tgt.isdigit():
             _base = str(int(_tgt) - 1)
-        if not raw_title.startswith("目标期"):
+        if prefix and not raw_title.startswith("目标期"):
             _rt = raw_title
             if _rt.startswith(_tgt):          # 标题已以该期开头 → 去掉重复期号
                 _rt = _rt[len(_tgt):].lstrip(" ｜|-·:")
@@ -459,7 +459,7 @@ def _board_norm(title, text, target=None, base=None):
     return _board_clean_title(raw_title), text
 
 
-def _board_add(source, title, text, target=None, base=None):
+def _board_add(source, title, text, target=None, base=None, prefix=True):
     """把一段结果放进看板；同一个 source+title 会覆盖，并写入云端。
 
     统一推送口径（全系统一致，避免并集取文件拿错期）：
@@ -468,7 +468,7 @@ def _board_add(source, title, text, target=None, base=None):
       · T 未显式传入时，自动取标题里的第一个 7 位期号；B 默认 T-1。
     """
     _board_sync_load()
-    title, text = _board_norm(title, text, target, base)
+    title, text = _board_norm(title, text, target, base, prefix)
     if not text:
         return
     if len(text) > 20000:
@@ -484,10 +484,10 @@ def _board_add(source, title, text, target=None, base=None):
     _board_cloud_upsert(source, title, text)
 
 
-def _board_append(source, title, text, target=None, base=None):
+def _board_append(source, title, text, target=None, base=None, prefix=True):
     """按 source+title 追加：同一个球号多次推送合并成一条。"""
     _board_sync_load()
-    title, text = _board_norm(title, text, target, base)
+    title, text = _board_norm(title, text, target, base, prefix)
     if not text:
         return
     for i, e in enumerate(st.session_state.ai_board):
@@ -497,7 +497,7 @@ def _board_append(source, title, text, target=None, base=None):
             e["ts"] = datetime.now().strftime("%m-%d %H:%M:%S")
             _board_cloud_upsert(source, title, e["text"])
             return
-    _board_add(source, title, text, target=target, base=base)
+    _board_add(source, title, text, target=target, base=base, prefix=prefix)
 
 
 _AI_RULES = """【数据规则说明·必须严格遵守】
@@ -4514,8 +4514,8 @@ def render_multi_analysis(df_data):
                             _skip += 1
                             continue
                         # 看板标题与正文都以「计算目标期」为准，基准期只作附加说明
-                        _title = (f"多维分析 {_BT['order']}"
-                                  f" 第{b['ball']}球")
+                        _title = (f"多维分析｜{_BT['order']} "
+                                  f"{_BT['period']}期 第{b['ball']}球")
                         _head = (f"计算目标期：{_BT['period']}（基准期 {_BT['base']}）"
                                  f"　{_BT['order']}　第{b['ball']}球"
                                  f"　生成：{_BT['ts']}")
@@ -4524,7 +4524,8 @@ def render_multi_analysis(df_data):
                                     else "（本期无达标触发行）")
                                  + "\n" + _bt_verify_text(b))
                         _board_add("多维分析", _title, _body,
-                                   target=_BT["period"], base=_BT["base"])
+                                   target=_BT["period"], base=_BT["base"],
+                                   prefix=False)
                         _npush += 1
                     st.success(f"已按球位推送 {_npush} 条到看板（来源：多维分析）"
                                + (f"；{_skip} 个球位核对未通过已跳过" if _skip else ""))
@@ -5432,8 +5433,11 @@ def render_deep_linkage(df_data):
         with _dlc1:
             if st.button("📌 整份送到看板", use_container_width=True,
                          key="dl_to_board"):
-                _board_add("深度联动", f"深度联动 {_dl_mode9}", _dl_txt,
-                           target=_dl_target, base=_dl_base)
+                _kw9 = next((k for k in ("生肖", "尾数", "门数", "段数") if k in str(_dl_mode9)), "")
+                _board_add("深度联动",
+                           f"深度联动｜{_dl_order} {_dl_target}期 {_kw9}",
+                           _dl_txt, target=_dl_target, base=_dl_base,
+                           prefix=False)
                 st.success("已送到汇总看板")
         with _dlc2:
             if st.button("📤 按球位送汇总看板", use_container_width=True,
@@ -5474,9 +5478,11 @@ def _split_link_by_ball(txt, mode, period, label="深度联动"):
             balls[int(m.group(1))] = line.strip()
         elif line.strip():
             head.append(line.strip())
+    _kw = next((k for k in ("生肖", "尾数", "门数", "段数") if k in str(mode)), "")
+    _order = "按序" if "按序" in str(mode) else "升序"
     out = []
     for b in sorted(balls):
-        title = f"{label} {mode} 第{b}球"
+        title = f"{label}｜{_order} {period}期 {_kw}{b}球"
         body = "\n".join(head + ["", balls[b]])
         out.append((title, body))
     return out
@@ -11096,7 +11102,7 @@ def render_fx_board_compare():
                               if _per_u2 and _per_u2 in str(e.get("title") or "")
                               and "多维分析" in (str(e.get("source") or "")
                                                + str(e.get("title") or ""))
-                              and f"第{_ball_u2}球" in str(e.get("title") or "")
+                              and f"{_ball_u2}球" in str(e.get("title") or "")
                               and _side_u2 in (str(e.get("source") or "")
                                                + str(e.get("title") or ""))), None)
                 if _aux2 is not None:
@@ -11123,7 +11129,7 @@ def render_fx_board_compare():
                         if not _cands:
                             return None
                         _with_ball = [i for i in _cands
-                                      if f"第{_ball_u2}球" in str(items[i].get("title") or "")]
+                                      if f"{_ball_u2}球" in str(items[i].get("title") or "")]
                         return (_with_ball or _cands)[-1]
                     _j2 = _find_ev(_per_u2)
                     if _j2 is None:
