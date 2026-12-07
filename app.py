@@ -14120,7 +14120,8 @@ def auto_backtest_text(res):
 
 
 def backtest_report(target_period, ball, min_l=4, max_l=17):
-    """按历史数据（截至基准期）生成报告：基准行排列 + 触发行(上/下) + 杀对判定"""
+    """照最新期格式生成历史回测报告：列字母+Excel行号+匹配串"""
+    from openpyxl.utils import get_column_letter as _gcl
     loader = {"load_excel_data": load_excel_data}
     data = lab_page._load_index6(loader) or []
     amap = lab_page._load_attr_map(loader) or {}
@@ -14136,17 +14137,25 @@ def backtest_report(target_period, ball, min_l=4, max_l=17):
     if ti < 2:
         return "", "数据不足以回测"
     base = ti - 1
-    out = []
+    M = len(data)
+
+    def xl(i):                     # 内存索引 → Excel 行号（新→旧）
+        return M + 2 - i
+
+    out = [f"【本次期数】{tp}　文件：升序全套.csv"]
     for a in _BT_ATTRS:
         seq = [str(lab_page._attr_of(d, int(ball), a, zodiac, zattrs, amap))
                for d in data]
         actual = seq[ti]
+        try:
+            col = _gcl(lab_page.ATTR_MAP[a] + (int(ball) - 1) * 30)
+        except Exception:
+            col = "?"
+        out.append(f"========={tp}期升序-{a}{ball}球=======")
         _hs = max(0, base - 16)
-        _head_idx = list(range(_hs, base + 1))
-        out.append(f"========={tp}期 升序-{a}{ball}球=======")
-        out.append("【基准行排列】(" + str(len(_head_idx)) + "行): "
-                   + "，".join(f"行{i + 1}({periods[i]}):{seq[i]}"
-                              for i in _head_idx))
+        out.append("【基准行排列】(" + str(base - _hs + 1) + "行): "
+                   + ", ".join(f"{col}{xl(i)}:{seq[i]}"
+                               for i in range(_hs, base + 1)))
         got = False
         for L in range(int(max_l), int(min_l) - 1, -1):
             if base - L + 1 < 0:
@@ -14159,10 +14168,12 @@ def backtest_report(target_period, ball, min_l=4, max_l=17):
             if hits:
                 for (i, up, down) in hits:
                     verdict = ("✅杀对" if up != actual else "❌杀错")
-                    out.append(
-                        f"触发行：行{i + 1}-{i + L}"
-                        f"（{periods[i]} ~ {periods[i + L - 1]}，{L}行）: "
-                        f"上:{up}  下:{down}  {verdict}")
+                    _mt = "".join(x.replace("尾", "").replace("合", "")
+                                  .replace("号", "").replace("肖", "")
+                                  for x in tpl)
+                    out.append(f"触发行：{ball}球({col}) "
+                               f"行{xl(i)}-{xl(i + L - 1)}({L}行): "
+                               f"上:{up} (匹配:{_mt}) 下:{down}  {verdict}")
                 got = True
                 break
         if not got:
