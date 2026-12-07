@@ -4122,6 +4122,20 @@ def render_multi_analysis(df_data):
         _df = pd.DataFrame(_R["rows"])
         st.markdown(f"**{_R['period']}｜基准 {_R['base']}**")
         st.dataframe(_df, use_container_width=True, hide_index=True)
+        if st.button("📄 生成完整报告（基准行+触发行）", key="bt_rep_v1"):
+            _txts = []
+            for _b in range(1, 8):
+                _r, _e = backtest_report(_R["period"], _b)
+                if _r:
+                    _txts.append(_r)
+            _all = "\n".join(_txts)
+            st.session_state["bt_report"] = _all
+            _board_add("历史回测报告", f"{_R['period']} 全属性", _all)
+            st.success("报告已生成并写入看板（历史回测报告）")
+        if st.session_state.get("bt_report"):
+            st.text_area("回测报告（可复制/打印）",
+                         st.session_state["bt_report"], height=420,
+                         key="bt_report_box")
         _ok = _df["是否杀对"].str.startswith("✅").sum()
         st.metric("总杀对率", f"{_ok}/{len(_df)} = {_ok/len(_df)*100:.1f}%")
         if st.button("🖨 打印回测结果", key="bt_print_v1"):
@@ -14090,6 +14104,54 @@ def auto_backtest_text(res):
         lines.append(f"{r['属性']}：杀 {r['杀(上)']} ｜实际 {r['实际']} "
                      f"｜{r['是否杀对']}")
     return "\n".join(lines)
+
+
+def backtest_report(target_period, ball, min_l=4, max_l=17):
+    """按历史数据（截至基准期）生成报告：基准行排列 + 触发行(上/下) + 杀对判定"""
+    loader = {"load_excel_data": load_excel_data}
+    data = lab_page._load_index6(loader) or []
+    amap = lab_page._load_attr_map(loader) or {}
+    zodiac = {r[0]: list(r[1:8])
+              for r in (lab_page._load_zodiac(loader) or [])}
+    zattrs = lab_page._load_zodiac_attrs(loader) or {}
+    periods = [str(d[0]) for d in data]
+    pos = {p: i for i, p in enumerate(periods)}
+    tp = str(target_period)
+    if tp not in pos:
+        return "", "目标期不在数据里"
+    ti = pos[tp]
+    if ti < 2:
+        return "", "数据不足以回测"
+    base = ti - 1
+    out = []
+    for a in _BT_ATTRS:
+        seq = [str(lab_page._attr_of(d, int(ball), a, zodiac, zattrs, amap))
+               for d in data]
+        actual = seq[ti]
+        head = seq[max(0, base - 16):base + 1]
+        out.append(f"========={tp}期 升序-{a}{ball}球=======")
+        out.append("【基准行排列】(" + str(len(head)) + "行): "
+                   + "，".join(head))
+        got = False
+        for L in range(int(max_l), int(min_l) - 1, -1):
+            if base - L + 1 < 0:
+                continue
+            tpl = seq[base - L + 1:base + 1]
+            hits = []
+            for i in range(0, base - L + 1):
+                if seq[i:i + L] == tpl and seq[i + L]:
+                    hits.append((i, seq[i + L - 1], seq[i + L]))
+            if hits:
+                for (i, up, down) in hits[:8]:
+                    verdict = ("✅杀对" if up != actual else "❌杀错")
+                    out.append(f"触发行：行{i + 3}-{i + 3 + L - 1}({L}行): "
+                               f"上:{up}  下:{down}  {verdict}")
+                got = True
+                break
+        if not got:
+            out.append("（该属性无匹配）")
+        out.append("")
+    return "\n".join(out), ""
 
 
 def main_app():
