@@ -11295,7 +11295,8 @@ def render_fx_board_compare():
                     _nm5 = [r for r in _rows5 if _is_kill(r)]
                     _all_u_nums = sorted(int(r["号码"]) for r in _rows5)
                     _surv_default = [int(r["号码"]) for r in _rows5
-                                     if not _is_kill(r)]
+                                     if not _is_kill(r)
+                                     and "🔥" not in str(r.get("参考条件") or "")]
                     _sd_txt = "、".join(f"{x:02d}" for x in _surv_default)
                     st.session_state["_u_surv_default"] = _sd_txt
                     # 结果变了就同步（仅当用户没手工改过：当前值等于上一次的系统默认值）
@@ -11324,6 +11325,12 @@ def render_fx_board_compare():
                                      if t.strip().isdigit()})
                     _allow5 = set(int(r["号码"]) for r in _rows5)
                     _heavy_set5 = set(int(x) for x in (_M5.get("heavy") or []))
+                    for _r9 in _rows5:
+                        if "🔥" in str(_r9.get("参考条件") or ""):
+                            try:
+                                _heavy_set5.add(int(_r9["号码"]))
+                            except Exception:
+                                pass
                     if _heavy_set5:
                         _bad_h5 = [x for x in _surv5 if x in _heavy_set5]
                         if _bad_h5:
@@ -11360,10 +11367,6 @@ def render_fx_board_compare():
                     if _surv5:
                         st.success("✅ 剔除必杀后剩余："
                                    + "　".join(f"{x:02d}" for x in sorted(_surv5)))
-                    _heavyN = _M5.get("heavy") or []
-                    if _heavyN:
-                        st.warning("🔥 重点参考杀（相生相克 14 行，已从剩余剔除）："
-                                   + "　".join(f"{x:02d}" for x in _heavyN))
                     if _nm5:
                         st.error("⛔ 必杀号码：" +
                                  "　".join(f"{r['号码']}" for r in _nm5))
@@ -11374,7 +11377,7 @@ def render_fx_board_compare():
                     _lv3 = [r["号码"] for r in _rows5
                             if "一般杀号参考" in str(r.get("参考条件", ""))]
                     if _lv1:
-                        st.warning("🔥 重点杀号参考（相生相克14行）："
+                        st.warning("🔥 重点杀号参考（相生相克14行，已从剩余剔除）："
                                    + "　".join(_lv1))
                     if _lv2:
                         st.info("⭐ 次重点杀号参考（相生相克13行）："
