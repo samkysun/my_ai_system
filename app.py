@@ -4187,13 +4187,22 @@ def render_multi_analysis(df_data):
             target_row_idx = -1
             _x_found = False
 
+            def _per_eq(_s, _t):
+                _s = str(_s).strip()
+                _t = str(_t).strip()
+                if _s == _t:
+                    return True
+                if len(_s) >= 3 and len(_t) >= 3:
+                    return (_s[-3:] == _t[-3:]) and (_s[:4] == _t[:4])
+                return False
+
             # 第一步：先试着找当前选择期数（比如 122）
             for r_idx in range(len(all_rows)):
                 year_val = clean_str(all_rows[r_idx][213]) if len(all_rows[r_idx]) > 213 else "2026"
                 p1 = clean_str(all_rows[r_idx][0]) if len(all_rows[r_idx]) > 0 else ""
                 p2 = clean_str(all_rows[r_idx][1]) if len(all_rows[r_idx]) > 1 else ""
                 p3 = clean_str(all_rows[r_idx][2]) if len(all_rows[r_idx]) > 2 else ""
-                if f"{year_val}{p1}{p2}{p3}" == selected_period:
+                if _per_eq(f"{year_val}{p1}{p2}{p3}", selected_period):
                     target_row_idx = r_idx
                     _x_found = True
                     break
