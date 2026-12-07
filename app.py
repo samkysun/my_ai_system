@@ -14148,14 +14148,15 @@ def backtest_report(target_period, ball, min_l=4, max_l=17):
                for d in data]
         actual = seq[ti]
         try:
-            col = _gcl(lab_page.ATTR_MAP[a] + (int(ball) - 1) * 30)
+            _base_col = _MULTI_ATTR_MAP.get(a) or 7
+            col = _gcl(int(_base_col) + (int(ball) - 1) * 30)
         except Exception:
             col = "?"
         out.append(f"========={tp}期升序-{a}{ball}球=======")
         _hs = max(0, base - 16)
         out.append("【基准行排列】(" + str(base - _hs + 1) + "行): "
                    + ", ".join(f"{col}{xl(i)}:{seq[i]}"
-                               for i in range(_hs, base + 1)))
+                               for i in range(base, _hs - 1, -1)))
         got = False
         for L in range(int(max_l), int(min_l) - 1, -1):
             if base - L + 1 < 0:
@@ -14172,7 +14173,7 @@ def backtest_report(target_period, ball, min_l=4, max_l=17):
                                   .replace("号", "").replace("肖", "")
                                   for x in tpl)
                     out.append(f"触发行：{ball}球({col}) "
-                               f"行{xl(i)}-{xl(i + L - 1)}({L}行): "
+                               f"行{xl(i + L - 1)}-{xl(i)}({L}行): "
                                f"上:{up} (匹配:{_mt}) 下:{down}  {verdict}")
                 got = True
                 break
