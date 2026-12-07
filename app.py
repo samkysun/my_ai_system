@@ -4185,6 +4185,7 @@ def render_multi_analysis(df_data):
             # 核心：寻找基准期的行号（支持未来期预测）
             # ==========================================
             target_row_idx = -1
+            _x_found = False
 
             # 第一步：先试着找当前选择期数（比如 122）
             for r_idx in range(len(all_rows)):
@@ -4194,6 +4195,7 @@ def render_multi_analysis(df_data):
                 p3 = clean_str(all_rows[r_idx][2]) if len(all_rows[r_idx]) > 2 else ""
                 if f"{year_val}{p1}{p2}{p3}" == selected_period:
                     target_row_idx = r_idx
+                    _x_found = True
                     break
 
             # 第二步：如果找不到（说明是未来期），自动回退找上一期（121）
@@ -4262,7 +4264,8 @@ def render_multi_analysis(df_data):
                 template = []
                 template_rows_info = []
                 # 基准行 = 所选期；模板只取它之前的历史行
-                _hist_rows = [r for r in range(2, target_row_idx)
+                _hist_end = target_row_idx if _x_found else target_row_idx + 1
+                _hist_rows = [r for r in range(2, _hist_end)
                               if ref_col_data[r][1]]
                 _pick_rows = _hist_rows[-int(max_len):]
                 for r in _pick_rows:
@@ -4295,7 +4298,7 @@ def render_multi_analysis(df_data):
 
                     col_data = get_col_data(current_col_idx)
                     valid_data = [(r, col_data[r][1])
-                                  for r in range(2, target_row_idx)
+                                  for r in range(2, _hist_end)
                                   if col_data[r][1]]
                     if is_cross_mode or is_sheng_mode or is_ke_mode:
                         _wx_col = get_column_letter(6 + (n - 1) * 30)
