@@ -11066,6 +11066,8 @@ def render_fx_board_compare():
                         if ("相生" in str(_g5) or "相克" in str(_g5)) and _rws5 >= 15:
                             _force5 |= _ns5
                     _must_rows = []
+                    _cnt_single5 = 0
+                    _cnt_total5 = 0
                     _surv_all = []
                     _detail5 = []          # 逐号 × 每条杀号的明细（留证据）
                     _cond_hit5 = []        # 条件级：命中并集哪些号
@@ -11100,6 +11102,11 @@ def render_fx_board_compare():
                                               aux_min=_aux_min5,
                                               total_min=_total_min5)
                             _tot5 = len(_hit5)
+                            if _is_must5:
+                                if _direct5 or _ok5:
+                                    _cnt_single5 += 1
+                                else:
+                                    _cnt_total5 += 1
                             if not _is_must5:
                                 _surv_all.append(_x5)
                             if _is_must5:
@@ -11170,7 +11177,9 @@ def render_fx_board_compare():
                         "ver": _MUST5_VER, "sig": _UU5.get("sig"),
                         "rows": _must_rows, "period": _tgt_p,
                         "detail": _detail5, "conds": _cond_hit5,
-                        "src": [ _lab(i) for i in _sel5], "surv": sorted(set(_surv_all))}
+                        "src": [ _lab(i) for i in _sel5],
+                        "n_single": _cnt_single5, "n_total": _cnt_total5,
+                        "surv": sorted(set(_surv_all))}
                 _M5 = st.session_state.get("u_must5")
                 _cur_sig5 = (st.session_state.get("u_union") or {}).get("sig")
                 if _M5 and _cur_sig5 and (_M5.get("sig") != _cur_sig5):
@@ -11216,6 +11225,10 @@ def render_fx_board_compare():
                     st.markdown(f"#### 筛选结果（{_M5['period'] or ''}　"
                                 f"辅助/佐证 {len(_M5['src'])} 个文件　"
                                 f"规则 {_M5.get('ver') or '?'}）")
+                    st.caption(
+                        f"必杀构成：单条达标 **{_M5.get('n_single', 0)}** 个｜"
+                        f"合计被杀 ≥{_M5.get('total_min', 5)} 条 **{_M5.get('n_total', 0)}** 个"
+                        f"｜当前门槛滑杆 = {_total_min5}")
                     st.caption("系统判定如下。要改判就用下面两个下拉："
                                "把必杀改回保留 / 把保留改为必杀；打印与保存以调整后为准。")
                     _must_str = [r["号码"] for r in _rows5 if _is_kill(r)]
