@@ -685,11 +685,13 @@ def _parse_multi_blocks(text):
             mt = _re.search(r"行(\d+)-(\d+)\((\d+)行\)", s)
             if not mt:
                 continue
+            mb_ball = _re.search(r"触发行：(\d)球", s)
             mu = _re.search(r"上[:：]([^\s(（]+)", s)
             md = _re.search(r"下[:：]([^\s(（\[]+)", s)
             mm = _re.search(r"匹配[:：]([^\)）]*)", s)
             mk = _re.search(r"杀([^)）]*)", s)
             cur["triggers"].append({
+                "ball": int(mb_ball.group(1)) if mb_ball else None,
                 "row": f"{mt.group(1)}-{mt.group(2)}",
                 "n": int(mt.group(3)),
                 "up": mu.group(1) if mu else "",
@@ -4300,10 +4302,19 @@ def render_multi_analysis(df_data):
                               "has_actual": _iP >= 2, "balls": [], "sig": _bt_sig,
                               "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
                     _audit_n, _audit_bad = 0, []
+                    _ra2, _fa2 = _scan_build_runner()
+
                     def _bt_run_one(_b, _rows, _iP_):
-                        _txt2, _blocks2, _j2, _shift2 = _multi_report_for_period(
-                            _bt_rep, _bt_order, _b, _rows,
-                            attrs=show_attrs, base_period=str(_bt_base))
+                        # 用「页面同一台引擎」算：截断到基准期，跑完再把行号加回真实值
+                        _j2 = _bt_find_period(_rows, str(_bt_base))
+                        _use2 = list(_rows[:2]) + list(_rows[_j2:]) if _j2 >= 2 else _rows
+                        _txt2, _st2, _ = _auto_run(
+                            _bt_file.replace(".csv", ""), _use2, f"第{_b}球",
+                            show_attrs, _ra2, _fa2,
+                            period=str(_bt_rep), order=_bt_order)
+                        _shift2 = max(0, _j2 - 2)
+                        _txt2 = _shift_report_rows(_txt2, _shift2)
+                        _blocks2 = _parse_multi_blocks(_txt2)
                         _act2 = (_bt_ball_number(_rows[_iP_], _b) if _iP_ >= 2 else 0)
                         _av2 = _bt_actual_values(_act2)
                         _det2, _badn2, _nall2 = [], 0, 0
@@ -4314,13 +4325,18 @@ def render_multi_analysis(df_data):
                                 continue
                             _trg2 = max(_trs2, key=lambda t: int(t.get("n") or 0))
                             _toks2 = _bt_kill_tokens(_trg2)
+                            # 触发行是全方位：按该行自己标注的球位取实际值核对
+                            _tb2 = int(_trg2.get("ball") or _b)
+                            _num2 = (_bt_ball_number(_rows[_iP_], _tb2)
+                                     if _iP_ >= 2 else 0)
+                            _avt2 = _bt_actual_values(_num2)
                             if _iP_ >= 2:
-                                _bad2, _shown2 = _bt_judge(_blk2["attr"], _toks2, _av2)
+                                _bad2, _shown2 = _bt_judge(_blk2["attr"], _toks2, _avt2)
                                 _res2 = "❌ 误杀" if _bad2 else "✅ 杀对"
                             else:
                                 _bad2, _shown2, _res2 = False, "—", "待开奖"
                             _badn2 += 1 if _bad2 else 0
-                            _det2.append({"球位": f"第{_b}球", "属性": _blk2["attr"],
+                            _det2.append({"球位": f"第{_tb2}球", "属性": _blk2["attr"],
                                           "杀的对象": "、".join(_toks2) or "—",
                                           "实际值": _shown2 or "—",
                                           "触发行": _trg2.get("row") or "",
@@ -4652,8 +4668,8 @@ def render_multi_analysis(df_data):
                 if len(template) < min_l: return []
 
                 results = []
-                # 只看当前选中的球位（原来会循环 1~7 球，导致「1球」标题下混进其它球的触发行）
-                for n in [int(ball_n)]:
+                # 触发行是「全方位」的：基准列(所选球)的排列，在 1~7 球每一列里都去找
+                for n in range(1, 8):
                     target_base_col = (6 if is_zodiac_to_num else 18) if is_cross_mode else attr_base_col
                     col_name = get_column_letter(target_base_col + (n - 1) * 30)
                     current_col_idx = column_index_from_string(col_name) - 1
@@ -15123,6 +15139,17 @@ def _bt_ball_number(row, ball):
         return 0
 
 
+def _shift_report_rows(text, shift):
+    """把截断数据算出来的报告行号，整体加回偏移，还原成原文件真实行号。"""
+    if not shift or not text:
+        return text
+    text = re.sub(r"([A-Z]+)(\d+):",
+                  lambda m: f"{m.group(1)}{int(m.group(2)) + shift}:", text)
+    text = re.sub(r"行(\d+)-(\d+)\(",
+                  lambda m: f"行{int(m.group(1)) + shift}-{int(m.group(2)) + shift}(", text)
+    return text
+
+
 def _multi_report_for_period(period, order, ball, all_rows, min_l=4, max_l=17,
                              attrs=None, base_period=None):
     """生成「period 期」的报告（与线上预测同格式：基准行排列 + 触发行）。
@@ -15160,9 +15187,10 @@ def _multi_report_for_period(period, order, ball, all_rows, min_l=4, max_l=17,
         rule = _auto_rule(attr, ball)
         # 与线上「全自动核算」完全一致：最少 4 行、最多 17 行，
         # 再由 _auto_keep 按死规则（近N期/自身/普通阈值）筛选，不另设门槛。
+        # 全方位：基准列(所选球)的排列，在 1~7 球每一列里都找（与页面引擎一致）
         txt = _multi_scan_report(rows_use, 2, attr, base_col, ball,
                                  int(min_l), max_l,
-                                 only_ball=ball, row_shift=shift)
+                                 only_ball=None, row_shift=shift)
         if not txt:
             continue
         base_line = [l for l in txt.splitlines() if l.startswith("【基准行排列】")]
