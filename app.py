@@ -10431,7 +10431,17 @@ def _kill_cov_stats(seq, ks, amap, pools, t_list, W, kk):
 
 
 def render_fx_board_compare():
-    """看板两条结果对比取交集"""
+    """???"""
+    _pendA = st.session_state.pop("_auto_pair_pending", None)
+    if _pendA:
+        for _kA, _vA in _pendA.items():
+            try:
+                st.session_state[_kA] = _vA
+            except Exception:
+                pass
+        _msgA = st.session_state.pop("_auto_pair_msg", "")
+        if _msgA:
+            st.success(_msgA)
     items = list(_board_sync_load() or [])
     if not items:
         st.info("看板为空：请先到「🔢 频率预测」和「🧬 属性融合」各算一次并推送看板。")
@@ -10549,14 +10559,15 @@ def render_fx_board_compare():
                              and f"第{_ball_u2}球" in str(e.get("title") or "")
                              and _side_u2 in (str(e.get("source") or "")
                                               + str(e.get("title") or ""))), None)
+                _pend2 = {}
                 if _fi2 is not None:
-                    st.session_state["u_freq"] = [_fi2]
+                    _pend2["u_freq"] = [_fi2]
                 if _ki2 is not None:
-                    st.session_state["u_kill"] = [_ki2]
+                    _pend2["u_kill"] = [_ki2]
                 # 🧹 10不中
                 _future2 = _per_u2 not in _kill_dataset()[0]
                 _lbl2 = f"{_per_u2} 预测" if _future2 else str(_per_u2)
-                st.session_state["union_cancel"] = (
+                _pend2["union_cancel"] = (
                     f"{_lbl2} {_side_u2} 第{_ball_u2}球 10不中")
                 # ⑤ 辅助（多维分析 同期同球同方向）
                 _aux2 = next((i for i, e in enumerate(items)
@@ -10567,7 +10578,7 @@ def render_fx_board_compare():
                               and _side_u2 in (str(e.get("source") or "")
                                                + str(e.get("title") or ""))), None)
                 if _aux2 is not None:
-                    st.session_state["u_aux5"] = [_aux2]
+                    _pend2["u_aux5"] = [_aux2]
                 # ⑤ 佐证（深度联动，前一期，生肖/尾数/门数/段数）
                 _prev2 = (str(int(_per_u2) - 1) if str(_per_u2).isdigit() else "")
                 _evs2 = []
@@ -10583,12 +10594,14 @@ def render_fx_board_compare():
                     if _j2 is not None:
                         _evs2.append(_j2)
                 if _evs2:
-                    st.session_state["u_ev5"] = _evs2
-                st.success(f"已自动配套：{_per_u2} {_side_u2} 第{_ball_u2}球 "
-                           f"（频率{'✓' if _fi2 is not None else '未找到'} / "
-                           f"杀号{'✓' if _ki2 is not None else '未找到'} / "
-                           f"10不中✓ / 辅助{'✓' if _aux2 is not None else '未找到'} / "
-                           f"佐证 {len(_evs2)} 个）")
+                    _pend2["u_ev5"] = _evs2
+                st.session_state["_auto_pair_pending"] = _pend2
+                st.session_state["_auto_pair_msg"] = (
+                    f"已自动配套：{_per_u2} {_side_u2} 第{_ball_u2}球 "
+                    f"（频率{'✓' if _fi2 is not None else '未找到'} / "
+                    f"杀号{'✓' if _ki2 is not None else '未找到'} / "
+                    f"10不中 ✓ / 辅助{'✓' if _aux2 is not None else '未找到'} / "
+                    f"佐证 {len(_evs2)} 个）")
                 st.rerun()
 
         _uf_balls = {}
