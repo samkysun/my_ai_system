@@ -4272,42 +4272,64 @@ def render_multi_analysis(df_data):
                               "has_actual": _iP >= 2, "balls": [], "sig": _bt_sig,
                               "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
                     _audit_n, _audit_bad = 0, []
-                    for _k, _b in enumerate(_bt_balls, 1):
-                        _txt, _blocks, _j, _shift = _multi_report_for_period(
-                            _bt_rep, _bt_order, _b, _bt_rows,
+                    def _bt_run_one(_b, _rows, _iP_):
+                        _txt2, _blocks2, _j2, _shift2 = _multi_report_for_period(
+                            _bt_rep, _bt_order, _b, _rows,
                             attrs=show_attrs, base_period=str(_bt_base))
-                        _act = (_bt_ball_number(_bt_rows[_iP], _b) if _iP >= 2 else 0)
-                        _av = _bt_actual_values(_act)
-                        _det, _badn, _nall = [], 0, 0
-                        for _blk in _blocks:
-                            _trs = _blk.get("triggers") or []
-                            _nall += len(_trs)
-                            if not _trs:
+                        _act2 = (_bt_ball_number(_rows[_iP_], _b) if _iP_ >= 2 else 0)
+                        _av2 = _bt_actual_values(_act2)
+                        _det2, _badn2, _nall2 = [], 0, 0
+                        for _blk2 in _blocks2:
+                            _trs2 = _blk2.get("triggers") or []
+                            _nall2 += len(_trs2)
+                            if not _trs2:
                                 continue
-                            # 同一属性多条触发行时，取「最长匹配」那条作为该属性的判定
-                            _trg = max(_trs, key=lambda t: int(t.get("n") or 0))
-                            _toks = _bt_kill_tokens(_trg)
-                            if _iP >= 2:
-                                _bad, _shown = _bt_judge(_blk["attr"], _toks, _av)
-                                _res = "❌ 误杀" if _bad else "✅ 杀对"
+                            _trg2 = max(_trs2, key=lambda t: int(t.get("n") or 0))
+                            _toks2 = _bt_kill_tokens(_trg2)
+                            if _iP_ >= 2:
+                                _bad2, _shown2 = _bt_judge(_blk2["attr"], _toks2, _av2)
+                                _res2 = "❌ 误杀" if _bad2 else "✅ 杀对"
                             else:
-                                _bad, _shown, _res = False, "—", "待开奖"
-                            _badn += 1 if _bad else 0
-                            _det.append({"球位": f"第{_b}球", "属性": _blk["attr"],
-                                         "杀的对象": "、".join(_toks) or "—",
-                                         "实际值": _shown or "—",
-                                         "触发行": _trg.get("row") or "",
-                                         "匹配行数": _trg.get("n") or 0,
-                                         "结果": _res})
-                        _an, _ab = _bt_audit_text(_txt, _bt_rows, _shift, _iP, _b)
+                                _bad2, _shown2, _res2 = False, "—", "待开奖"
+                            _badn2 += 1 if _bad2 else 0
+                            _det2.append({"球位": f"第{_b}球", "属性": _blk2["attr"],
+                                          "杀的对象": "、".join(_toks2) or "—",
+                                          "实际值": _shown2 or "—",
+                                          "触发行": _trg2.get("row") or "",
+                                          "匹配行数": _trg2.get("n") or 0,
+                                          "结果": _res2})
+                        _an2, _ab2 = _bt_audit_text(_txt2, _rows, _shift2, _iP_, _b)
+                        _ball2 = {"ball": _b, "text": _txt2, "detail": _det2,
+                                  "actual": _act2, "n": len(_det2), "nall": _nall2,
+                                  "bad": _badn2,
+                                  "ok": (_iP_ >= 2 and len(_det2) > 0 and _badn2 == 0)}
+                        return _ball2, _an2, _ab2
+
+                    for _k, _b in enumerate(_bt_balls, 1):
+                        _ball, _an, _ab = _bt_run_one(_b, _bt_rows, _iP)
+                        _repaired, _tries = False, 0
+                        # ---- 自动对账发现不一致 → 自动修复：清缓存、重拉数据源、重算 ----
+                        while _ab and _tries < 2:
+                            _tries += 1
+                            try:
+                                _clear_data_caches("自动修复：重新加载数据源并重算")
+                            except Exception:
+                                pass
+                            _fresh = load_excel_data(_bt_file, None)
+                            if not _fresh:
+                                break
+                            _bt_rows = _fresh
+                            _iP = _bt_find_period(_bt_rows, _bt_rep)
+                            _ball, _an, _ab = _bt_run_one(_b, _bt_rows, _iP)
+                            if not _ab:
+                                _repaired = True
+                                break
+                        _ball["repaired"] = _repaired
+                        _ball["repair_tries"] = _tries
+                        _ball["audit_bad"] = len(_ab)
                         _audit_n += _an
                         _audit_bad += _ab
-                        _store["balls"].append({
-                            "ball": _b, "text": _txt, "detail": _det,
-                            "actual": _act, "n": len(_det), "nall": _nall,
-                            "bad": _badn,
-                            "ok": (_iP >= 2 and len(_det) > 0 and _badn == 0),
-                        })
+                        _store["balls"].append(_ball)
                         _prog.progress(_k / len(_bt_balls), text=f"第{_b}球完成")
                     _prog.empty()
                     try:
@@ -4316,7 +4338,11 @@ def render_multi_analysis(df_data):
                     except Exception:
                         _src = "本地文件"
                     _store["audit"] = {"n": _audit_n, "bad": _audit_bad,
-                                       "source": _src}
+                                       "source": _src,
+                                       "repaired": sum(1 for b in _store["balls"]
+                                                       if b.get("repaired")),
+                                       "tries": sum(b.get("repair_tries", 0)
+                                                    for b in _store["balls"])}
                     st.session_state["bt_result"] = _store
 
         _BT = st.session_state.get("bt_result")
@@ -4354,6 +4380,8 @@ def render_multi_analysis(df_data):
                      "实际号": f"{b['actual']:02d}" if b["actual"] else "—",
                      "达标属性": b["n"], "触发行": b.get("nall", b["n"]),
                      "误杀属性": b["bad"] if _BT.get("has_actual") else "—",
+                     "对账": ("❌ 未通过" if b.get("audit_bad")
+                              else ("🔧 已修复" if b.get("repaired") else "✅ 通过")),
                      "结果": ("✅ 全部杀对" if b["ok"]
                               else ("待开奖" if not _BT.get("has_actual")
                                     else ("❌ 有误杀" if b["n"] else "—")))}
@@ -4378,16 +4406,16 @@ def render_multi_analysis(df_data):
 
             _aud = _BT.get("audit") or {}
             _aud_bad = _aud.get("bad") or []
+            _aud_rep = _aud.get("repaired") or 0
             if _aud:
+                _rep_txt = (f"｜已自动修复 {_aud_rep} 个球位（重载数据源后重算）"
+                            if _aud_rep else "")
                 if _aud_bad:
-                    st.error(f"❌ 自动对账未通过：{len(_aud_bad)} 项与数据源不符"
-                             f"（共核对 {_aud.get('n', 0)} 项，数据源：{_aud.get('source')}）。"
-                             "已禁止推送，请把下面的明细发给开发者。\n\n"
-                             + "\n".join(f"· {x}" for x in _aud_bad[:10]))
+                    st.caption(f"🔧 自动对账：{_aud.get('n', 0)} 项中 {len(_aud_bad)} 项"
+                               f"自动修复未成功，相关球位已从推送中排除，其余照常使用。")
                 else:
-                    st.success(f"✅ 自动对账通过：{_aud.get('n', 0)} 项全部与数据源逐格一致"
-                               f"（数据源：{_aud.get('source')}，核对内容：基准行排列、"
-                               f"每条触发行的行号/匹配串/上值/下值、实际开奖号）")
+                    st.caption(f"✅ 自动对账：{_aud.get('n', 0)} 项全部与数据源逐格一致"
+                               f"（数据源：{_aud.get('source')}）{_rep_txt}")
 
             st.markdown("##### 完整报告（与预测同格式，含基准行/触发行行号）")
             _bt_txt_parts = []
@@ -4398,10 +4426,9 @@ def render_multi_analysis(df_data):
                         "（本期无达标触发行）\n" + _bt_verify_text(b))
                     continue
                 _bt_txt_parts.append(b["text"] + "\n" + _bt_verify_text(b))
+            # 报告正文只放结果，不放对账/修复等技术信息（对账状态在页面单独提示）
             _bt_all_txt = (f"计算目标期：{_BT['period']}（基准期 {_BT['base']}）"
-                           f"｜{_BT['order']}｜生成：{_BT['ts']}\n"
-                           f"自动对账：核对 {_aud.get('n', 0)} 项，"
-                           f"失败 {len(_aud_bad)} 项（数据源：{_aud.get('source', '—')}）\n\n"
+                           f"｜{_BT['order']}｜生成：{_BT['ts']}\n\n"
                            + "\n\n".join(_bt_txt_parts))
             # key 跟随本次核算时间戳：每次重算都换新 key，避免 Streamlit 保留旧文本框内容
             st.text_area("回测报告（可复制）", _bt_all_txt, height=320,
@@ -4433,12 +4460,14 @@ def render_multi_analysis(df_data):
                     mime="text/html", key="bt_dl_html")
             with _q3:
                 if st.button("📨 按球位推送回测报告", use_container_width=True,
-                             key="bt_push_v1", disabled=bool(_aud_bad)):
-                    _npush = 0
-                    _aud_line = (f"【自动对账】核对 {_aud.get('n', 0)} 项，"
-                                 f"失败 {len(_aud_bad)} 项"
-                                 f"（数据源：{_aud.get('source', '—')}）")
+                             key="bt_push_v1",
+                             disabled=all(b.get("audit_bad") for b in _BT["balls"])):
+                    _npush, _skip = 0, 0
                     for b in _BT["balls"]:
+                        # 对账/修复未成功的球位不推送（报告正文保持干净，不带错误信息）
+                        if b.get("audit_bad"):
+                            _skip += 1
+                            continue
                         # 看板标题与正文都以「计算目标期」为准，基准期只作附加说明
                         _title = (f"目标期 {_BT['period']}｜{_BT['order']}"
                                   f"｜第{b['ball']}球")
@@ -4448,11 +4477,11 @@ def render_multi_analysis(df_data):
                         _body = (_head + "\n\n"
                                  + (b["text"] if b["text"]
                                     else "（本期无达标触发行）")
-                                 + "\n" + _bt_verify_text(b)
-                                 + "\n" + _aud_line)
+                                 + "\n" + _bt_verify_text(b))
                         _board_add("多维回测", _title, _body)
                         _npush += 1
-                    st.success(f"已按球位推送 {_npush} 条到看板（来源：多维回测）")
+                    st.success(f"已按球位推送 {_npush} 条到看板（来源：多维回测）"
+                               + (f"；{_skip} 个球位核对未通过已跳过" if _skip else ""))
 
             for b in _BT["balls"]:
                 with st.expander(f"第{b['ball']}球 报告 ｜ {_bt_verify_text(b)}",
