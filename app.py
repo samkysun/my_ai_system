@@ -4133,9 +4133,9 @@ def render_multi_analysis(df_data):
             _board_add("历史回测报告", f"{_R['period']} 全属性", _all)
             st.success("报告已生成并写入看板（历史回测报告）")
         if st.session_state.get("bt_report"):
-            st.text_area("回测报告（可复制/打印）",
-                         st.session_state["bt_report"], height=420,
-                         key="bt_report_box")
+            _rep = st.session_state["bt_report"]
+            st.caption(f"报告共 {len(_rep.splitlines())} 行，可上下滚动、可全选复制")
+            st.text_area("回测报告", _rep, height=620, key="bt_report_box")
         _ok = _df["是否杀对"].str.startswith("✅").sum()
         st.metric("总杀对率", f"{_ok}/{len(_df)} = {_ok/len(_df)*100:.1f}%")
         if st.button("🖨 打印回测结果", key="bt_print_v1"):
@@ -14142,7 +14142,7 @@ def backtest_report(target_period, ball, min_l=4, max_l=17):
                 if seq[i:i + L] == tpl and seq[i + L]:
                     hits.append((i, seq[i + L - 1], seq[i + L]))
             if hits:
-                for (i, up, down) in hits[:8]:
+                for (i, up, down) in hits:
                     verdict = ("✅杀对" if up != actual else "❌杀错")
                     out.append(f"触发行：行{i + 3}-{i + 3 + L - 1}({L}行): "
                                f"上:{up}  下:{down}  {verdict}")
