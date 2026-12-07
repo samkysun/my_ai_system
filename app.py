@@ -4101,22 +4101,7 @@ def render_multi_analysis(df_data):
             st.error(_err)
         else:
             st.session_state["bt_res"] = _res
-            # 7 球分拆写入看板
-            for _b in range(1, 8):
-                _rows_b = [r for r in _res["rows"] if r["球位"] == f"第{_b}球"]
-                if not _rows_b:
-                    continue
-                _okb = sum(1 for r in _rows_b
-                           if r["是否杀对"].startswith("✅"))
-                _lines = [f"历史回测｜{_res['period']} 第{_b}球"
-                          f"（基准 {_res['base']}）",
-                          f"命中 {_okb}/{len(_rows_b)}", ""]
-                for r in _rows_b:
-                    _lines.append(f"{r['属性']}：杀 {r['杀(上)']} ｜"
-                                  f"实际 {r['实际']} ｜{r['是否杀对']}")
-                _board_add("历史回测", f"{_res['period']} 第{_b}球 回测",
-                           "\n".join(_lines))
-            st.success("回测完成：已按 7 个球位分别写入看板")
+            st.success("回测完成。如需入看板，请勾选下方确认后点「写入看板」。")
     if st.session_state.get("bt_res"):
         _R = st.session_state["bt_res"]
         _df = pd.DataFrame(_R["rows"])
@@ -4130,8 +4115,7 @@ def render_multi_analysis(df_data):
                     _txts.append(_r)
             _all = "\n".join(_txts)
             st.session_state["bt_report"] = _all
-            _board_add("历史回测报告", f"{_R['period']} 全属性", _all)
-            st.success("报告已生成并写入看板（历史回测报告）")
+            st.success("报告已生成（尚未写入看板）")
         if st.session_state.get("bt_report"):
             _rep = st.session_state["bt_report"]
             st.caption(f"报告共 {len(_rep.splitlines())} 行，可上下滚动、可全选复制")
@@ -4145,6 +4129,35 @@ def render_multi_analysis(df_data):
                                list(_df.columns), _df)
             except Exception as _e:
                 st.error(f"打印失败：{_e}")
+        st.divider()
+        st.markdown("**写入看板（可选）**")
+        _cb_split = st.checkbox(
+            "我确认按 7 个球位分拆写入看板", key="bt_split_ok")
+        _cb_rep = st.checkbox(
+            "同时写入完整报告（含基准行/触发行）", key="bt_rep_ok")
+        if st.button("📥 写入看板（7球分拆）", key="bt_write_board",
+                     disabled=not _cb_split):
+            _n = 0
+            for _b in range(1, 8):
+                _rows_b = [r for r in _R["rows"] if r["球位"] == f"第{_b}球"]
+                if not _rows_b:
+                    continue
+                _okb = sum(1 for r in _rows_b
+                           if r["是否杀对"].startswith("✅"))
+                _lines = [f"历史回测｜{_R['period']} 第{_b}球"
+                          f"（基准 {_R['base']}）",
+                          f"杀对 {_okb}/{len(_rows_b)}", ""]
+                for r in _rows_b:
+                    _lines.append(f"{r['属性']}：杀 {r['杀(上)']} ｜"
+                                  f"实际 {r['实际']} ｜{r['是否杀对']}")
+                _board_add("历史回测", f"{_R['period']} 第{_b}球 回测",
+                           "\n".join(_lines))
+                _n += 1
+            if _cb_rep and st.session_state.get("bt_report"):
+                _board_add("历史回测报告", f"{_R['period']} 全属性",
+                           st.session_state["bt_report"])
+            st.success(f"已写入 {_n} 条（每球一条）"
+                       + ("，另含完整报告" if _cb_rep else ""))
         st.download_button("📥 下载回测结果",
                            _df.to_csv(index=False).encode("utf-8-sig"),
                            f"回测_{_R['period']}.csv", "text/csv",
