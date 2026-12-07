@@ -5175,12 +5175,19 @@ def render_deep_linkage(df_data):
         selected_label = st.selectbox("基准期数", _opts9, index=0 if not _next9 else 1,
                                       key="dl_period")
         _target9 = str(selected_label).split("（")[0].strip()
-        # 语义：选历史期=回测该期（基准=上一期）；选未开奖期=预测（基准=最新）
+        # 语义：所选期 = 基准期（用它的数据算）；目标期 = 基准期的下一期
         _base9 = _target9             # 标题用所选期；无数据时引擎自动回退
         selected_period = _base9
-        st.caption(f"对象期 **{_target9}**（基准 {_base9}）"
-                   + ("　→ 预测未开奖期" if _next9 and _target9 == _next9
-                      else "　→ 回测该期"))
+        _dl_known = {str(p) for p in unique_periods}
+        if _target9 in _dl_known:
+            _prev_base, _prev_tgt = _target9, (
+                str(int(_target9) + 1) if _target9.isdigit() else _target9)
+        else:  # 选的是「未开奖·预测」那一项
+            _prev_base = str(unique_periods[0]) if unique_periods else _target9
+            _prev_tgt = _target9
+        st.caption(f"基准期 **{_prev_base}**（用它的数据计算）　→　目标期 **{_prev_tgt}**"
+                   + ("　（未开奖 · 只给推荐，不做高亮）" if _prev_tgt not in _dl_known
+                      else "　（已开奖 · 回测高亮）"))
     with col3:
         if "门数" in mode:
             _lo, _hi = (1, 3) if "升序" in mode else (1, 5)
@@ -5254,6 +5261,10 @@ def render_deep_linkage(df_data):
                                   else str(int(str(selected_period)) + 1))
                 except Exception:
                     _dl_target = str(selected_period)
+                # 存起来：推送按钮在后续 rerun 里要用（那时 run_btn 已是 False）
+                st.session_state["dl_base9"] = _dl_base
+                st.session_state["dl_target9"] = _dl_target
+                st.session_state["dl_mode9"] = mode
                 target_idx = sorted_periods.index(_base_use9)
                 base_attrs = grouped_data[_base_use9]
                 target_combos = list(itertools.combinations(base_attrs, 3))
@@ -5275,22 +5286,26 @@ def render_deep_linkage(df_data):
                         for ball_i in range(7):
                             if next_attrs[ball_i] in freq_dict[ball_i]: freq_dict[ball_i][next_attrs[ball_i]] += 1
 
-                report_lines = [f"========== {mode} 3码联动分析 ==========",
-                                f"【基准期数】: {selected_period}",
-                                (f"【基准实际】: {_base_use9}（预测期 {selected_period}）"
-                                 if _is_pred9 else ""),
-                                f"【基准开出】: {', '.join(base_attrs)}", f"【联动组合数】: 共生成 {len(target_combos)} 个三码组合", f"【历史命中】: 共找到 {hit_count} 期包含这些组合\n"]
-                ball_names = ["第1球", "第2球", "第3球", "第4球", "第5球", "第6球", "第7球"]
-
-                # 回测：取基准期的下一期真实开出值，用于高亮命中
+                # 目标期的真实开出（有数据才能高亮；未开奖则不高亮）
                 next_attrs = None
                 if target_idx + 1 < len(sorted_periods):
                     next_attrs = grouped_data[sorted_periods[target_idx + 1]]
+                _has_target_actual = (next_attrs is not None)
 
-                # 回测校对行：把下一期真实开出写在最前面
-                if next_attrs is not None:
+                report_lines = [
+                    f"========== {mode} 3码联动分析 ==========",
+                    f"【基准期数】: {_dl_base}（用该期数据计算）",
+                    f"【目标期】: {_dl_target}"
+                    + ("" if _has_target_actual else "（未开奖，只给推荐）"),
+                    f"【基准开出】: {', '.join(base_attrs)}",
+                    f"【联动组合数】: 共生成 {len(target_combos)} 个三码组合",
+                    f"【历史命中】: 共找到 {hit_count} 期包含这些组合\n"]
+                ball_names = ["第1球", "第2球", "第3球", "第4球", "第5球", "第6球", "第7球"]
+
+                # 回测校对行：目标期已开奖就写实开（并高亮），未开奖只说明不高亮
+                if _has_target_actual:
                     report_lines.append(
-                        f"【回测校对】: 下一期 {sorted_periods[target_idx + 1]} 开出 "
+                        f"【目标实开】: {_dl_target} 开出 "
                         f"{', '.join(str(x) for x in next_attrs)}")
 
                 for ball_i in range(7):
@@ -5316,14 +5331,17 @@ def render_deep_linkage(df_data):
                 html_parts = []
                 html_parts.append(f"<div style='font-family:Consolas,monospace;font-size:16px;line-height:2.0;'>")
                 html_parts.append(f"<div style='font-weight:bold;font-size:18px;margin-bottom:8px;'>{_html.escape(mode)} 3码联动分析</div>")
-                html_parts.append(f"<div>【基准期数】: {_html.escape(str(selected_period))}</div>")
+                html_parts.append(f"<div>【基准期数】: {_html.escape(str(_dl_base))}（用该期数据计算）</div>")
+                html_parts.append(f"<div>【目标期】: {_html.escape(str(_dl_target))}"
+                                  + ("" if _has_target_actual else "（未开奖，只给推荐）")
+                                  + "</div>")
                 html_parts.append(f"<div>【基准开出】: {_html.escape(', '.join(base_attrs))}</div>")
                 html_parts.append(f"<div>【联动组合数】: 共生成 {len(target_combos)} 个三码组合</div>")
                 html_parts.append(f"<div>【历史命中】: 共找到 {hit_count} 期包含这些组合</div>")
-                if next_attrs is not None:
-                    html_parts.append(f"<div style='color:#64748b;'>【回测校对】: 下一期 {_html.escape(str(sorted_periods[target_idx + 1]))} 开出 {_html.escape(', '.join(next_attrs))}</div>")
+                if _has_target_actual:
+                    html_parts.append(f"<div style='color:#64748b;'>【目标实开】: {_html.escape(str(_dl_target))} 开出 {_html.escape(', '.join(next_attrs))}</div>")
                 else:
-                    html_parts.append("<div style='color:#64748b;'>【回测校对】: 基准期之后暂无开奖数据，不做高亮</div>")
+                    html_parts.append("<div style='color:#64748b;'>【目标期】未开奖，不做高亮</div>")
                 html_parts.append("<hr style='margin:10px 0;'>")
 
                 for ball_i in range(7):
@@ -5373,6 +5391,12 @@ def render_deep_linkage(df_data):
 
         _dl_txt = st.session_state.get("deep_linkage_result", "")
         _dl_frag = st.session_state.get("deep_linkage_html", "")
+        # 推送用：基准期/目标期从会话里取（分析那一次已存），未分析过则按当前选择推算
+        _dl_base = str(st.session_state.get("dl_base9") or selected_period or "")
+        _dl_target = str(st.session_state.get("dl_target9") or "")
+        if not _dl_target and _dl_base.isdigit():
+            _dl_target = str(int(_dl_base) + 1)
+        _dl_mode9 = st.session_state.get("dl_mode9") or mode
 
         # 打印用：整套 HTML（保留高亮样式）
         _dl_print_html = ('<html><head><meta charset="utf-8"><title>深度联动分析</title><style>'
@@ -5389,14 +5413,14 @@ def render_deep_linkage(df_data):
         with _dlc1:
             if st.button("📌 整份送到看板", use_container_width=True,
                          key="dl_to_board"):
-                _board_add("深度联动", f"{mode} {_dl_target}", _dl_txt,
+                _board_add("深度联动", f"{_dl_mode9} {_dl_target}", _dl_txt,
                            target=_dl_target, base=_dl_base)
                 st.success("已送到汇总看板")
         with _dlc2:
             if st.button("📤 按球位送汇总看板", use_container_width=True,
                          key="dl_to_board_each",
                          help="每个球位单独一条，写到汇总看板（来源：深度联动）"):
-                _parts = _split_link_by_ball(_dl_txt, f"{mode}", _dl_target)
+                _parts = _split_link_by_ball(_dl_txt, f"{_dl_mode9}", _dl_target)
                 if _parts:
                     for _title, _body in _parts:
                         _board_add("深度联动", _title, _body, target=_dl_target, base=_dl_base)
@@ -5408,7 +5432,7 @@ def render_deep_linkage(df_data):
                          key="dl_to_mc_board",
                          help="每个球位单独一条，写到「主导×辅助对碰」独立看板，"
                               "供③自动挑佐证"):
-                _parts2 = _split_link_by_ball(_dl_txt, f"{mode}", _dl_target)
+                _parts2 = _split_link_by_ball(_dl_txt, f"{_dl_mode9}", _dl_target)
                 if _parts2:
                     for _title, _body in _parts2:
                         _board_add("多维对碰", _title, _body, target=_dl_target, base=_dl_base)
