@@ -436,11 +436,39 @@ def _board_clean_title(t, limit=40):
     return t
 
 
-def _board_add(source, title, text):
-    """把一段结果放进看板；同一个 source+title 会覆盖，并写入云端"""
-    _board_sync_load()
-    title = _board_clean_title(title)
+def _board_norm(title, text, target=None, base=None):
+    """统一推送口径：标题「目标期 T｜…」+ 正文首行「计算目标期：T（基准期：B）」"""
+    raw_title = str(title or "")
     text = (text or "").strip()
+    _tgt = str(target).strip() if target else ""
+    if not _tgt:
+        _m = re.search(r"(\d{7})", raw_title)
+        _tgt = _m.group(1) if _m else ""
+    if _tgt:
+        _base = str(base).strip() if base else ""
+        if not _base and _tgt.isdigit():
+            _base = str(int(_tgt) - 1)
+        if not raw_title.startswith("目标期"):
+            _rt = raw_title
+            if _rt.startswith(_tgt):          # 标题已以该期开头 → 去掉重复期号
+                _rt = _rt[len(_tgt):].lstrip(" ｜|-·:")
+            raw_title = f"目标期 {_tgt}｜{_rt}"
+        if "计算目标期" not in text[:120]:
+            text = (f"计算目标期：{_tgt}"
+                    + (f"（基准期：{_base}）" if _base else "") + "\n\n" + text)
+    return _board_clean_title(raw_title), text
+
+
+def _board_add(source, title, text, target=None, base=None):
+    """把一段结果放进看板；同一个 source+title 会覆盖，并写入云端。
+
+    统一推送口径（全系统一致，避免并集取文件拿错期）：
+      · 标题一律以「目标期 T｜」开头，T = 这份结果用来预测/核对的那一期；
+      · 正文首行写明「计算目标期：T（基准期：B）」；
+      · T 未显式传入时，自动取标题里的第一个 7 位期号；B 默认 T-1。
+    """
+    _board_sync_load()
+    title, text = _board_norm(title, text, target, base)
     if not text:
         return
     if len(text) > 20000:
@@ -456,11 +484,10 @@ def _board_add(source, title, text):
     _board_cloud_upsert(source, title, text)
 
 
-def _board_append(source, title, text):
+def _board_append(source, title, text, target=None, base=None):
     """按 source+title 追加：同一个球号多次推送合并成一条。"""
     _board_sync_load()
-    title = _board_clean_title(title)
-    text = (text or "").strip()
+    title, text = _board_norm(title, text, target, base)
     if not text:
         return
     for i, e in enumerate(st.session_state.ai_board):
@@ -470,7 +497,7 @@ def _board_append(source, title, text):
             e["ts"] = datetime.now().strftime("%m-%d %H:%M:%S")
             _board_cloud_upsert(source, title, e["text"])
             return
-    _board_add(source, title, text)
+    _board_add(source, title, text, target=target, base=base)
 
 
 _AI_RULES = """【数据规则说明·必须严格遵守】
@@ -5220,6 +5247,13 @@ def render_deep_linkage(df_data):
                             f"{_base_use9} 作基准，结果标注为 {selected_period}（与多维分析一致）")
                 else:
                     _base_use9 = selected_period
+                # 统一口径：基准期 = 实际取数的那一期；目标期 = 这份结果对应的期（基准期的下一期）
+                _dl_base = str(_base_use9)
+                try:
+                    _dl_target = (str(selected_period) if _is_pred9
+                                  else str(int(str(selected_period)) + 1))
+                except Exception:
+                    _dl_target = str(selected_period)
                 target_idx = sorted_periods.index(_base_use9)
                 base_attrs = grouped_data[_base_use9]
                 target_combos = list(itertools.combinations(base_attrs, 3))
@@ -5355,16 +5389,17 @@ def render_deep_linkage(df_data):
         with _dlc1:
             if st.button("📌 整份送到看板", use_container_width=True,
                          key="dl_to_board"):
-                _board_add("深度联动", f"{mode} {selected_period}", _dl_txt)
+                _board_add("深度联动", f"{mode} {_dl_target}", _dl_txt,
+                           target=_dl_target, base=_dl_base)
                 st.success("已送到汇总看板")
         with _dlc2:
             if st.button("📤 按球位送汇总看板", use_container_width=True,
                          key="dl_to_board_each",
                          help="每个球位单独一条，写到汇总看板（来源：深度联动）"):
-                _parts = _split_link_by_ball(_dl_txt, f"{mode}", selected_period)
+                _parts = _split_link_by_ball(_dl_txt, f"{mode}", _dl_target)
                 if _parts:
                     for _title, _body in _parts:
-                        _board_add("深度联动", _title, _body)
+                        _board_add("深度联动", _title, _body, target=_dl_target, base=_dl_base)
                     st.success(f"已按球位送出 {len(_parts)} 条（汇总看板）")
                 else:
                     st.warning("没有识别到球位行")
@@ -5373,10 +5408,10 @@ def render_deep_linkage(df_data):
                          key="dl_to_mc_board",
                          help="每个球位单独一条，写到「主导×辅助对碰」独立看板，"
                               "供③自动挑佐证"):
-                _parts2 = _split_link_by_ball(_dl_txt, f"{mode}", selected_period)
+                _parts2 = _split_link_by_ball(_dl_txt, f"{mode}", _dl_target)
                 if _parts2:
                     for _title, _body in _parts2:
-                        _board_add("多维对碰", _title, _body)
+                        _board_add("多维对碰", _title, _body, target=_dl_target, base=_dl_base)
                     st.success(f"已按球位送出 {len(_parts2)} 条（对碰看板）")
                 else:
                     st.warning("没有识别到球位行")
@@ -9650,7 +9685,14 @@ def render_freq_page():
     with c3:
         if st.button("📨 推送看板", key="fq_push"):
             try:
-                _board_add("频率预测", f"{_tail[-1][0]} 1~6球", _txt)
+                # 这张表是用截止 _tail[-1][0] 的数据算的 → 目标期 = 下一期
+                _fq_b = str(_tail[-1][0])
+                try:
+                    _fq_t = str(int(_fq_b) + 1)
+                except Exception:
+                    _fq_t = _fq_b
+                _board_add("频率预测", f"{_fq_t} 1~6球", _txt,
+                           target=_fq_t, base=_fq_b)
                 st.success("已推送到汇总看板")
             except Exception as e:
                 st.error(f"推送失败：{e}")
