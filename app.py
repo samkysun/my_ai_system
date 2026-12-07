@@ -3919,6 +3919,24 @@ def _verify_report(report, rows):
     return stats, problems
 
 
+
+def _per_of_row(r):
+    try:
+        return f"{r[213]}{r[0]}{r[1]}{r[2]}" if len(r) > 213 else ""
+    except Exception:
+        return ""
+
+
+def _asof_rows(rows, period):
+    """截断到指定期：返回从该期开始往下的行（该行成为"最新"）"""
+    if not period:
+        return rows
+    for i, r in enumerate(rows):
+        if _per_of_row(r) == str(period):
+            return rows[i:]
+    return rows
+
+
 def render_multi_analysis(df_data):
     if df_data is None or isinstance(df_data, str):
         st.error("数据读取失败：多维分析需要主数据表。请点左侧「☁️刷新云端数据」，或到后台管理重新同步【升序源文件】。")
@@ -11017,6 +11035,24 @@ def render_fx_board_compare():
                 else:
                     _com_after_map[_bb] = list(_common_map.get(_bb) or [])
             _cancel_desc = (f"{_cancel_sel}" if _cancel_b else "未抵消")
+            # ---- 存档：本期四项来源（供以后真实回测） ----
+            try:
+                import json as _js
+                for _bb0 in sorted(_union_map):
+                    _snap = {
+                        "period": _tgt_p, "ball": int(_bb0),
+                        "fuse": _u_src.get(int(_bb0), ([], [], [], []))[0],
+                        "freq": _u_src.get(int(_bb0), ([], [], [], []))[1],
+                        "kill": _u_src.get(int(_bb0), ([], [], [], []))[2],
+                        "no10": sorted(_no10_set) if _cancel_b == int(_bb0) else [],
+                        "union": _union_map[int(_bb0)],
+                        "common": _common_map[int(_bb0)],
+                    }
+                    _board_add("审计快照",
+                               f"{_tgt_p} 第{_bb0}球 四项来源",
+                               _js.dumps(_snap, ensure_ascii=False))
+            except Exception:
+                pass
             st.session_state["u_union"] = {
                 "period": _tgt_p, "map": _union_map,
                 "map_full": _union_map, "common": _common_map,
