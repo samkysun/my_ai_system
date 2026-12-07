@@ -10692,6 +10692,8 @@ def render_fx_board_compare():
                            + str(items[_idx].get("text") or "")[:200])
                     return _per_u2 in _t2
 
+                _aux2 = None          # 先占位，稍后再选辅助条目
+                _evs2 = []
                 _bad2 = []
                 if _fi2 is not None and not _same_period(_fi2):
                     _bad2.append("频率条目期号不一致")
