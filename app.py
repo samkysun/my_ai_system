@@ -930,6 +930,13 @@ def _kill_rows_map(blocks):
     for b in blocks:
         grp = _attr_group(b["attr"])
         for tg in b["triggers"]:
+            if ("相生" in str(grp) or "相克" in str(grp)):
+                try:
+                    _n0 = int(tg.get("n") or 0)
+                except Exception:
+                    _n0 = 0
+                if _n0 < 15:
+                    continue
             items, from_paren = _kill_items(grp, tg.get("up", ""), tg.get("kill", ""))
             for it in items:
                 if not it:
@@ -3310,7 +3317,8 @@ _AUTO_MENDUAN = {
     4: {"near": 6, "self": 7, "normal": 7},
     7: {"near": 6, "self": 6, "normal": 7},
 }
-_AUTO_XIANG = {"near": 12, "self": 12, "normal": 12}   # 所有相生/相克
+# 相生/相克：一律 ≥15 行才成立（12~14 行不得进入必杀，也不再生成触发行）
+_AUTO_XIANG = {"near": 15, "self": 15, "normal": 15}
 
 
 # 数字五行：按排列相同匹配，6 行起算（最多取 8 行）
