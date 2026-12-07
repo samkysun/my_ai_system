@@ -929,8 +929,10 @@ def _kill_rows_map(blocks):
     out = {}
     for b in blocks:
         grp = _attr_group(b["attr"])
+        _attr_name = str(b.get("attr") or "")
+        _is_xs = ("相生" in _attr_name) or ("相克" in _attr_name)
         for tg in b["triggers"]:
-            if ("相生" in str(grp) or "相克" in str(grp)):
+            if _is_xs:
                 try:
                     _n0 = int(tg.get("n") or 0)
                 except Exception:
@@ -946,7 +948,7 @@ def _kill_rows_map(blocks):
                         "数字五行" if it.endswith("号") else grp)
                 else:
                     g2 = grp
-                key = (_group_of_value(it, g2), it)
+                key = ("相生相克" if _xs else _group_of_value(it, g2), it)
                 try:
                     _n = int(tg.get("n") or 0)
                 except Exception:
@@ -1059,7 +1061,16 @@ def _kill_meta_map(blocks):
     out = {}
     for b in blocks:
         grp = _attr_group(b["attr"])
+        _an = str(b.get("attr") or "")
+        _xs = ("相生" in _an) or ("相克" in _an)
         for tg in b["triggers"]:
+            if _xs:
+                try:
+                    _nn = int(tg.get("n") or 0)
+                except Exception:
+                    _nn = 0
+                if _nn < 15:
+                    continue
             items, from_paren = _kill_items(grp, tg.get("up", ""), tg.get("kill", ""))
             for it in items:
                 if not it:
@@ -1084,7 +1095,16 @@ def kill_summary(blocks):
     src = defaultdict(set)
     for b in blocks:
         grp = _attr_group(b["attr"])
+        _an = str(b.get("attr") or "")
+        _xs = ("相生" in _an) or ("相克" in _an)
         for tg in b["triggers"]:
+            if _xs:
+                try:
+                    _nn = int(tg.get("n") or 0)
+                except Exception:
+                    _nn = 0
+                if _nn < 15:
+                    continue
             items, from_paren = _kill_items(grp, tg.get("up", ""), tg.get("kill", ""))
             for it in items:
                 if not it:
@@ -1094,7 +1114,7 @@ def kill_summary(blocks):
                         "数字五行" if it.endswith("号") else grp)
                 else:
                     g2 = grp
-                key = (_group_of_value(it, g2), it)
+                key = ("相生相克" if _xs else _group_of_value(it, g2), it)
                 cnt[key] += 1
                 src[key].add(f"第{b['ball']}球·{b['attr']}"
                              + ("（括号内）" if from_paren else ""))
