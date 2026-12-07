@@ -1021,7 +1021,13 @@ def _must5_decide(hit5, meta5, th, self_relax_groups=("方位", "物象", "四�
             if r >= 15:
                 direct.append((g, v, r, "相生相克≥15行"))
             elif r >= 12:
-                ref.append((g, v, r, "相生相克12~14行（参考，不杀）"))
+                if r >= 14:
+                    _lvl = "🔥 重点杀号参考"
+                elif r == 13:
+                    _lvl = "⭐ 次重点杀号参考"
+                else:
+                    _lvl = "· 一般杀号参考"
+                ref.append((g, v, r, f"相生相克{r}行（{_lvl}，不杀）"))
             else:
                 weak.append((g, v, r))
             continue
@@ -11267,6 +11273,11 @@ def render_fx_board_compare():
                           "依据": r.get("依据", "—"),
                           "来源": r.get("来源", "—"),
                           "达标条件": r.get("达标条件（明细）", "—"),
+                          "参考等级": (
+                              "🔥重点" if "🔥" in str(r.get("参考条件", ""))
+                              else "⭐次重点" if "⭐" in str(r.get("参考条件", ""))
+                              else "·一般" if "一般杀号参考" in str(r.get("参考条件", ""))
+                              else ""),
                           "参考条件": r.get("参考条件", "—"),
                           "未达标条件": r.get("弱条件（不计）", "—")}
                          for r in _rows5]),
@@ -11334,6 +11345,21 @@ def render_fx_board_compare():
                     if _nm5:
                         st.error("⛔ 必杀号码：" +
                                  "　".join(f"{r['号码']}" for r in _nm5))
+                    _lv1 = [r["号码"] for r in _rows5
+                            if "🔥" in str(r.get("参考条件", ""))]
+                    _lv2 = [r["号码"] for r in _rows5
+                            if "⭐" in str(r.get("参考条件", ""))]
+                    _lv3 = [r["号码"] for r in _rows5
+                            if "一般杀号参考" in str(r.get("参考条件", ""))]
+                    if _lv1:
+                        st.warning("🔥 重点杀号参考（相生相克14行）："
+                                   + "　".join(_lv1))
+                    if _lv2:
+                        st.info("⭐ 次重点杀号参考（相生相克13行）："
+                                + "　".join(_lv2))
+                    if _lv3:
+                        st.caption("· 一般杀号参考（相生相克12行）："
+                                   + "　".join(_lv3))
                     with st.expander("🧾 杀号条件汇总（哪些辅助/佐证条件命中了并集号）",
                                      expanded=True):
                         if _M5.get("conds"):
