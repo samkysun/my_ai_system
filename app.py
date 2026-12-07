@@ -4455,8 +4455,8 @@ def render_multi_analysis(df_data):
             wx_suffix_global = "尾" if "尾" in selected_attr else ""
 
             base_rows = []
-            _bs = max(2, target_row_idx + 1 - int(max_len))
-            for r in range(_bs, min(len(all_rows), target_row_idx + 1)):
+            for r in range(target_row_idx, min(len(all_rows),
+                                              target_row_idx + int(max_len))):
                 val = clean_str(all_rows[r][base_col_idx]) if base_col_idx < len(all_rows[r]) else ""
                 if val:
                     # 如果属性是尾数且是纯数字，拼上"尾"字
@@ -4472,7 +4472,15 @@ def render_multi_analysis(df_data):
                 st.warning("⚠️ 未找到符合条件的匹配记录")
             else:
                 out_txt = f"========== {selected_file_type} - {selected_period} - {selected_attr} - {ball_str} ==========\n"
-                out_txt += (f"【基准行】第{target_row_idx + 1}行（{selected_period}）\n")
+                try:
+                    _bv = (f"{clean_str(all_rows[target_row_idx][213])}"
+                           f"{clean_str(all_rows[target_row_idx][0])}"
+                           f"{clean_str(all_rows[target_row_idx][1])}"
+                           f"{clean_str(all_rows[target_row_idx][2])}") \
+                        if len(all_rows[target_row_idx]) > 213 else selected_period
+                except Exception:
+                    _bv = selected_period
+                out_txt += (f"【基准行】第{target_row_idx + 1}行（{_bv}）\n")
                 out_txt += f"【基准行排列】({len(base_rows)}行): {', '.join(base_rows)}\n\n"
 
                 for line in res_lines:
