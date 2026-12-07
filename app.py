@@ -4309,12 +4309,13 @@ def render_multi_analysis(df_data):
 
                 template = []
                 template_rows_info = []
-                for r in range(target_row_idx, len(ref_col_data)):
+                # 匹配用：截止基准期的最后 min_len 行（短模板更容易命中）
+                _end_t = target_row_idx + 1
+                _start_t = max(2, _end_t - int(min_l))
+                for r in range(_start_t, _end_t):
                     if ref_col_data[r][1]:
                         template.append(ref_col_data[r][1])
                         template_rows_info.append((r + 1, ref_col_data[r][1]))
-                    if len(template) >= max_len:
-                        break
                 if len(template) < min_l: return []
 
                 results = []
@@ -4436,7 +4437,8 @@ def render_multi_analysis(df_data):
             wx_suffix_global = "尾" if "尾" in selected_attr else ""
 
             base_rows = []
-            for r in range(target_row_idx, len(all_rows)):
+            _bs = max(2, target_row_idx + 1 - int(max_len))
+            for r in range(_bs, min(len(all_rows), target_row_idx + 1)):
                 val = clean_str(all_rows[r][base_col_idx]) if base_col_idx < len(all_rows[r]) else ""
                 if val:
                     # 如果属性是尾数且是纯数字，拼上"尾"字
