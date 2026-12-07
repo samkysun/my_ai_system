@@ -4211,21 +4211,29 @@ def render_multi_analysis(df_data):
     # ==========================================
     # 逐期回测（基准 = 所选期上一期；报告与预测同格式；标注是否测中）
     # ==========================================
-    with st.expander("📈 逐期回测（任意一期 · 报告同格式 · 标注是否测中）",
+    with st.expander("📈 逐期回测（选基准期 · 7 球一次算 · 报告同格式 · 标注是否测中）",
                      expanded=False):
-        st.caption("**基准期 = 所选期的上一期**（只用该期之前的数据，不偷看未来）；"
-                   "报告写法与「预测最新一期」完全一致：基准行排列 + 触发行，"
-                   "**行号 = 当前数据文件的真实行号**。"
-                   "判定：实际开出的属性**没有**落在「杀的对象」里 → ✅ 杀对；落在里面 → ❌ 误杀。")
+        st.caption("跟「属性融合 · 全自动核算」同一套用法：**选要核算的基准期**，"
+                   "用该期数据把 7 个球位一次算完；报告期 = 基准期 + 1，"
+                   "已开奖就核对是否测中，未开奖只给推荐。"
+                   "报告写法与「预测最新一期」完全一致（基准行排列 + 触发行，"
+                   "**行号 = 当前数据文件的真实行号**）；"
+                   "规则与「全自动核算」同一套（`_auto_rule` / `_auto_keep`，最少 4 行、最多 17 行，"
+                   "只算开放属性），没有另设门槛。")
         _bt_all_p = sorted({p for p in df_data.iloc[:, 18].apply(clean_period).tolist() if p},
                            key=lambda x: (x.isdigit(), int(x) if x.isdigit() else 0),
                            reverse=True)
         _bc1, _bc2, _bc3 = st.columns([1, 1, 1])
         with _bc1:
-            _bt_period = st.selectbox("回测期数", _bt_all_p, index=0,
-                                      key="bt_period_v1")
+            _bt_base = st.selectbox("逐期选择：要核算哪一期（基准期）", _bt_all_p,
+                                    index=0, key="bt_base_v1")
+        _bt_rep = ""
+        try:
+            _bt_rep = str(int(str(_bt_base)) + 1)
+        except Exception:
+            _bt_rep = ""
         with _bc2:
-            _bt_scope = st.selectbox("回测范围",
+            _bt_scope = st.selectbox("核算范围",
                                      ["7 球全算"] + [f"第{i}球" for i in range(1, 8)],
                                      index=0, key="bt_scope_v1")
         with _bc3:
@@ -4233,6 +4241,14 @@ def render_multi_analysis(df_data):
             st.write("")
             _bt_go = st.button("▶ 开始逐期回测", type="primary",
                                use_container_width=True, key="bt_go_v1")
+        _bt_known = {p for p in df_data.iloc[:, 18].apply(clean_period).tolist() if p}
+        _bt_has_actual = bool(_bt_rep) and (_bt_rep in _bt_known)
+        if _bt_has_actual:
+            st.caption(f"基准期 **{_bt_base}** → 核对 **{_bt_rep}**"
+                       f"（该期已开奖，可核对是否测中）")
+        else:
+            st.caption(f"基准期 **{_bt_base}** → 预测 **{_bt_rep}**"
+                       f"（未开奖，只给推荐，无实际可核）")
 
         if _bt_go:
             _bt_file = ("升序全套.csv" if selected_file_type == "升序全套"
@@ -4244,18 +4260,21 @@ def render_multi_analysis(df_data):
             else:
                 _bt_balls = (list(range(1, 8)) if _bt_scope.startswith("7")
                              else [int(_bt_scope.replace("第", "").replace("球", ""))])
-                _iX0 = _bt_find_period(_bt_rows, _bt_period)
-                if _iX0 < 2:
-                    st.error(f"找不到 {_bt_period} 期，或它是最早一期（没有上一期可做基准）")
+                _jBase = _bt_find_period(_bt_rows, _bt_base)
+                _iP = _bt_find_period(_bt_rows, _bt_rep)
+                if _jBase < 2:
+                    st.error(f"找不到基准期 {_bt_base}，或它是最早一期")
                 else:
-                    _prog = st.progress(0.0, text="回测中…")
-                    _store = {"period": str(_bt_period), "order": _bt_order,
-                              "file": selected_file_type, "balls": [],
+                    _prog = st.progress(0.0, text="核算中…")
+                    _store = {"base": str(_bt_base), "period": _bt_rep,
+                              "order": _bt_order, "file": selected_file_type,
+                              "has_actual": _iP >= 2, "balls": [],
                               "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
                     for _k, _b in enumerate(_bt_balls, 1):
-                        _txt, _blocks, _iX, _shift = _multi_report_for_period(
-                            _bt_period, _bt_order, _b, _bt_rows, attrs=show_attrs)
-                        _act = (_bt_ball_number(_bt_rows[_iX], _b) if _iX >= 0 else 0)
+                        _txt, _blocks, _j, _shift = _multi_report_for_period(
+                            _bt_rep, _bt_order, _b, _bt_rows,
+                            attrs=show_attrs, base_period=str(_bt_base))
+                        _act = (_bt_ball_number(_bt_rows[_iP], _b) if _iP >= 2 else 0)
                         _av = _bt_actual_values(_act)
                         _det, _badn, _nall = [], 0, 0
                         for _blk in _blocks:
@@ -4266,19 +4285,23 @@ def render_multi_analysis(df_data):
                             # 同一属性多条触发行时，取「最长匹配」那条作为该属性的判定
                             _trg = max(_trs, key=lambda t: int(t.get("n") or 0))
                             _toks = _bt_kill_tokens(_trg)
-                            _bad, _shown = _bt_judge(_blk["attr"], _toks, _av)
+                            if _iP >= 2:
+                                _bad, _shown = _bt_judge(_blk["attr"], _toks, _av)
+                                _res = "❌ 误杀" if _bad else "✅ 杀对"
+                            else:
+                                _bad, _shown, _res = False, "—", "待开奖"
                             _badn += 1 if _bad else 0
                             _det.append({"球位": f"第{_b}球", "属性": _blk["attr"],
                                          "杀的对象": "、".join(_toks) or "—",
                                          "实际值": _shown or "—",
                                          "触发行": _trg.get("row") or "",
                                          "匹配行数": _trg.get("n") or 0,
-                                         "结果": "❌ 误杀" if _bad else "✅ 杀对"})
+                                         "结果": _res})
                         _store["balls"].append({
                             "ball": _b, "text": _txt, "detail": _det,
                             "actual": _act, "n": len(_det), "nall": _nall,
                             "bad": _badn,
-                            "ok": (len(_det) > 0 and _badn == 0),
+                            "ok": (_iP >= 2 and len(_det) > 0 and _badn == 0),
                         })
                         _prog.progress(_k / len(_bt_balls), text=f"第{_b}球完成")
                     _prog.empty()
@@ -4288,6 +4311,10 @@ def render_multi_analysis(df_data):
         if _BT:
             def _bt_verify_text(_b):
                 _a = _b["actual"]
+                if not _BT.get("has_actual"):
+                    return (f"【测中核对】{_BT['period']} 期未开奖｜基准 {_BT['base']}｜"
+                            f"达标属性 {_b['n']} 个（触发行 {_b.get('nall', _b['n'])} 条）"
+                            f"　→ 只给推荐，暂无实际可核")
                 _av = _bt_actual_values(_a)
                 _head = (f"【测中核对】实际 {_a:02d}｜生肖 {_av.get('生肖', '—')}"
                          f"｜尾数 {_av.get('尾数', '—')}｜数字五行 {_av.get('数字五行', '—')}"
@@ -4301,21 +4328,28 @@ def render_multi_analysis(df_data):
                 return (_head + f"　→ ❌ 误杀 {_b['bad']} 个属性："
                         + "；".join(_badlist))
 
-            st.markdown(f"##### 回测结果：**{_BT['period']} 期**（{_BT['order']}）"
-                        f"｜基准 = 上一期｜生成于 {_BT['ts']}")
+            _mode_txt = ("核对" if _BT.get("has_actual") else "预测")
+            st.markdown(f"##### 回测结果：基准期 **{_BT['base']}**"
+                        f" → {_mode_txt}期 **{_BT['period']}**（{_BT['order']}）"
+                        f"｜生成于 {_BT['ts']}")
             _sum = [{"球位": f"第{b['ball']}球",
                      "实际号": f"{b['actual']:02d}" if b["actual"] else "—",
-                     "核对属性": b["n"], "触发行": b.get("nall", b["n"]),
-                     "误杀属性": b["bad"],
+                     "达标属性": b["n"], "触发行": b.get("nall", b["n"]),
+                     "误杀属性": b["bad"] if _BT.get("has_actual") else "—",
                      "结果": ("✅ 全部杀对" if b["ok"]
-                              else ("❌ 有误杀" if b["n"] else "—"))}
+                              else ("待开奖" if not _BT.get("has_actual")
+                                    else ("❌ 有误杀" if b["n"] else "—")))}
                     for b in _BT["balls"]]
             _tot_n = sum(b["n"] for b in _BT["balls"])
             _tot_bad = sum(b["bad"] for b in _BT["balls"])
             _ok_balls = sum(1 for b in _BT["balls"] if b["ok"])
-            st.caption(f"合计：{len(_BT['balls'])} 球｜核对属性 {_tot_n} 个｜"
-                       f"杀对 {_tot_n - _tot_bad} 个｜误杀 {_tot_bad} 个｜"
-                       f"全对球位 {_ok_balls}/{len(_BT['balls'])}")
+            if _BT.get("has_actual"):
+                st.caption(f"合计：{len(_BT['balls'])} 球｜核对属性 {_tot_n} 个｜"
+                           f"杀对 {_tot_n - _tot_bad} 个｜误杀 {_tot_bad} 个｜"
+                           f"全对球位 {_ok_balls}/{len(_BT['balls'])}")
+            else:
+                st.caption(f"合计：{len(_BT['balls'])} 球｜达标属性 {_tot_n} 个｜"
+                           f"该期未开奖，出推荐后到期再回测即可核对")
             st.dataframe(pd.DataFrame(_sum), use_container_width=True, hide_index=True)
 
             _all_det = [d for b in _BT["balls"] for d in b["detail"]]
@@ -14945,17 +14979,25 @@ def _bt_ball_number(row, ball):
 
 
 def _multi_report_for_period(period, order, ball, all_rows, min_l=4, max_l=17,
-                             attrs=None):
-    """生成「某期某球位」的报告（与线上预测同格式：基准行排列 + 触发行）。
-    基准期 = 该期的上一期（绝不使用该期及之后的数据）。
-    attrs：参与计算的属性；默认与「全自动核算」的开放属性一致。
-    返回 (报告文本, 解析后的 blocks, 该期行号, 行号偏移)"""
-    iX = _bt_find_period(all_rows, period)
-    if iX < 2:
-        return "", [], iX, 0
-    rows_use, shift = _bt_rows_and_shift(all_rows, iX)
+                             attrs=None, base_period=None):
+    """生成「period 期」的报告（与线上预测同格式：基准行排列 + 触发行）。
+
+    · base_period 指定基准期（用哪一期的数据核算）；不传则取 period 的上一期。
+    · 只保留基准期及更早的数据，绝不用报告期（或更新）的数据。
+    · attrs 默认与「全自动核算」的开放属性一致。
+    返回 (报告文本, 解析后的 blocks, 基准期行号, 行号偏移)
+    """
+    if base_period is not None:
+        j = _bt_find_period(all_rows, base_period)
+    else:
+        j = _bt_find_period(all_rows, period)
+        j = (j + 1) if j >= 2 else -1        # 新→旧：下一行才是上一期
+    if j < 2:
+        return "", [], j, 0
+    rows_use = list(all_rows[:2]) + list(all_rows[j:])
+    shift = max(0, j - 2)                    # 删掉的行数 → 还原真实行号
     if len(rows_use) < 4:
-        return "", [], iX, shift
+        return "", [], j, shift
     out = []
     for attr in (attrs or _BT_OPEN_ATTRS):
         base_col = _MULTI_ATTR_MAP.get(attr)
@@ -14979,7 +15021,7 @@ def _multi_report_for_period(period, order, ball, all_rows, min_l=4, max_l=17,
         out.append("")
         out.extend(kept)
     text = "\n".join(out)
-    return text, _parse_multi_blocks(text), iX, shift
+    return text, _parse_multi_blocks(text), j, shift
 
 
 def _bt_actual_values(num):
