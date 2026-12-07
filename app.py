@@ -1674,8 +1674,8 @@ def _multi_ai_ui():
                 _aud_side = st.radio("方向", ["升序", "按序"], horizontal=True,
                                      key="audit_side")
             if st.button("🔬 开始审计", key="audit_go"):
-                _ap = (_pa_all[-1] if _aud_per.startswith("下一期")
-                       else _aud_per)
+                _ap = (next_period_label(_pa_all)
+                       if _aud_per.startswith("下一期") else _aud_per)
                 with st.spinner("正在逐源重算…"):
                     try:
                         st.session_state["audit_res"] = chain_audit(
@@ -13525,6 +13525,19 @@ def _audit_rebuild_fuse_text(period, side, ball, pool, nums, votes):
     return "\n".join(lines)
 
 
+def next_period_label(per_list):
+    """把最后一期期号 +1（如 2026128 → 2026129）"""
+    import re as _re3
+    if not per_list:
+        return ""
+    last = str(per_list[-1])
+    m = _re3.match(r"^(.*?)(\d+)$", last)
+    if not m:
+        return last
+    head, num = m.group(1), m.group(2)
+    return head + str(int(num) + 1).zfill(len(num))
+
+
 def chain_audit(period, ball, side="升序"):
     """逐源核对：看板 vs 独立重算，并给出差异与淘汰链"""
     loader = {"load_excel_data": load_excel_data}
@@ -13560,7 +13573,19 @@ def chain_audit(period, ball, side="升序"):
             break
     b_freq = set()
     if fi:
-        b_freq = set(_fx_parse_entry(str(fi.get("text") or ""), "x").get("global") or [])
+        _ftxt = str(fi.get("text") or fi.get("content") or "")
+        b_freq = set(_fx_parse_entry(_ftxt, "x").get("global") or [])
+        if not b_freq:
+            import re as _re2
+            for _lab in ("推荐", "选号"):
+                _m2 = _re2.search(_lab + r"[（(][^）)]*[）)]?[：:]\s*([0-9、,\s]{10,})",
+                                  _ftxt)
+                if _m2:
+                    _got = [int(x) for x in _re2.split(r"[、,\s]+", _m2.group(1))
+                            if x.isdigit()]
+                    if len(_got) >= 10:
+                        b_freq = set(_got)
+                        break
     calc_freq = set(_fx_freq_picks(data, 1000, 39)[0])
     out["fix"]["freq_title"] = fi.get("title") if fi else ""
     out["fix"]["freq_calc"] = sorted(calc_freq)
