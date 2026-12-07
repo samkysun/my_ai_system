@@ -4514,8 +4514,8 @@ def render_multi_analysis(df_data):
                             _skip += 1
                             continue
                         # 看板标题与正文都以「计算目标期」为准，基准期只作附加说明
-                        _title = (f"目标期 {_BT['period']}｜{_BT['order']}"
-                                  f"｜第{b['ball']}球")
+                        _title = (f"多维分析 {_BT['order']}"
+                                  f" 第{b['ball']}球")
                         _head = (f"计算目标期：{_BT['period']}（基准期 {_BT['base']}）"
                                  f"　{_BT['order']}　第{b['ball']}球"
                                  f"　生成：{_BT['ts']}")
@@ -4523,9 +4523,10 @@ def render_multi_analysis(df_data):
                                  + (b["text"] if b["text"]
                                     else "（本期无达标触发行）")
                                  + "\n" + _bt_verify_text(b))
-                        _board_add("多维回测", _title, _body)
+                        _board_add("多维分析", _title, _body,
+                                   target=_BT["period"], base=_BT["base"])
                         _npush += 1
-                    st.success(f"已按球位推送 {_npush} 条到看板（来源：多维回测）"
+                    st.success(f"已按球位推送 {_npush} 条到看板（来源：多维分析）"
                                + (f"；{_skip} 个球位核对未通过已跳过" if _skip else ""))
 
             for b in _BT["balls"]:
@@ -5414,6 +5415,7 @@ def render_deep_linkage(df_data):
         if not _dl_target and _dl_base.isdigit():
             _dl_target = str(int(_dl_base) + 1)
         _dl_mode9 = st.session_state.get("dl_mode9") or mode
+        _dl_order = "按序" if "按序" in str(_dl_mode9) else "升序"
 
         # 打印用：整套 HTML（保留高亮样式）
         _dl_print_html = ('<html><head><meta charset="utf-8"><title>深度联动分析</title><style>'
@@ -5430,14 +5432,14 @@ def render_deep_linkage(df_data):
         with _dlc1:
             if st.button("📌 整份送到看板", use_container_width=True,
                          key="dl_to_board"):
-                _board_add("深度联动", f"{_dl_mode9} {_dl_target}", _dl_txt,
+                _board_add("深度联动", f"深度联动 {_dl_order}", _dl_txt,
                            target=_dl_target, base=_dl_base)
                 st.success("已送到汇总看板")
         with _dlc2:
             if st.button("📤 按球位送汇总看板", use_container_width=True,
                          key="dl_to_board_each",
                          help="每个球位单独一条，写到汇总看板（来源：深度联动）"):
-                _parts = _split_link_by_ball(_dl_txt, f"{_dl_mode9}", _dl_target)
+                _parts = _split_link_by_ball(_dl_txt, _dl_order, _dl_target)
                 if _parts:
                     for _title, _body in _parts:
                         _board_add("深度联动", _title, _body, target=_dl_target, base=_dl_base)
@@ -5449,7 +5451,7 @@ def render_deep_linkage(df_data):
                          key="dl_to_mc_board",
                          help="每个球位单独一条，写到「主导×辅助对碰」独立看板，"
                               "供③自动挑佐证"):
-                _parts2 = _split_link_by_ball(_dl_txt, f"{_dl_mode9}", _dl_target)
+                _parts2 = _split_link_by_ball(_dl_txt, _dl_order, _dl_target)
                 if _parts2:
                     for _title, _body in _parts2:
                         _board_add("多维对碰", _title, _body, target=_dl_target, base=_dl_base)
@@ -5461,7 +5463,7 @@ def render_deep_linkage(df_data):
         st.text_area("深度联动分析报告", value=st.session_state.deep_linkage_result, height=400)
 
 
-def _split_link_by_ball(txt, mode, period):
+def _split_link_by_ball(txt, mode, period, label="深度联动"):
     """把「第N球: 选号 | 杀(...)」拆成 (标题, 内容) 列表"""
     import re as _re
     head = []
@@ -5474,7 +5476,7 @@ def _split_link_by_ball(txt, mode, period):
             head.append(line.strip())
     out = []
     for b in sorted(balls):
-        title = f"{period} {mode} 第{b}球"
+        title = f"{label} {mode} 第{b}球"
         body = "\n".join(head + ["", balls[b]])
         out.append((title, body))
     return out
