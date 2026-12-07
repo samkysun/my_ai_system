@@ -4106,13 +4106,14 @@ def render_multi_analysis(df_data):
                 _rows_b = [r for r in _res["rows"] if r["球位"] == f"第{_b}球"]
                 if not _rows_b:
                     continue
-                _okb = sum(1 for r in _rows_b if r["是否测中"] == "✅")
+                _okb = sum(1 for r in _rows_b
+                           if r["是否杀对"].startswith("✅"))
                 _lines = [f"历史回测｜{_res['period']} 第{_b}球"
                           f"（基准 {_res['base']}）",
                           f"命中 {_okb}/{len(_rows_b)}", ""]
                 for r in _rows_b:
-                    _lines.append(f"{r['属性']}：预测(上) {r['预测(上)']} ｜"
-                                  f"实际 {r['实际']} ｜{r['是否测中']}")
+                    _lines.append(f"{r['属性']}：杀 {r['杀(上)']} ｜"
+                                  f"实际 {r['实际']} ｜{r['是否杀对']}")
                 _board_add("历史回测", f"{_res['period']} 第{_b}球 回测",
                            "\n".join(_lines))
             st.success("回测完成：已按 7 个球位分别写入看板")
@@ -4121,8 +4122,8 @@ def render_multi_analysis(df_data):
         _df = pd.DataFrame(_R["rows"])
         st.markdown(f"**{_R['period']}｜基准 {_R['base']}**")
         st.dataframe(_df, use_container_width=True, hide_index=True)
-        _ok = (_df["是否测中"] == "✅").sum()
-        st.metric("总命中率", f"{_ok}/{len(_df)} = {_ok/len(_df)*100:.1f}%")
+        _ok = _df["是否杀对"].str.startswith("✅").sum()
+        st.metric("总杀对率", f"{_ok}/{len(_df)} = {_ok/len(_df)*100:.1f}%")
         if st.button("🖨 打印回测结果", key="bt_print_v1"):
             try:
                 _fx_print_html(f"全自动历史回测｜{_R['period']}"
@@ -14063,15 +14064,21 @@ def auto_backtest_all(target_period):
                    for d in data]
             pred = seq[base]
             act = seq[ti]
-            hit = "✅" if (pred and pred == act) else ("—" if not pred else "❌")
-            rows.append({"球位": f"第{b}球", "属性": a, "预测(上)": pred or "无",
-                         "实际": act, "是否测中": hit})
+            # 上值 = 被杀掉的值：实际 ≠ 上值 → 杀对；实际 = 上值 → 杀错
+            if not pred:
+                hit = "—"
+            elif pred == act:
+                hit = "❌杀错"
+            else:
+                hit = "✅杀对"
+            rows.append({"球位": f"第{b}球", "属性": a, "杀(上)": pred or "无",
+                         "实际": act, "是否杀对": hit})
     return {"period": tp, "base": periods[base], "rows": rows}, ""
 
 
 def auto_backtest_text(res):
     rows = res["rows"]
-    ok = sum(1 for r in rows if r["是否测中"] == "✅")
+    ok = sum(1 for r in rows if r["是否杀对"].startswith("✅"))
     tot = len(rows)
     lines = [f"全自动历史回测｜{res['period']}（基准 {res['base']}）",
              f"命中 {ok}/{tot} = {ok / max(1, tot) * 100:.1f}%", ""]
@@ -14080,8 +14087,8 @@ def auto_backtest_text(res):
         if r["球位"] != cur:
             cur = r["球位"]
             lines.append(f"== {cur} ==")
-        lines.append(f"{r['属性']}：预测 {r['预测(上)']} ｜实际 {r['实际']} "
-                     f"｜{r['是否测中']}")
+        lines.append(f"{r['属性']}：杀 {r['杀(上)']} ｜实际 {r['实际']} "
+                     f"｜{r['是否杀对']}")
     return "\n".join(lines)
 
 
