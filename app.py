@@ -14163,9 +14163,10 @@ def backtest_report(target_period, ball, min_l=4, max_l=17):
                 continue
             tpl = seq[base - L + 1:base + 1]
             hits = []
-            for i in range(0, base - L + 1):
-                if seq[i:i + L] == tpl and seq[i + L]:
-                    hits.append((i, seq[i + L - 1], seq[i + L]))
+            # 允许“自身位置”命中（与在线引擎一致），下值取更早一期
+            for i in range(1, base - L + 2):
+                if seq[i:i + L] == tpl and seq[i - 1]:
+                    hits.append((i, seq[i + L - 1], seq[i - 1]))
             if hits:
                 _rule = _auto_rule(a, int(ball))
                 _th = int(_rule.get("normal") or 5)
