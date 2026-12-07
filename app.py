@@ -10723,25 +10723,50 @@ def render_fx_page():
     _balls = st.multiselect("球位（默认全部 1~6 球；第7球=特码）",
                             [1, 2, 3, 4, 5, 6, 7], default=[1, 2, 3, 4, 5, 6],
                             key="fx_balls")
-    _cur_period = data[-1][0]
-    st.caption(f"数据最新期：**{_cur_period}**（共 {len(data)} 期）")
+    _periods_desc = sorted({str(r[0]) for r in data}, reverse=True)
+    _base_p = st.selectbox("基准期（用该期及之前的数据计算）", _periods_desc,
+                           index=0, key="fx_base_v2")
+    _idx_b = next((i for i, r in enumerate(data) if str(r[0]) == str(_base_p)),
+                  len(data) - 1)
+    _data_use = data[:_idx_b + 1]
+    _tgt_p = ""
+    try:
+        _tgt_p = str(int(str(_base_p)) + 1)
+    except Exception:
+        _tgt_p = ""
+    _tgt_row = next((r for r in data if str(r[0]) == _tgt_p), None)
+    _cur_period = str(_base_p)
+    _real_by_ball = {}
+    if _tgt_row is not None:
+        for _bb in range(1, 8):
+            try:
+                _real_by_ball[_bb] = int(_tgt_row[_bb])
+            except Exception:
+                pass
+    st.caption(f"基准期 **{_base_p}** → 目标期 **{_tgt_p}**"
+               + ("（已开奖，可核对测中）" if _real_by_ball else "（未开奖，只给推荐）")
+               + f"｜数据共 {len(data)} 期")
 
     if st.button("🚀 计算交集", type="primary", key="fx_go"):
         rows, allinter = [], []
-        _fpick, _fcnt = _fx_freq_picks(data, _W, _fn)     # 全局频率号（不分球位）
+        _fpick, _fcnt = _fx_freq_picks(_data_use, _W, _fn)     # 全局频率号（不分球位）
         _fset = set(_fpick)
         _prog = st.progress(0.0)
         for _i, b in enumerate(sorted(_balls)):
-            mats = _fx_matrices(data, b, amap, zodiac, zattrs)
-            fuse, votes, _pa = _fx_fuse_picks(data, b, _d, _fm, mats)
+            mats = _fx_matrices(_data_use, b, amap, zodiac, zattrs)
+            fuse, votes, _pa = _fx_fuse_picks(_data_use, b, _d, _fm, mats)
             inter = [x for x in fuse if x in _fset]
             allinter += inter
+            _act5 = _real_by_ball.get(b)
+            _hit5 = (_act5 is not None and _act5 in inter)
             rows.append({
                 "球位": f"第{b}球",
                 "号码池": f"{_FX_RANGES.get(b, (1, 49))[0]}~{_FX_RANGES.get(b, (1, 49))[1]}",
                 f"融合号（{_fm}个）": "、".join(f"{x:02d}" for x in fuse),
                 "交集（频率∩融合）": "、".join(f"{x:02d}" for x in inter) or "（空）",
                 "交集数": len(inter),
+                "实际号": f"{_act5:02d}" if _act5 else "—",
+                "测中": ("✅ 中" if _hit5 else ("❌ 未中" if _act5 else "待开奖")),
             })
             _prog.progress((_i + 1) / max(1, len(_balls)),
                            text=f"第{b}球 完成（{_i + 1}/{len(_balls)}）")
@@ -10751,6 +10776,8 @@ def render_fx_page():
         st.session_state["fx_freq"] = _fpick
         st.session_state["fx_cfg"] = (_W, _fn, _d, _fm, tuple(sorted(_balls)),
                                       _cur_period)
+        st.session_state["fx_meta"] = {"base": str(_base_p), "target": _tgt_p,
+                                       "real": dict(_real_by_ball)}
 
     _rows = st.session_state.get("fx_rows")
     if _rows:
@@ -10761,12 +10788,30 @@ def render_fx_page():
         st.success(f"频率侧（全局，{_W} 期取 {len(_fp)} 个号）："
                    + "、".join(f"{x:02d}" for x in _fp))
         _dfx = pd.DataFrame(_rows)
-        st.dataframe(_dfx, use_container_width=True, hide_index=True)
-        m1, m2, m3 = st.columns(3)
+
+        def _hl_hit(_v):
+            _t = str(_v)
+            if "✅" in _t:
+                return ("background-color:#d4f8d4;color:#0a6b2d;"
+                        "font-weight:bold")
+            if "❌" in _t:
+                return ("background-color:#ffd6d6;color:#8b1a1a;"
+                        "font-weight:bold")
+            return ""
+
+        try:
+            st.dataframe(_dfx.style.map(_hl_hit, subset=["测中"]),
+                         use_container_width=True, hide_index=True)
+        except Exception:
+            st.dataframe(_dfx, use_container_width=True, hide_index=True)
+        _n_hit = sum(1 for r in _rows if "✅" in str(r.get("测中")))
+        _n_real = sum(1 for r in _rows if str(r.get("实际号", "—")) != "—")
+        m1, m2, m3, m4 = st.columns(4)
         m1.metric("交集总号数", f"{sum(r['交集数'] for r in _rows)} 个")
         m2.metric("平均每球交集",
                   f"{sum(r['交集数'] for r in _rows) / max(1, len(_rows)):.1f} 个")
         m3.metric("基准期", str(_cfg[5]) if len(_cfg) > 5 else "—")
+        m4.metric("测中球位", f"{_n_hit}/{_n_real}" if _n_real else "待开奖")
 
         _inter = st.session_state.get("fx_inter") or []
         st.markdown("**交集号码（按球位去重）：** " +
@@ -10779,6 +10824,8 @@ def render_fx_page():
             _ptxt.append(f"{r['球位']}（{r['号码池']}）")
             _ptxt.append(f"    融合号：{r[f'融合号（{_fm}个）']}")
             _ptxt.append(f"    交集：{r['交集（频率∩融合）']}")
+            if str(r.get("实际号", "—")) != "—":
+                _ptxt.append(f"    实际 {r['实际号']} → {r['测中']}")
         _ptxt += ["", "推荐：" + "、".join(f"{x:02d}" for x in sorted(set(_inter)))]
         _ptxt = "\n".join(_ptxt)
 
