@@ -11323,6 +11323,15 @@ def render_fx_board_compare():
                     _surv5 = sorted({int(t) for t in re.split(r"[、,，\s]+", _surv_txt or "")
                                      if t.strip().isdigit()})
                     _allow5 = set(int(r["号码"]) for r in _rows5)
+                    _heavy_set5 = set(int(x) for x in (_M5.get("heavy") or []))
+                    if _heavy_set5:
+                        _bad_h5 = [x for x in _surv5 if x in _heavy_set5]
+                        if _bad_h5:
+                            _surv5 = [x for x in _surv5 if x not in _heavy_set5]
+                            st.session_state["u_surv_txt"] = "、".join(
+                                f"{x:02d}" for x in _surv5)
+                            st.warning("已自动从剩余中剔除重点参考号："
+                                       + "、".join(f"{x:02d}" for x in _bad_h5))
                     _outside5 = [x for x in _surv5 if x not in _allow5]
                     if _outside5:
                         st.warning("已剔除不属于「三方共有 ∩ 抵消后并集」的号码："
