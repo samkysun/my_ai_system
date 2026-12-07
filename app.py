@@ -3332,8 +3332,8 @@ _AUTO_MENDUAN = {
     4: {"near": 6, "self": 7, "normal": 7},
     7: {"near": 6, "self": 6, "normal": 7},
 }
-# 相生/相克：一律 ≥15 行才成立（12~14 行不得进入必杀，也不再生成触发行）
-_AUTO_XIANG = {"near": 15, "self": 15, "normal": 15}
+# 相生/相克：12 行起记为触发行（12~14 只作参考不杀）；≥15 行才必杀
+_AUTO_XIANG = {"near": 12, "self": 12, "normal": 12}
 
 
 # 数字五行：按排列相同匹配，6 行起算（最多取 8 行）
@@ -4274,6 +4274,7 @@ def render_multi_analysis(df_data):
                 # 若该模板在历史里从未出现，自动缩短直到能匹配
                 if template:
                     _hist_seq = [ref_col_data[r][1] for r in _hist_rows]
+                    _matched = False
                     for _L in range(len(template), int(min_l) - 1, -1):
                         _tp = tuple(template[-_L:])
                         _hit = False
@@ -4284,7 +4285,12 @@ def render_multi_analysis(df_data):
                         if _hit:
                             template = list(_tp)
                             template_rows_info = template_rows_info[-_L:]
+                            _matched = True
                             break
+                    if not _matched:
+                        _L0 = max(1, min(int(min_l), len(template)))
+                        template = template[-_L0:]
+                        template_rows_info = template_rows_info[-_L0:]
 
                 if len(template) < min_l: return []
 
