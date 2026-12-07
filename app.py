@@ -15290,7 +15290,8 @@ def _bt_audit_text(text, rows, shift, iP, ball, base_period=""):
                     continue
                 ci = column_index_from_string(m.group(1)) - 1
                 real = cell(m.group(2), ci)
-                if m.group(3) != real:
+                # 报告里的值可能带单位后缀（5尾 / 土肖），与原值做归一化比较
+                if _bt_norm_token(m.group(3)) != _bt_norm_token(real):
                     bad.append(f"基准行 {m.group(1)}{m.group(2)}：报告「{m.group(3)}」/数据「{real}」")
         elif ln.startswith("触发行："):
             checks += 1
@@ -15318,8 +15319,10 @@ def _bt_audit_text(text, rows, shift, iP, ball, base_period=""):
         bad.append("使用了未来期数据（行 " +
                    "、".join(str(x) for x in sorted(future_rows)[:5]) + "）")
     checks += 1
-    if not (_bt_ball_number(rows[iP], ball) if 0 <= iP < len(rows) else 0):
-        bad.append("实际开奖号在数据源里找不到")
+    # 目标期未开奖时没有"实际号"可核，跳过这一项（不算失败）
+    if 0 <= iP < len(rows):
+        if not _bt_ball_number(rows[iP], ball):
+            bad.append("实际开奖号在数据源里找不到")
     return checks, bad
 
 
