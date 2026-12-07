@@ -5432,14 +5432,14 @@ def render_deep_linkage(df_data):
         with _dlc1:
             if st.button("📌 整份送到看板", use_container_width=True,
                          key="dl_to_board"):
-                _board_add("深度联动", f"深度联动 {_dl_order}", _dl_txt,
+                _board_add("深度联动", f"深度联动 {_dl_mode9}", _dl_txt,
                            target=_dl_target, base=_dl_base)
                 st.success("已送到汇总看板")
         with _dlc2:
             if st.button("📤 按球位送汇总看板", use_container_width=True,
                          key="dl_to_board_each",
                          help="每个球位单独一条，写到汇总看板（来源：深度联动）"):
-                _parts = _split_link_by_ball(_dl_txt, _dl_order, _dl_target)
+                _parts = _split_link_by_ball(_dl_txt, _dl_mode9, _dl_target)
                 if _parts:
                     for _title, _body in _parts:
                         _board_add("深度联动", _title, _body, target=_dl_target, base=_dl_base)
@@ -5451,7 +5451,7 @@ def render_deep_linkage(df_data):
                          key="dl_to_mc_board",
                          help="每个球位单独一条，写到「主导×辅助对碰」独立看板，"
                               "供③自动挑佐证"):
-                _parts2 = _split_link_by_ball(_dl_txt, _dl_order, _dl_target)
+                _parts2 = _split_link_by_ball(_dl_txt, _dl_mode9, _dl_target)
                 if _parts2:
                     for _title, _body in _parts2:
                         _board_add("多维对碰", _title, _body, target=_dl_target, base=_dl_base)
@@ -10921,15 +10921,7 @@ def _kill_cov_stats(seq, ks, amap, pools, t_list, W, kk):
 def render_fx_board_compare():
     """???"""
     _pendA = st.session_state.pop("_auto_pair_pending", None)
-    if _pendA:
-        for _kA, _vA in _pendA.items():
-            try:
-                st.session_state[_kA] = _vA
-            except Exception:
-                pass
-        _msgA = st.session_state.pop("_auto_pair_msg", "")
-        if _msgA:
-            st.success(_msgA)
+    _msgA = st.session_state.pop("_auto_pair_msg", "") if _pendA else ""
     items = list(_board_sync_load() or [])
     if not items:
         st.info("看板为空：请先到「🔢 频率预测」和「🧬 属性融合」各算一次并推送看板。")
@@ -10944,6 +10936,22 @@ def render_fx_board_compare():
                 _seen_k.add(_k)
     except Exception:
         pass
+
+    if _pendA:
+        _keymap = {(str(e.get("source")), str(e.get("title"))): i
+                   for i, e in enumerate(items)}
+        for _kA, _vA in _pendA.items():
+            try:
+                if isinstance(_vA, list) and _vA and isinstance(_vA[0], tuple):
+                    _idxs = [_keymap[t] for t in _vA if t in _keymap]
+                    if _idxs:
+                        st.session_state[_kA] = _idxs
+                else:
+                    st.session_state[_kA] = _vA
+            except Exception:
+                pass
+        if _msgA:
+            st.success(_msgA)
 
     def _lab(i):
         e = items[i]
@@ -11071,10 +11079,13 @@ def render_fx_board_compare():
                 if _bad2:
                     st.warning("已跳过：" + "；".join(_bad2)
                                + f"（统一期号 {_per_u2}）")
+                _pend2["u_fuse"] = [(_src_u, _ttl)]
                 if _fi2 is not None:
-                    _pend2["u_freq"] = [_fi2]
+                    _pend2["u_freq"] = [(str(items[_fi2].get("source")),
+                                         str(items[_fi2].get("title")))]
                 if _ki2 is not None:
-                    _pend2["u_kill"] = [_ki2]
+                    _pend2["u_kill"] = [(str(items[_ki2].get("source")),
+                                         str(items[_ki2].get("title")))]
                 # 🧹 10不中
                 _future2 = _per_u2 not in _kill_dataset()[0]
                 _lbl2 = f"{_per_u2} 预测" if _future2 else str(_per_u2)
@@ -11089,27 +11100,43 @@ def render_fx_board_compare():
                               and _side_u2 in (str(e.get("source") or "")
                                                + str(e.get("title") or ""))), None)
                 if _aux2 is not None:
-                    _pend2["u_aux5"] = [_aux2]
-                # ⑤ 佐证（深度联动，前一期，生肖/尾数/门数/段数）
+                    _pend2["u_aux5"] = [(str(items[_aux2].get("source")),
+                                         str(items[_aux2].get("title")))]
+                # ⑤ 佐证（深度联动：优先同期，找不到再退回上一期）
                 _prev2 = (str(int(_per_u2) - 1) if str(_per_u2).isdigit() else "")
                 _evs2 = []
                 for _kw2 in ("生肖", "尾数", "门数", "段数"):
-                    _j2 = next((i for i, e in enumerate(items)
-                                if "深度联动" in (str(e.get("source") or "")
-                                                + str(e.get("title") or ""))
-                                and _prev2 and _prev2 in str(e.get("title") or "")
-                                and _kw2 in str(e.get("title") or "")
-                                and f"第{_ball_u2}球" in str(e.get("title") or "")
-                                and _side_u2 in (str(e.get("source") or "")
-                                                 + str(e.get("title") or ""))), None)
-                    if _j2 is not None:
+                    def _find_ev(_need_per):
+                        # 同一期、同一方向、同一属性族；优先带该球位的，退而取整份
+                        _cands = []
+                        for _i2, _e2 in enumerate(items):
+                            _txt2 = (str(_e2.get("source") or "")
+                                     + str(_e2.get("title") or ""))
+                            if "深度联动" not in _txt2:
+                                continue
+                            _ttl2 = str(_e2.get("title") or "")
+                            if not (_need_per and _need_per in _ttl2):
+                                continue
+                            if _kw2 not in _ttl2 or _side_u2 not in _txt2:
+                                continue
+                            _cands.append(_i2)
+                        if not _cands:
+                            return None
+                        _with_ball = [i for i in _cands
+                                      if f"第{_ball_u2}球" in str(items[i].get("title") or "")]
+                        return (_with_ball or _cands)[-1]
+                    _j2 = _find_ev(_per_u2)
+                    if _j2 is None:
+                        _j2 = _find_ev(_prev2)
+                    if _j2 is not None and _j2 not in _evs2:
                         _evs2.append(_j2)
                 if _evs2:
-                    _pend2["u_ev5"] = _evs2
+                    _pend2["u_ev5"] = [(str(items[_x].get("source")),
+                                        str(items[_x].get("title"))) for _x in _evs2]
                 st.session_state["_auto_pair_pending"] = _pend2
                 st.session_state["_auto_pair_msg"] = (
                     f"已自动配套（统一期号 {_per_u2}）：{_side_u2} 第{_ball_u2}球 "
-                    f"（频率{'✓' if _fi2 is not None else '未找到'} / "
+                    f"（融合✓ / 频率{'✓' if _fi2 is not None else '未找到'} / "
                     f"杀号{'✓' if _ki2 is not None else '未找到'} / "
                     f"10不中 ✓ / 辅助{'✓' if _aux2 is not None else '未找到'} / "
                     f"佐证 {len(_evs2)} 个）")
@@ -11485,7 +11512,7 @@ def render_fx_board_compare():
                 _aux5 = st.multiselect("辅助杀号（主选，多维分析结果，可多选）",
                                        _mk_opts, default=[],
                                        format_func=_lab, key="u_aux5")
-                _ev5 = st.multiselect("佐证（多维分析结果，可多选）",
+                _ev5 = st.multiselect("佐证（深度联动：生肖/尾数/门数/段数，可多选）",
                                       _mk_opts, default=[],
                                       format_func=_lab, key="u_ev5")
                 _no_blk = [i for i in (list(_aux5 or []) + list(_ev5 or []))
