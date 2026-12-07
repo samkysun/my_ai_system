@@ -14176,35 +14176,12 @@ def backtest_report(target_period, ball, min_l=4, max_l=17):
                     continue
                 for (i, up, down) in _qual:
                     verdict = ("✅杀对" if up != actual else "❌杀错")
-                    # 相生/相克：额外给出括号内的杀值
-                    _extra = ""
-                    if ("相生" in a) or ("相克" in a):
-                        _core = str(up).replace("号", "").replace("尾", "") \
-                            .replace("肖", "")
-                        _unit = ("号" if "号" in str(up) else
-                                 ("尾" if "尾" in str(up) else "肖"))
-                        _sheng = {"金": "水", "水": "木", "木": "火",
-                                  "火": "土", "土": "金"}
-                        _mu = {"金": "土", "土": "火", "火": "木",
-                               "木": "水", "水": "金"}
-                        _ke = {"金": "木", "木": "土", "土": "水",
-                               "水": "火", "火": "金"}
-                        if "相生" in a:
-                            _ks = [_sheng.get(_core, ""), _mu.get(_core, "")]
-                        else:
-                            _ks = [_ke.get(_core, ""), _mu.get(_core, "")]
-                            _ks = [_ke.get(_core, ""),
-                                   next((k for k, v in _ke.items()
-                                         if v == _core), "")]
-                        _ks = [k + _unit for k in _ks if k]
-                        if _ks:
-                            _extra = (" (杀:" + "".join(_ks) + ")")
                     _mt = "".join(x.replace("尾", "").replace("合", "")
                                   .replace("号", "").replace("肖", "")
                                   for x in tpl)
                     out.append(f"触发行：{ball}球({col}) "
                                f"行{xl(i + L - 1)}-{xl(i)}({L}行): "
-                               f"上:{up}{_extra} (匹配:{_mt}) 下:{down}  {verdict}")
+                               f"上:{up} (匹配:{_mt}) 下:{down}  {verdict}")
                 got = True
                 break
         if not got:
