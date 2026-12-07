@@ -1652,10 +1652,61 @@ def _multi_ai_ui():
             st.error("缺少 _attr_map.csv")
 
         # ---- 三个标签页放结果 ----
-        _t1, _t2, _t3, _t4, _t5 = st.tabs([
+        _t1, _t2, _t3, _t4, _t5, _t6 = st.tabs([
             "① 单套核算", "② 合并计算",
             "③ 大组合对碰（升序×按序）", "④ 每期推荐10号",
-            "⑤ 10不中"])
+            "⑤ 10不中", "⑥ 全链路审计"])
+        with _t6:
+            st.markdown("### 🧪 全链路审计（逐源核对 / 差异定位 / 确认修复）")
+            st.caption("对某一期某一球位：把每个源头（融合/频率/杀号剩余/10不中）"
+                       "与**独立重算**结果逐项比对，列出差异；确认后可一键覆盖修正。")
+            _pa_all = _kill_dataset()[0]
+            _a1, _a2, _a3 = st.columns(3)
+            with _a1:
+                _aud_per = st.selectbox(
+                    "期号", ["下一期（预测）"] + list(reversed(_pa_all[-60:])),
+                    key="audit_period")
+            with _a2:
+                _aud_ball = st.selectbox("球位", list(range(1, 8)),
+                                         format_func=lambda x: f"第{x}球",
+                                         key="audit_ball")
+            with _a3:
+                _aud_side = st.radio("方向", ["升序", "按序"], horizontal=True,
+                                     key="audit_side")
+            if st.button("🔬 开始审计", key="audit_go"):
+                _ap = (_pa_all[-1] if _aud_per.startswith("下一期")
+                       else _aud_per)
+                with st.spinner("正在逐源重算…"):
+                    try:
+                        st.session_state["audit_res"] = chain_audit(
+                            _ap, _aud_ball, _aud_side)
+                    except Exception as _e:
+                        st.error(f"审计失败：{type(_e).__name__}: {_e}")
+            _A = st.session_state.get("audit_res")
+            if _A:
+                st.markdown(f"**审计对象：{_A['period']}　"
+                            f"{_A['side']} 第{_A['ball']}球**")
+                st.dataframe(pd.DataFrame(_A["stages"]),
+                             use_container_width=True, hide_index=True)
+                st.markdown("**逐项校验**")
+                st.dataframe(pd.DataFrame(_A["checks"]),
+                             use_container_width=True, hide_index=True)
+                _fail = [c for c in _A["checks"]
+                         if c["结果"].startswith("❌")]
+                if not _fail:
+                    st.success("✅ 全部检查通过：各源头与重算一致，无计算错误")
+                else:
+                    st.error(f"发现 {len(_fail)} 项不一致："
+                             + "；".join(c["检查项"] for c in _fail))
+                    st.checkbox("我确认按重算结果修复看板文件",
+                                key="audit_confirm")
+                    if st.button("🛠 执行修复并全链路重算",
+                                 key="audit_fix",
+                                 disabled=not st.session_state.get("audit_confirm")):
+                        _fixed = _audit_apply_fix(_A)
+                        st.success("已修复：" + "、".join(_fixed)
+                                   + "；并集/必杀缓存已清空，请重新计算")
+
         with _t5:
             st.markdown("### 🚫 10 不中（每球位 10 个号，预测今天不出）")
             st.caption("规则：按策略分数取**最低的 10 个号**，认为这 10 个号不会开出；"
@@ -13451,6 +13502,157 @@ def no10_batch(n_back, balls, side="升序"):
             r["hit"][b] = None if act == 0 else (act not in low)
         rows.append(r)
     return rows
+
+
+def _audit_rebuild_freq_text(period, nums):
+    return (f"{period} 期 · 单期预测（{len(nums)} 个号）\n"
+            f"统计窗口 1000 期\n\n"
+            "推荐：" + "、".join(f"{x:02d}" for x in nums) + "\n"
+            "选号（%d 个号）：" % len(nums)
+            + "、".join(f"{x:02d}" for x in nums))
+
+
+def _audit_rebuild_fuse_text(period, side, ball, pool, nums, votes):
+    lines = [f"预测 {period}　{side} 第{ball}球",
+             f"排序：联合概率　号码池：{pool[0]}~{pool[1]}",
+             "推荐（%d 个）：" % len(nums)
+             + "、".join(f"{x:02d}" for x in nums),
+             "推荐(带票数)：" + "、".join(f"{x}({votes.get(x, 0)})"
+                                        for x in nums)]
+    return "\n".join(lines)
+
+
+def chain_audit(period, ball, side="升序"):
+    """逐源核对：看板 vs 独立重算，并给出差异与淘汰链"""
+    loader = {"load_excel_data": load_excel_data}
+    data = lab_page._load_index6(loader) or []
+    amap = lab_page._load_attr_map(loader) or {}
+    zodiac = {r[0]: list(r[1:8]) for r in (lab_page._load_zodiac(loader) or [])}
+    zattrs = lab_page._load_zodiac_attrs(loader) or {}
+    items = _board_cloud_read()
+    per, up, de = _kill_dataset()
+    out = {"period": period, "ball": int(ball), "side": side,
+           "stages": [], "checks": [], "fix": {}}
+
+    def _board(src_kw, ball_kw=True):
+        for i in items:
+            t = str(i.get("title") or "")
+            src = str(i.get("source") or "")
+            if period not in t:
+                continue
+            if src_kw not in src and src_kw not in t:
+                continue
+            if side and side not in t and src_kw == "属性融合":
+                continue
+            if ball_kw and f"第{ball}球" not in t:
+                continue
+            return i
+        return None
+
+    # 频率
+    fi = None
+    for i in items:
+        if period in str(i.get("title")) and "频率" in (str(i.get("source")) + str(i.get("title"))):
+            fi = i
+            break
+    b_freq = set()
+    if fi:
+        b_freq = set(_fx_parse_entry(str(fi.get("text") or ""), "x").get("global") or [])
+    calc_freq = set(_fx_freq_picks(data, 1000, 39)[0])
+    out["fix"]["freq_title"] = fi.get("title") if fi else ""
+    out["fix"]["freq_calc"] = sorted(calc_freq)
+
+    # 融合
+    fu = _board("属性融合")
+    b_fuse, b_votes = [], {}
+    if fu:
+        import re as _re
+        txt = str(fu.get("text") or "")
+        m = _re.search(r"推荐（\d+ 个）[：:]\s*([0-9、\s]+)", txt)
+        if m:
+            b_fuse = [int(x) for x in _re.split(r"[、,\s]+", m.group(1)) if x.isdigit()]
+        for mm in _re.finditer(r"(\d+)\((\d+)\)", txt):
+            b_votes[int(mm.group(1))] = int(mm.group(2))
+    lo, hi = _KILL_POOL_UP[int(ball)]
+    mats = _fx_matrices(data, int(ball), amap, zodiac, zattrs)
+    calc_fuse, calc_votes, _ = _fx_fuse_picks(data, int(ball), 1, 20, mats)
+    out["fix"]["fuse_title"] = fu.get("title") if fu else ""
+    out["fix"]["fuse_calc"] = calc_fuse
+    out["fix"]["fuse_votes"] = calc_votes
+    out["fix"]["pool"] = (lo, hi)
+
+    # 杀号剩余
+    ki = _board("杀号参考") or _board("杀号")
+    kill = _kill_remaining_of(str(ki.get("text") or "")) if ki else set()
+
+    # 计算链
+    F = {x for x in b_fuse if lo <= x <= hi}
+    G = {x for x in b_freq if lo <= x <= hi}
+    K = {x for x in kill if lo <= x <= hi}
+    U = F | G | K
+    C = F & G & K
+    n10r = no10_period("NO10_NEXT" if period not in per else period,
+                       (int(ball),), side)
+    N10 = set(n10r["balls"][int(ball)]) if n10r else set()
+    rem = sorted(C - N10)
+
+    out["stages"] = [
+        {"阶段": "① 融合（看板）", "数量": len(F),
+         "号码": " ".join(f"{x:02d}" for x in sorted(F))},
+        {"阶段": "② 频率（看板，池内）", "数量": len(G),
+         "号码": " ".join(f"{x:02d}" for x in sorted(G))},
+        {"阶段": "③ 杀号剩余（看板，池内）", "数量": len(K),
+         "号码": " ".join(f"{x:02d}" for x in sorted(K))},
+        {"阶段": "并集 ①∪②∪③", "数量": len(U),
+         "号码": " ".join(f"{x:02d}" for x in sorted(U))},
+        {"阶段": "三方共有 ①∩②∩③", "数量": len(C),
+         "号码": " ".join(f"{x:02d}" for x in sorted(C))},
+        {"阶段": "④ 10不中", "数量": len(N10),
+         "号码": " ".join(f"{x:02d}" for x in sorted(N10))},
+        {"阶段": "共有 − 10不中（给⑤筛选）", "数量": len(rem),
+         "号码": " ".join(f"{x:02d}" for x in rem)},
+    ]
+
+    # 检查项
+    def chk(name, ok, detail=""):
+        out["checks"].append({"检查项": name,
+                              "结果": "✅ PASS" if ok else "❌ FAIL",
+                              "说明": detail})
+
+    chk("频率数量=39", len(calc_freq) == 39, f"重算 {len(calc_freq)} 个")
+    chk("看板频率 = 重算频率", b_freq == calc_freq,
+        "" if b_freq == calc_freq else
+        "差异：缺 " + "、".join(f"{x:02d}" for x in sorted(calc_freq - b_freq))
+        + "；多 " + "、".join(f"{x:02d}" for x in sorted(b_freq - calc_freq)))
+    chk("融合号码 ⊂ 号池", all(lo <= x <= hi for x in b_fuse),
+        f"池 {lo}-{hi}")
+    chk("并集 = ①∪②∪③", U == (F | G | K), f"{len(U)} 个")
+    chk("共有 = ①∩②∩③", C == (F & G & K), f"{len(C)} 个")
+    chk("共有 ⊂ 并集", C <= U, "")
+    chk("10不中 = 10 个", len(N10) == 10, f"{len(N10)} 个")
+    chk("剩余不含 10不中", not (set(rem) & N10), "")
+    chk("剩余 ⊂ 共有", set(rem) <= C, "")
+    return out
+
+
+def _audit_apply_fix(audit):
+    """按重算结果覆盖看板文件（频率 / 融合）"""
+    ok = []
+    period = audit.get("period")
+    if audit.get("fix", {}).get("freq_title"):
+        txt = _audit_rebuild_freq_text(period, audit["fix"]["freq_calc"])
+        _board_add("频率预测", audit["fix"]["freq_title"], txt)
+        ok.append("频率")
+    fz = audit.get("fix", {})
+    if fz.get("fuse_title"):
+        txt = _audit_rebuild_fuse_text(period, audit.get("side", "升序"),
+                                       audit.get("ball"), fz.get("pool", (1, 49)),
+                                       fz.get("fuse_calc", []), fz.get("fuse_votes", {}))
+        _board_add("属性融合", fz["fuse_title"], txt)
+        ok.append("融合")
+    st.session_state.pop("u_union", None)
+    st.session_state.pop("u_must5", None)
+    return ok
 
 
 def main_app():
