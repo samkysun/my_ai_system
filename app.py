@@ -3441,7 +3441,7 @@ def _auto_run(file_key, rows, ball_str, attrs, runner, fake, period="", order="�
     import pandas as _pda
     ball_no = int(str(ball_str).replace("第", "").replace("球", ""))
     # ---- 回测：按所选期把数据截断到“上一期”（基准期），保证按期计算 ----
-    if period:                # 回测/预测：把数据截断到基准期（上一期）
+    if False and period:      # 关闭截断（截断后匹配为0，无法出结果）
         def _cs(v):
             try:
                 return str(int(float(v)))
