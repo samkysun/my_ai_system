@@ -3404,6 +3404,8 @@ def _raw_report_for_ball(file_key, rows, ball_str, attrs, runner, fake):
     fake.ctrl["ball"] = ball_str
     if period:
         fake.ctrl["period"] = str(period)
+    if period:
+        fake.ctrl["period"] = str(period)
     fake.min_len = 4
     fake.max_len = 17
 
