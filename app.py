@@ -3946,12 +3946,7 @@ def render_multi_analysis(df_data):
             _base_m = str(unique_periods[1]) if len(unique_periods) > 1 \
                 else str(_sel_m)
         else:
-            try:
-                _im = unique_periods.index(_sel_m)
-            except ValueError:
-                _im = 0
-            _base_m = (str(unique_periods[_im + 1])
-                       if _im + 1 < len(unique_periods) else str(_sel_m))
+            _base_m = str(_sel_m)      # 基准=对象期本身（内部只用它之前的数据）
         selected_period = _base_m
         st.caption(f"对象期 **{_sel_m}**（基准 {_base_m}）"
                    + ("　→ 预测未开奖期" if _next_m and str(_sel_m) == _next_m
@@ -4270,7 +4265,7 @@ def render_multi_analysis(df_data):
                 template = []
                 template_rows_info = []
                 # 只用基准期之前的行（不窥视未来）
-                _cand_rows = [r for r in range(2, target_row_idx + 1)
+                _cand_rows = [r for r in range(2, target_row_idx)
                               if ref_col_data[r][1]]
                 for r in _cand_rows[-int(max_len):]:
                     template.append(ref_col_data[r][1])
@@ -4288,7 +4283,7 @@ def render_multi_analysis(df_data):
 
                     col_data = get_col_data(current_col_idx)
                     valid_data = [(r, col_data[r][1])
-                                  for r in range(2, target_row_idx + 1)
+                                  for r in range(2, target_row_idx)
                                   if col_data[r][1]]
                     if is_cross_mode or is_sheng_mode or is_ke_mode:
                         _wx_col = get_column_letter(6 + (n - 1) * 30)
@@ -4797,12 +4792,7 @@ def render_deep_linkage(df_data):
         if _next9 and _target9 == _next9:
             _base9 = str(unique_periods[0])
         else:
-            try:
-                _i9 = unique_periods.index(_target9)
-            except ValueError:
-                _i9 = 0
-            _base9 = (str(unique_periods[_i9 + 1])
-                      if _i9 + 1 < len(unique_periods) else _target9)
+            _base9 = _target9          # 基准=对象期本身
         selected_period = _base9
         st.caption(f"对象期 **{_target9}**（基准 {_base9}）"
                    + ("　→ 预测未开奖期" if _next9 and _target9 == _next9
