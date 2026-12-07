@@ -3599,8 +3599,14 @@ class _ScanST:
         if "球号" in lbl or "基准球" in lbl:
             return self.ctrl["ball"] if self.ctrl["ball"] in o else (o[0] if o else None)
         if "期数" in lbl or "预测期" in lbl:
-            _p = self.ctrl.get("period")
-            return _p if _p in o else (o[0] if o else None)
+            _p = str(self.ctrl.get("period") or "").strip()
+            if _p:
+                for _o in o:
+                    _so = str(_o)
+                    if _so == _p or _so.startswith(_p) or _p in _so:
+                        return _o
+                return _p          # 选项里没有也照传，让引擎按它定位行
+            return o[0] if o else None
         if "文件" in lbl:
             return self.ctrl["file"]
         return o[0] if o else None
