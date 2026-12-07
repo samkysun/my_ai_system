@@ -4309,9 +4309,9 @@ def render_multi_analysis(df_data):
 
                 template = []
                 template_rows_info = []
-                # 匹配用：截止基准期的最后 min_len 行（短模板更容易命中）
+                # 匹配用：截止基准期的最后 max_len 行
                 _end_t = target_row_idx + 1
-                _start_t = max(2, _end_t - int(min_l))
+                _start_t = max(2, _end_t - int(max_len))
                 for r in range(_start_t, _end_t):
                     if ref_col_data[r][1]:
                         template.append(ref_col_data[r][1])
