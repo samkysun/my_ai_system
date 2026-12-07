@@ -14824,7 +14824,9 @@ def _multi_scan_report(all_rows, target_row_idx, attr_name, attr_base_col,
                 if is_self:
                     detail += " [自身参考列匹配]"
                 if str(w1).strip() not in ("空", "无", "", "0", "0.0", "None", "nan"):
-                    if er + 1 + row_shift <= 25:
+                    # 「近N期一致」按**截断后的行位置**判断（= 当时数据的最新 N 行），
+                    # 不能用显示用的 row_shift，否则回测历史上的期会误判。
+                    if er + 1 <= 25:
                         lines.append(f"触发行：{n}球({col_name}) 行{sr + 1 + row_shift}-{er + 1 + row_shift}"
                                      f"({hit}行)近{hit}期一致: {detail}")
                     else:
