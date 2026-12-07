@@ -4218,6 +4218,7 @@ def render_multi_analysis(df_data):
                    "已开奖就核对是否测中，未开奖只给推荐。"
                    "报告写法与「预测最新一期」完全一致（基准行排列 + 触发行，"
                    "**行号 = 当前数据文件的真实行号**）；"
+                   "**只用基准期及更早的数据，未来期一行都不会进入计算**（自动对账会再核验一次）。"
                    "规则与「全自动核算」同一套（`_auto_rule` / `_auto_keep`，最少 4 行、最多 17 行，"
                    "只算开放属性），没有另设门槛。")
         _bt_all_p = sorted({p for p in df_data.iloc[:, 18].apply(clean_period).tolist() if p},
@@ -4298,7 +4299,8 @@ def render_multi_analysis(df_data):
                                           "触发行": _trg2.get("row") or "",
                                           "匹配行数": _trg2.get("n") or 0,
                                           "结果": _res2})
-                        _an2, _ab2 = _bt_audit_text(_txt2, _rows, _shift2, _iP_, _b)
+                        _an2, _ab2 = _bt_audit_text(_txt2, _rows, _shift2, _iP_, _b,
+                                                    str(_bt_base))
                         _ball2 = {"ball": _b, "text": _txt2, "detail": _det2,
                                   "actual": _act2, "n": len(_det2), "nall": _nall2,
                                   "bad": _badn2,
@@ -15072,6 +15074,15 @@ def _multi_report_for_period(period, order, ball, all_rows, min_l=4, max_l=17,
         return "", [], j, 0
     rows_use = list(all_rows[:2]) + list(all_rows[j:])
     shift = max(0, j - 2)                    # 删掉的行数 → 还原真实行号
+    # ---- 硬保险：未来期数据一行都不许进入计算 ----
+    _bkey = _bt_period_key(all_rows[j])
+    if _bkey.isdigit():
+        _bnum = int(_bkey)
+        for _cut in range(j, len(rows_use)):
+            _k = _bt_period_key(rows_use[_cut])
+            if _k.isdigit() and int(_k) > _bnum:
+                rows_use = rows_use[:_cut]   # 数据是新→旧，遇到未来期就直接截断
+                break
     if len(rows_use) < 4:
         return "", [], j, shift
     out = []
@@ -15152,18 +15163,25 @@ def _bt_judge(attr, toks, av):
     return False, shown
 
 
-def _bt_audit_text(text, rows, shift, iP, ball):
+def _bt_audit_text(text, rows, shift, iP, ball, base_period=""):
     """把刚生成的报告逐行回查数据源（每期核算自动对账）。
     返回 (核对项数, 失败清单)。
-    报告里的行号已被 row_shift 还原成**原文件真实行号**，因此直接按行号取 rows。"""
+    报告里的行号已被 row_shift 还原成**原文件真实行号**，因此直接按行号取 rows。
+    另含「未来期隔离」检查：报告中引用的任何一行，期号都必须 ≤ 基准期。"""
     from openpyxl.utils import column_index_from_string
     checks, bad = 0, []
+    base_num = int(base_period) if str(base_period).isdigit() else 0
+    future_rows = set()
 
     def cell(row_display, ci):
         idx = int(row_display) - 1
         if idx < 0 or idx >= len(rows):
             return None
         r = rows[idx]
+        if base_num:
+            k = _bt_period_key(r)
+            if k.isdigit() and int(k) > base_num:
+                future_rows.add(int(row_display))
         return r[ci] if ci < len(r) else None
 
     for ln in text.splitlines():
@@ -15200,6 +15218,10 @@ def _bt_audit_text(text, rows, shift, iP, ball):
                 real = cell(rowno, ci)
                 if not mv or _bt_norm_token(mv.group(1)) != _bt_norm_token(real):
                     bad.append(f"{tag}值 行{rowno}：报告「{mv.group(1) if mv else '—'}」/数据「{real}」")
+    checks += 1
+    if future_rows:
+        bad.append("使用了未来期数据（行 " +
+                   "、".join(str(x) for x in sorted(future_rows)[:5]) + "）")
     checks += 1
     if not (_bt_ball_number(rows[iP], ball) if 0 <= iP < len(rows) else 0):
         bad.append("实际开奖号在数据源里找不到")
