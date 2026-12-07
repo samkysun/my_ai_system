@@ -4309,13 +4309,13 @@ def render_multi_analysis(df_data):
 
                 template = []
                 template_rows_info = []
-                # 匹配用：截止基准期的最后 max_len 行
-                _end_t = target_row_idx + 1
-                _start_t = max(2, _end_t - int(max_len))
-                for r in range(_start_t, _end_t):
+                # 原始口径：从目标期所在行开始，向后取 max_len 行
+                for r in range(target_row_idx, len(ref_col_data)):
                     if ref_col_data[r][1]:
                         template.append(ref_col_data[r][1])
                         template_rows_info.append((r + 1, ref_col_data[r][1]))
+                    if len(template) >= max_len:
+                        break
                 if len(template) < min_l: return []
 
                 results = []
