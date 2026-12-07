@@ -4111,6 +4111,13 @@ def render_multi_analysis(df_data):
         st.dataframe(_df, use_container_width=True, hide_index=True)
         _ok = (_df["是否测中"] == "✅").sum()
         st.metric("总命中率", f"{_ok}/{len(_df)} = {_ok/len(_df)*100:.1f}%")
+        if st.button("🖨 打印回测结果", key="bt_print_v1"):
+            try:
+                _fx_print_html(f"全自动历史回测｜{_R['period']}"
+                               f"（基准 {_R['base']}）",
+                               list(_df.columns), _df)
+            except Exception as _e:
+                st.error(f"打印失败：{_e}")
         st.download_button("📥 下载回测结果",
                            _df.to_csv(index=False).encode("utf-8-sig"),
                            f"回测_{_R['period']}.csv", "text/csv",
