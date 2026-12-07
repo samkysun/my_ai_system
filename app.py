@@ -929,16 +929,11 @@ def _kill_rows_map(blocks):
     out = {}
     for b in blocks:
         grp = _grp_of_attr(b["attr"])
+        _an2 = str(b.get("attr") or "")
+        _xs = ("相生" in _an2) or ("相克" in _an2)
         _attr_name = str(b.get("attr") or "")
         _is_xs = ("相生" in _attr_name) or ("相克" in _attr_name)
         for tg in b["triggers"]:
-            if _is_xs:
-                try:
-                    _n0 = int(tg.get("n") or 0)
-                except Exception:
-                    _n0 = 0
-                if _n0 < 15:
-                    continue
             items, from_paren = _kill_items(grp, tg.get("up", ""), tg.get("kill", ""))
             for it in items:
                 if not it:
@@ -1064,13 +1059,6 @@ def _kill_meta_map(blocks):
         _an = str(b.get("attr") or "")
         _xs = ("相生" in _an) or ("相克" in _an)
         for tg in b["triggers"]:
-            if _xs:
-                try:
-                    _nn = int(tg.get("n") or 0)
-                except Exception:
-                    _nn = 0
-                if _nn < 15:
-                    continue
             items, from_paren = _kill_items(grp, tg.get("up", ""), tg.get("kill", ""))
             for it in items:
                 if not it:
