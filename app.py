@@ -3441,33 +3441,37 @@ def _auto_run(file_key, rows, ball_str, attrs, runner, fake, period="", order="�
     import pandas as _pda
     ball_no = int(str(ball_str).replace("第", "").replace("球", ""))
     # ---- 回测：按所选期把数据截断到“上一期”（基准期），保证按期计算 ----
-    if False and period:      # 关闭截断（截断后匹配为0，无法出结果）
+    if period:
         def _cs(v):
             try:
                 return str(int(float(v)))
             except Exception:
                 return str(v).strip()
 
-        def _row_per(r):
-            return (f"{_cs(r[213]) if len(r) > 213 else '2026'}"
-                    f"{_cs(r[0])}{_cs(r[1])}{_cs(r[2])}")
+        def _rp(r):
+            try:
+                return (f"{_cs(r[213])}{_cs(r[0])}{_cs(r[1])}{_cs(r[2])}"
+                        if len(r) > 213 else "")
+            except Exception:
+                return ""
 
-        _idx = -1
+        _ti = -1
         for _i, _r in enumerate(rows):
-            if _row_per(_r) == str(period):
-                _idx = _i
+            if _rp(_r) == str(period):
+                _ti = _i
                 break
-        if _idx >= 0:
-            _base_idx = _idx + 1          # 文件新→旧，下一行=上一期
+        if _ti >= 0:
+            _base_i = _ti + 1                 # 新→旧：下一行 = 上一期
         else:
             _prev = str(int(period) - 1) if str(period).isdigit() else ""
-            _base_idx = -1
+            _base_i = -1
             for _i, _r in enumerate(rows):
-                if _prev and _row_per(_r) == _prev:
-                    _base_idx = _i
+                if _prev and _rp(_r) == _prev:
+                    _base_i = _i
                     break
-        if _base_idx >= 0:
-            rows = rows[: _base_idx + 1]
+        if _base_i > 0 and _base_i < len(rows):
+            # 保留表头(前2行) + 基准期及更早的行
+            rows = rows[:2] + rows[_base_i:]
 
     periods = []
     for r in rows:
