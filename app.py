@@ -14171,9 +14171,11 @@ def backtest_report(target_period, ball, min_l=4, max_l=17):
                 _th = int(_rule.get("normal") or 5)
                 _qual = [h for h in hits if L >= _th]
                 if not _qual:
-                    out.append(f"（{a} 触发行 {len(hits)} 条，均未达门槛 {_th} 行）")
+                    out.append(f"（{a} 触发行 {len(hits)} 条，"
+                               f"最长 {L} 行，未达门槛 {_th} 行）")
                     out.append("")
-                    continue
+                    got = True
+                    break
                 _is_xs = ("相生" in a) or ("相克" in a)
                 for (i, up, down) in _qual:
                     if _is_xs:
