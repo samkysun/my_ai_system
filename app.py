@@ -3936,7 +3936,26 @@ def render_multi_analysis(df_data):
             except:
                 pass
 
-        selected_period = st.selectbox("选择分析/预测期数", unique_periods)
+        _sel_m = st.selectbox("选择分析/预测期数", unique_periods,
+                              key="ma_period_v2")
+        try:
+            _next_m = str(next_p)
+        except Exception:
+            _next_m = ""
+        if _next_m and str(_sel_m) == _next_m:
+            _base_m = str(unique_periods[1]) if len(unique_periods) > 1 \
+                else str(_sel_m)
+        else:
+            try:
+                _im = unique_periods.index(_sel_m)
+            except ValueError:
+                _im = 0
+            _base_m = (str(unique_periods[_im + 1])
+                       if _im + 1 < len(unique_periods) else str(_sel_m))
+        selected_period = _base_m
+        st.caption(f"对象期 **{_sel_m}**（基准 {_base_m}）"
+                   + ("　→ 预测未开奖期" if _next_m and str(_sel_m) == _next_m
+                      else "　→ 回测该期"))
     with row1_col2:
         selected_file_type = st.selectbox("选择分析文件", ["升序全套", "按序全套"])
     #======多维属性下拉框自定义代码起始=======
@@ -4773,7 +4792,21 @@ def render_deep_linkage(df_data):
             _opts9 = [f"{_next9}（未开奖·预测）"] + _opts9
         selected_label = st.selectbox("基准期数", _opts9, index=0 if not _next9 else 1,
                                       key="dl_period")
-        selected_period = str(selected_label).split("（")[0].strip()
+        _target9 = str(selected_label).split("（")[0].strip()
+        # 语义：选历史期=回测该期（基准=上一期）；选未开奖期=预测（基准=最新）
+        if _next9 and _target9 == _next9:
+            _base9 = str(unique_periods[0])
+        else:
+            try:
+                _i9 = unique_periods.index(_target9)
+            except ValueError:
+                _i9 = 0
+            _base9 = (str(unique_periods[_i9 + 1])
+                      if _i9 + 1 < len(unique_periods) else _target9)
+        selected_period = _base9
+        st.caption(f"对象期 **{_target9}**（基准 {_base9}）"
+                   + ("　→ 预测未开奖期" if _next9 and _target9 == _next9
+                      else "　→ 回测该期"))
     with col3:
         if "门数" in mode:
             _lo, _hi = (1, 3) if "升序" in mode else (1, 5)
