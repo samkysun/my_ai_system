@@ -10523,6 +10523,74 @@ def render_fx_board_compare():
                                       if _tgt_p and _tgt_p in str(items[i].get("title") or "")]
                              or _rem_opts,
                              format_func=_lab, key="u_kill")        # 融合号（按球位）
+        if st.button("⚡ 一键自动配套（按①融合的球位与方向）",
+                     key="u_auto_pair", type="primary"):
+            _sel_i = (_uf or [None])[0]
+            if _sel_i is None:
+                st.warning("请先在①里选一条融合来源")
+            else:
+                _ttl = str(items[_sel_i].get("title") or "")
+                _src_u = str(items[_sel_i].get("source") or "")
+                _m_ball = re.search(r"第\s*(\d)\s*球", _ttl)
+                _side_u2 = ("按序" if "按序" in (_src_u + _ttl) else "升序")
+                _m_per = re.search(r"(\d{6,8})", _ttl)
+                _per_u2 = _m_per.group(1) if _m_per else _tgt_p
+                _ball_u2 = int(_m_ball.group(1)) if _m_ball else 1
+                # ② 频率
+                _fi2 = next((i for i, e in enumerate(items)
+                             if _per_u2 and _per_u2 in str(e.get("title") or "")
+                             and "频率" in (str(e.get("source") or "")
+                                          + str(e.get("title") or ""))), None)
+                # ③ 杀号剩余
+                _ki2 = next((i for i, e in enumerate(items)
+                             if _per_u2 and _per_u2 in str(e.get("title") or "")
+                             and "杀号" in (str(e.get("source") or "")
+                                          + str(e.get("title") or ""))
+                             and f"第{_ball_u2}球" in str(e.get("title") or "")
+                             and _side_u2 in (str(e.get("source") or "")
+                                              + str(e.get("title") or ""))), None)
+                if _fi2 is not None:
+                    st.session_state["u_freq"] = [_fi2]
+                if _ki2 is not None:
+                    st.session_state["u_kill"] = [_ki2]
+                # 🧹 10不中
+                _future2 = _per_u2 not in _kill_dataset()[0]
+                _lbl2 = f"{_per_u2} 预测" if _future2 else str(_per_u2)
+                st.session_state["union_cancel"] = (
+                    f"{_lbl2} {_side_u2} 第{_ball_u2}球 10不中")
+                # ⑤ 辅助（多维分析 同期同球同方向）
+                _aux2 = next((i for i, e in enumerate(items)
+                              if _per_u2 and _per_u2 in str(e.get("title") or "")
+                              and "多维分析" in (str(e.get("source") or "")
+                                               + str(e.get("title") or ""))
+                              and f"第{_ball_u2}球" in str(e.get("title") or "")
+                              and _side_u2 in (str(e.get("source") or "")
+                                               + str(e.get("title") or ""))), None)
+                if _aux2 is not None:
+                    st.session_state["u_aux5"] = [_aux2]
+                # ⑤ 佐证（深度联动，前一期，生肖/尾数/门数/段数）
+                _prev2 = (str(int(_per_u2) - 1) if str(_per_u2).isdigit() else "")
+                _evs2 = []
+                for _kw2 in ("生肖", "尾数", "门数", "段数"):
+                    _j2 = next((i for i, e in enumerate(items)
+                                if "深度联动" in (str(e.get("source") or "")
+                                                + str(e.get("title") or ""))
+                                and _prev2 and _prev2 in str(e.get("title") or "")
+                                and _kw2 in str(e.get("title") or "")
+                                and f"第{_ball_u2}球" in str(e.get("title") or "")
+                                and _side_u2 in (str(e.get("source") or "")
+                                                 + str(e.get("title") or ""))), None)
+                    if _j2 is not None:
+                        _evs2.append(_j2)
+                if _evs2:
+                    st.session_state["u_ev5"] = _evs2
+                st.success(f"已自动配套：{_per_u2} {_side_u2} 第{_ball_u2}球 "
+                           f"（频率{'✓' if _fi2 is not None else '未找到'} / "
+                           f"杀号{'✓' if _ki2 is not None else '未找到'} / "
+                           f"10不中✓ / 辅助{'✓' if _aux2 is not None else '未找到'} / "
+                           f"佐证 {len(_evs2)} 个）")
+                st.rerun()
+
         _uf_balls = {}
         for _i in (_uf or []):
             _pp = _fx_parse_entry(items[_i].get("text"),
