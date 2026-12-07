@@ -4652,7 +4652,8 @@ def render_multi_analysis(df_data):
                 if len(template) < min_l: return []
 
                 results = []
-                for n in range(1, 8):
+                # 只看当前选中的球位（原来会循环 1~7 球，导致「1球」标题下混进其它球的触发行）
+                for n in [int(ball_n)]:
                     target_base_col = (6 if is_zodiac_to_num else 18) if is_cross_mode else attr_base_col
                     col_name = get_column_letter(target_base_col + (n - 1) * 30)
                     current_col_idx = column_index_from_string(col_name) - 1
