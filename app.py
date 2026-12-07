@@ -11084,6 +11084,7 @@ def render_fx_board_compare():
                     _cnt_single5 = 0
                     _cnt_total5 = 0
                     _surv_all = []
+                    _heavy_all = []
                     _detail5 = []          # 逐号 × 每条杀号的明细（留证据）
                     _cond_hit5 = []        # 条件级：命中并集哪些号
                     _union_all5 = set()
@@ -11117,13 +11118,20 @@ def render_fx_board_compare():
                                               aux_min=_aux_min5,
                                               total_min=_total_min5)
                             _tot5 = len(_hit5)
+                            _heavy5 = [x for x in _hit5
+                                       if (("相生" in str(x[0])) or
+                                           ("相克" in str(x[0])))
+                                       and int(x[2] or 0) == 14]
+                            _is_heavy5 = bool(_heavy5) and not _is_must5
                             if _is_must5:
                                 if _direct5 or _ok5:
                                     _cnt_single5 += 1
                                 else:
                                     _cnt_total5 += 1
-                            if not _is_must5:
+                            if not _is_must5 and not _is_heavy5:
                                 _surv_all.append(_x5)
+                            if _is_heavy5:
+                                _heavy_all.append(_x5)
                             if _is_must5:
                                 _why5 = ["；".join(f"{g}{v}({w})"
                                                   for g, v, _r, w in (_direct5 + _ok5))]
@@ -11194,6 +11202,7 @@ def render_fx_board_compare():
                         "detail": _detail5, "conds": _cond_hit5,
                         "src": [ _lab(i) for i in _sel5],
                         "n_single": _cnt_single5, "n_total": _cnt_total5,
+                        "heavy": sorted(set(_heavy_all)),
                         "surv": sorted(set(_surv_all))}
                 _M5 = st.session_state.get("u_must5")
                 _cur_sig5 = (st.session_state.get("u_union") or {}).get("sig")
@@ -11342,6 +11351,10 @@ def render_fx_board_compare():
                     if _surv5:
                         st.success("✅ 剔除必杀后剩余："
                                    + "　".join(f"{x:02d}" for x in sorted(_surv5)))
+                    _heavyN = _M5.get("heavy") or []
+                    if _heavyN:
+                        st.warning("🔥 重点参考杀（相生相克 14 行，已从剩余剔除）："
+                                   + "　".join(f"{x:02d}" for x in _heavyN))
                     if _nm5:
                         st.error("⛔ 必杀号码：" +
                                  "　".join(f"{r['号码']}" for r in _nm5))
