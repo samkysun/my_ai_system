@@ -928,7 +928,7 @@ def _kill_rows_map(blocks):
     例如原文写「红波 12 行」，这里就是 12。"""
     out = {}
     for b in blocks:
-        grp = _attr_group(b["attr"])
+        grp = _grp_of_attr(b["attr"])
         _attr_name = str(b.get("attr") or "")
         _is_xs = ("相生" in _attr_name) or ("相克" in _attr_name)
         for tg in b["triggers"]:
@@ -1060,7 +1060,7 @@ def _kill_meta_map(blocks):
     """(属性组, 杀值) → {rows: 最大触发行数, self: 是否自身对比, near: 近N期一致(N)}"""
     out = {}
     for b in blocks:
-        grp = _attr_group(b["attr"])
+        grp = _grp_of_attr(b["attr"])
         _an = str(b.get("attr") or "")
         _xs = ("相生" in _an) or ("相克" in _an)
         for tg in b["triggers"]:
@@ -1088,23 +1088,24 @@ def _kill_meta_map(blocks):
     return out
 
 
+def _grp_of_attr(attr):
+    """块属性 → 统一组名：相生/相克一律归入“相生相克”"""
+    a = str(attr or "")
+    if ("相生" in a) or ("相克" in a):
+        return "相生相克"
+    return _attr_group(a)
+
+
 def kill_summary(blocks):
     """返回 [(属性组, 杀值, 次数, 明细)]，按次数降序"""
     from collections import Counter, defaultdict
     cnt = Counter()
     src = defaultdict(set)
     for b in blocks:
-        grp = _attr_group(b["attr"])
+        grp = _grp_of_attr(b["attr"])
         _an = str(b.get("attr") or "")
         _xs = ("相生" in _an) or ("相克" in _an)
         for tg in b["triggers"]:
-            if _xs:
-                try:
-                    _nn = int(tg.get("n") or 0)
-                except Exception:
-                    _nn = 0
-                if _nn < 15:
-                    continue
             items, from_paren = _kill_items(grp, tg.get("up", ""), tg.get("kill", ""))
             for it in items:
                 if not it:
