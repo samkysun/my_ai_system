@@ -13952,7 +13952,9 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
         zodiac, zattrs = {}, {}
     n10 = {}
     try:
-        _n = no10_period(target, list(balls), side) or {}
+        _per0, _u0, _d0 = _kill_dataset()
+        _k0 = target if target in _per0 else "NO10_NEXT"
+        _n = no10_period(_k0, list(balls), side) or {}
         n10 = _n.get("balls") or {}
     except Exception:
         n10 = {}
@@ -14093,7 +14095,8 @@ def render_unified_calc(df_data):
     _sig = f"{side}|{base}|{scope}|{thr}|{basis}|{topn}|{_ncap}"
     _R = st.session_state.get("uni_res")
     if _R and st.session_state.get("uni_sig") != _sig:
-        st.warning("参数已改，下面显示的是上一次结果；请重新点「🚀 计算」。")
+        st.warning("参数已改（口径/期数/号数上限），旧结果已隐藏，请重新点「🚀 计算」。")
+        _R = None
     if _R:
         _basis_lab2 = {"C3": "三方共有", "C2": "两方共有",
                        "FN": "融合单深度−10不中",
@@ -14165,7 +14168,8 @@ def render_unified_calc(df_data):
                            if d["actual"] else ""))
             _txt.append("")
         _txt = "\n".join(_txt)
-        st.text_area("完整结果（可复制）", _txt, height=320, key="uni_txt")
+        st.text_area("完整结果（可复制）", _txt, height=320,
+                     key=f"uni_txt_{abs(hash(_sig))}")
         _c1, _c2 = st.columns(2)
         with _c1:
             st.download_button("💾 保存（TXT）", _txt.encode("utf-8-sig"),
