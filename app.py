@@ -13970,16 +13970,21 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
         poolset = set(range(pool[0], pool[1] + 1))
         try:
             mats = _fx_matrices(data_use, b, amap, zodiac, zattrs)
-            fuse, _, _ = _fx_fuse_picks(data_use, b, 1, 10, mats)
+            fuse, _v1, _ = _fx_fuse_picks(data_use, b, 1, 10, mats)
+            fuse2 = []
+            if basis == "F12":
+                fuse2, _v2, _ = _fx_fuse_picks(data_use, b, 2, 10, mats)
         except Exception:
-            fuse = []
+            fuse, fuse2 = [], []
         F = set(fuse) & poolset
+        if basis == "F12":
+            F = F | (set(fuse2) & poolset)
         G = _fset & poolset
         K = _uni_kill_remaining(side, base_period, b, pool)
         C3 = F & G & K
         C2 = (F & G) | (F & K) | (G & K)
         U = F | G | K
-        C = {"C3": C3, "C2": C2, "U": U, "FN": F}.get(basis, C2)
+        C = {"C3": C3, "C2": C2, "U": U, "FN": F, "F12": F}.get(basis, C2)
         N = set(n10.get(b) or [])
         _totc = Counter()
         if int(hard_thresh or 0) <= 0:
@@ -14036,12 +14041,13 @@ def render_unified_calc(df_data):
         scope = st.selectbox("球位", ["7 球全算"] + [f"第{i}球" for i in range(1, 8)],
                              index=0, key="uni_scope")
     with c3:
-        _basis_lab = {"C3": "三方共有（号少·稳）",
+        _basis_lab = {"F12": "融合双深度−10不中（推荐·命中最高）",
+                      "FN": "融合单深度−10不中",
+                      "C3": "三方共有（号少·稳）",
                       "C2": "两方共有（覆盖广）",
-                      "FN": "融合−10不中（命中最高）",
                       "U": "并集（号多·命中高）"}
         basis = st.selectbox("候选口径", list(_basis_lab),
-                             index=2, format_func=lambda k: _basis_lab[k],
+                             index=0, format_func=lambda k: _basis_lab[k],
                              key="uni_basis")
     with c4:
         thr = st.selectbox("合计被杀门槛", ["不叠加", 3, 4, 5, 6],
@@ -14052,7 +14058,7 @@ def render_unified_calc(df_data):
     _c6, _c7 = st.columns([1, 3])
     with _c6:
         _ncap = st.selectbox("每球最多几个号", ["不限", "6", "8", "10", "12"],
-                             index=0, key="uni_ncap")
+                             index=3, key="uni_ncap")
     with _c7:
         st.write("")
         go = st.button("🚀 计算", type="primary", use_container_width=True,
@@ -14079,7 +14085,8 @@ def render_unified_calc(df_data):
         st.warning("参数已改，下面显示的是上一次结果；请重新点「🚀 计算」。")
     if _R:
         _basis_lab2 = {"C3": "三方共有", "C2": "两方共有",
-                       "FN": "融合−10不中", "U": "并集"}
+                       "FN": "融合单深度−10不中",
+                       "F12": "融合双深度−10不中", "U": "并集"}
         st.markdown(f"##### 基准期 **{_R['base']}**（{_R['side']}） → 目标期 **{_R['target']}**"
                     f"｜候选：{_basis_lab2.get(_R.get('basis'), '两方共有')}"
                     + ("（已开奖，可核对）" if _R.get("real") else "（未开奖，只给推荐）"))
