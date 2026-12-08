@@ -13928,6 +13928,42 @@ def _uni_link_kills(side, base_period, ball, pool):
     return killed
 
 
+# 多维「必杀」死规则：达到行数即必杀
+_UNI_KILL_RULES = {"生肖": 5, "尾数": 5, "数字五行": 7,
+                   "颜色肖": 12, "波色": 12, "福禄寿": 12, "大小肖": 12,
+                   "物象": 10, "四宝": 10, "方位": 10}
+
+
+def _uni_rules_kills(side, base_period, target, ball, pool):
+    """按用户死规则：属性触发行达到门槛，就把该杀值对应的号码列入必杀"""
+    rows = load_excel_data("升序全套.csv" if side == "升序" else "按序全套.csv", None) or []
+    killed = set()
+    try:
+        txt, blocks, _j, _sh = _multi_report_for_period(
+            target, side, ball, rows, base_period=base_period, attrs=_BT_OPEN_ATTRS)
+    except Exception:
+        return killed
+    for blk in blocks:
+        attr = blk.get("attr", "")
+        thr = _UNI_KILL_RULES.get(attr)
+        if thr is None:
+            if "相生" in attr or "相克" in attr:
+                thr = 15
+            else:
+                continue
+        for trg in (blk.get("triggers") or []):
+            if int(trg.get("ball") or ball) != ball:
+                continue
+            if int(trg.get("n") or 0) < int(thr):
+                continue
+            toks = _bt_kill_tokens(trg)
+            for x in range(pool[0], pool[1] + 1):
+                bad, _ = _bt_judge(attr, toks, _bt_actual_values(x))
+                if bad:
+                    killed.add(x)
+    return killed
+
+
 def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
                  per_ball_n=0):
     rows, data = _uni_rows_data(side)
@@ -14007,7 +14043,10 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
              "F12": F, "F123": F, "F1234": F}.get(basis, C2)
         N = set(n10.get(b) or [])
         _totc = Counter()
-        if int(hard_thresh or 0) <= 0:
+        if hard_thresh == "RULES":
+            _cnt, _dcnt = Counter(), Counter()
+            hard = _uni_rules_kills(side, base_period, target, b, pool)
+        elif int(hard_thresh or 0) <= 0:
             _cnt, _dcnt = Counter(), Counter()
             hard = set()
         else:
@@ -14076,8 +14115,8 @@ def render_unified_calc(df_data):
                              index=0, format_func=lambda k: _basis_lab[k],
                              key="uni_basis")
     with c4:
-        thr = st.selectbox("合计被杀门槛", ["不叠加", 3, 4, 5, 6],
-                           index=0, key="uni_thr")
+        thr = st.selectbox("杀号方式", ["不叠加", "按死规则（属性门槛）", 3, 4, 5, 6],
+                           index=1, key="uni_thr")
     with c5:
         topn = st.selectbox("优选球位", ["全部", "3 个", "4 个", "5 个"],
                             index=0, key="uni_topn")
@@ -14100,7 +14139,8 @@ def render_unified_calc(df_data):
 
     if go:
         with st.spinner("正在计算六个来源…"):
-            _thr_v = 0 if thr == "不叠加" else int(thr)
+            _thr_v = ("RULES" if thr == "按死规则（属性门槛）"
+                      else (0 if thr == "不叠加" else int(thr)))
             _pbn = ("AUTO" if _ncap == "按球位差异化"
                     else (0 if _ncap == "不限" else int(_ncap)))
             _res = _uni_compute(side, base, balls, hard_thresh=_thr_v,
