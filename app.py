@@ -14015,7 +14015,7 @@ def _uni_pattern_kills(data_use, ball, pool, kr=0, ka=0):
 
 def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
                  per_ball_n=0, use_n10=True, pattern_kill=0,
-                 cold_kill=0):
+                 cold_kill=0, budget=0, second_kill="none"):
     rows, data = _uni_rows_data(side)
     periods = [p for p, _ in data]
     if base_period not in periods:
@@ -14127,13 +14127,34 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
         # 先算完整候选（不截断）→ 再减 10不中 → 再减必杀 → 最后才按号数上限收缩（只减不补）
         rem = C - N - hard
         _hit_cand = len((C - N) & hard)
-        if per_ball_n == "AUTO":
+        if budget and int(budget) > 0 and str(per_ball_n) != "AUTO":
+            # 总预算分配：按各球历史命中率加权（1球/6球权重更高）
+            _w = {1: 0.79, 2: 0.62, 3: 0.53, 4: 0.50, 5: 0.54, 6: 0.77, 7: 0.56}
+            _sel = [x for x in balls]
+            _sw = sum(_w.get(x, 0.5) for x in _sel) or 1
+            _cap = max(2, int(round(int(budget) * _w.get(int(b), 0.5) / _sw)))
+        elif per_ball_n == "AUTO":
             _cap = {1: 10, 2: 15, 3: 18, 4: 18, 5: 15, 6: 10, 7: 18}.get(int(b), 0)
         else:
             _cap = int(per_ball_n or 0)
         if _cap and len(rem) > _cap:
             rem = set(sorted(rem, key=lambda x: (-_votes.get(x, 0),
                                                  -_fcnt.get(x, 0), x))[:_cap])
+        _kill2, _prot = set(), set()
+        if second_kill and second_kill != "none" and rem:
+            _sorted2 = sorted(rem, key=lambda x: (-_votes.get(x, 0),
+                                                  -_fcnt.get(x, 0), x))
+            _prot = set(_sorted2[:2])          # 票数最高的号：特别危险，保护不杀
+            _pct = {"light": 0.2, "mid": 0.3, "hard": 0.4}.get(second_kill, 0)
+            _nk = max(0, int(len(_sorted2) * _pct))
+            if _nk:
+                _kill2 |= set(_sorted2[-_nk:]) - _prot
+            if second_kill in ("mid", "hard"):
+                _kill2 |= (_cold - _prot)
+            if second_kill == "hard":
+                _kill2 |= (_pat - _prot)
+            rem = rem - _kill2
+
         a = real.get(b)
         out["balls"][b] = {
             "pool": pool, "F": sorted(F), "G": sorted(G), "K": sorted(K),
@@ -14144,6 +14165,7 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
             "totcnt": dict(_totc),
             "hit_cand": _hit_cand,
             "md": _md2, "pat": sorted(_pat), "cold": sorted(_cold),
+            "second": sorted(_kill2), "prot": sorted(_prot),
             "kill_in_cand": len(hard & C),
             "kill_in_n10": len(hard & N),
             "rem": sorted(rem), "actual": a,
@@ -14194,6 +14216,15 @@ def render_unified_calc(df_data):
             "形态杀（连开，实测极少触发）",
             ["不启用", "号码连开≥4期", "号码连开≥5期", "生肖/尾数连开≥5期"],
             index=0, key="uni_pat")
+        _second_opt = st.selectbox(
+            "二次杀号（出号后再杀，保留票数最高）",
+            ["不启用", "轻度：杀票数最低20%", "中度：30%+冷号",
+             "激进：40%+冷号+形态"],
+            index=0, key="uni_second")
+        _budget_opt = st.selectbox(
+            "总号数预算（按球位命中率分配）",
+            ["不设", "24 个", "30 个", "36 个", "48 个"], index=0,
+            key="uni_budget")
         _cold_opt = st.selectbox(
             "冷号杀（实测低错杀）",
             ["近200期最少5个", "近200期最少8个", "近200期最少10个",
@@ -14236,10 +14267,16 @@ def render_unified_calc(df_data):
                        "近200期最少8个": (200, 8),
                        "近200期最少10个": (200, 10),
                        "近50期最少5个": (50, 5)}.get(_cold_opt, 0)
+            _budget_v = {"不设": 0, "24 个": 24, "30 个": 30,
+                         "36 个": 36, "48 个": 48}.get(_budget_opt, 0)
+            _sec_v = {"不启用": "none", "轻度：杀票数最低20%": "light",
+                      "中度：30%+冷号": "mid",
+                      "激进：40%+冷号+形态": "hard"}.get(_second_opt, "none")
             _res = _uni_compute(side, base, balls, hard_thresh=_thr_v,
                                 basis=basis, per_ball_n=_pbn,
                                 use_n10=_use_n10, pattern_kill=_pat_v,
-                                cold_kill=_cold_v)
+                                cold_kill=_cold_v, budget=_budget_v,
+                                second_kill=_sec_v)
         if _res.get("error"):
             st.error(_res["error"])
         else:
@@ -14290,6 +14327,7 @@ def render_unified_calc(df_data):
                 "多维必杀": "、".join(f"{x:02d}" for x in d.get("MD", [])) or "—",
                 "形态杀": "、".join(f"{x:02d}" for x in d.get("pat", [])) or "—",
                 "冷号杀": "、".join(f"{x:02d}" for x in d.get("cold", [])) or "—",
+                "二次杀": "、".join(f"{x:02d}" for x in d.get("second", [])) or "—",
                 "必杀中候选": d.get("kill_in_cand", 0),
                 "必杀中10不中": d.get("kill_in_n10", 0),
                 "深度杀": "、".join(f"{x:02d}" for x in d["D"]) or "—",
@@ -14348,6 +14386,11 @@ def render_unified_calc(df_data):
             else:
                 _txt.append("    → 多维必杀（按死规则）："
                             + "、".join(f"{x:02d}" for x in d["hard"]))
+            if d.get("second"):
+                _txt.append("  二次杀（尾刀）："
+                            + "、".join(f"{x:02d}" for x in d["second"])
+                            + ("　保护：" + "、".join(f"{x:02d}" for x in d["prot"])
+                               if d.get("prot") else ""))
             if d.get("cold"):
                 _txt.append("  冷号杀（近 "
                             + str(_cold_opt) + "）："
