@@ -13958,7 +13958,7 @@ def _uni_link_kills(side, base_period, ball, pool):
 
 
 # 结果结构版本：改结构时 +1，旧结果自动作废
-_UNI_VER = "2026-12-08a"
+_UNI_VER = "2026-12-08b"
 
 # 多维「必杀」死规则：达到行数即必杀
 _UNI_KILL_RULES = {"生肖": 5, "尾数": 5, "数字五行": 7,
@@ -14140,7 +14140,8 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
             "C": sorted(C), "C3": sorted(C3), "C2": sorted(C2),
             "U": sorted(U), "N": sorted(N),
             "MD": MD, "MDcnt": dict(_cnt), "D": D,
-            "hard": sorted(hard), "totcnt": dict(_totc),
+            "hard": sorted(hard), "kill_rules": sorted(_rules_kill),
+            "totcnt": dict(_totc),
             "hit_cand": _hit_cand,
             "md": _md2, "pat": sorted(_pat), "cold": sorted(_cold),
             "kill_in_cand": len(hard & C),
@@ -14380,8 +14381,11 @@ def render_unified_calc(df_data):
                 except Exception as _e2:
                     _bad2.append(f"第{_b2}球 复核失败：{_e2}")
                     continue
+                _old_rules = _d2.get("kill_rules")
+                if _old_rules is None:
+                    _old_rules = _d2.get("MD") or []
                 if (_m2.get("n") != (_d2.get("md") or {}).get("n")
-                        or len(_r2) != len(_d2.get("hard") or [])):
+                        or sorted(_r2) != sorted(_old_rules)):
                     _bad2.append(
                         f"第{_b2}球 不一致：本次触发{_m2.get('n')}条/必杀"
                         f"{len(_r2)}个，原结果触发{( _d2.get('md') or {}).get('n')}条"
@@ -14489,6 +14493,30 @@ def _maint_md5(path):
 def _maint_selfcheck(run_tests=True):
     import subprocess, sys, os
     chk = []
+    if _MAINT_CLOUD:
+        chk.append(("运行环境", "Streamlit Cloud", _MAINT_SELF))
+        try:
+            with open(_MAINT_SELF, encoding="utf-8") as _f:
+                compile(_f.read(), _MAINT_SELF, "exec")
+            chk.append(("编译当前 app.py", "通过", ""))
+        except SyntaxError as _e:
+            chk.append(("编译当前 app.py", "失败", f"第{_e.lineno}行: {_e.msg}"))
+        except Exception as _e:
+            chk.append(("编译当前 app.py", "异常", str(_e)[:200]))
+        try:
+            _rows = load_excel_data("升序全套.csv", None) or []
+            _r = _rows[2]
+            chk.append(("升序最新期", f"{_r[213]}{_r[0]}{_r[1]}{_r[2]}", len(_rows)))
+        except Exception as _e:
+            chk.append(("升序最新期", "读取失败", str(_e)[:200]))
+        try:
+            _rows2 = load_excel_data("按序全套.csv", None) or []
+            _r2 = _rows2[2]
+            chk.append(("按序最新期", f"{_r2[213]}{_r2[0]}{_r2[1]}{_r2[2]}", len(_rows2)))
+        except Exception as _e:
+            chk.append(("按序最新期", "读取失败", str(_e)[:200]))
+        chk.append(("本地路径/重启", "云端不可用（正常）", "改代码请走 GitHub 推送"))
+        return chk
     ws, prod = _MAINT_WS, _MAINT_PROD
     src = os.path.join(ws, "app_dl.py")
     dst = os.path.join(prod, "app.py")
@@ -14645,6 +14673,85 @@ def _maint_code_context(text, max_chars=9000):
     return "\n\n".join(out), path
 
 
+_MAINT_AGENT_SYS = """你是这套系统的维护使者，必须像资深工程师一样“先查证、再结论”。
+你每一轮只能输出一个 JSON（不要任何多余文字）：
+{"action":"search","pattern":"<正则>"}           搜索源码，返回行号
+{"action":"read","term":"<关键词>","context":60}   读取关键词所在函数附近代码
+{"action":"read_lines","start":100,"end":160}     读指定行区间
+{"action":"final","answer":"<结论/根因/修复/验证/回滚>","patches":[{"file":"...","old":"...","new":"..."}]}
+规则：最多 4 轮；先用 search/read 核实真实代码，不许凭空猜；不确定就说明缺什么；
+不许改死规则；补丁 old 必须是文件里唯一存在的片段。"""
+
+
+def _maint_search_src(src, pat, limit=30):
+    import re as _re
+    try:
+        rx = _re.compile(pat)
+    except Exception as _e:
+        return f"正则无效：{_e}"
+    out = []
+    for i, line in enumerate(src.splitlines(), 1):
+        if rx.search(line):
+            out.append(f"{i}: {line.strip()[:220]}")
+        if len(out) >= limit:
+            out.append("…（已截断）")
+            break
+    return "\n".join(out) or "无匹配"
+
+
+def _maint_read_src(src, term, ctx=60):
+    lines = src.splitlines()
+    for i, line in enumerate(lines):
+        if term and term in line:
+            a, b = max(0, i - ctx), min(len(lines), i + ctx)
+            return "\n".join(f"{j + 1}: {lines[j]}" for j in range(a, b))[:8000]
+    return f"未找到关键词：{term}"
+
+
+def _maint_read_lines(src, start, end):
+    lines = src.splitlines()
+    a = max(0, int(start) - 1)
+    b = min(len(lines), int(end))
+    return "\n".join(f"{j + 1}: {lines[j]}" for j in range(a, b))[:8000]
+
+
+def _maint_agent(err, chk, rounds=4):
+    """多轮诊断：模型自己决定 search/read，最后给结论与补丁"""
+    import json as _json
+    src, path = _maint_source()
+    if not src:
+        return "读不到当前 app.py 源码，无法深入诊断。", [], []
+    ctx = "\n".join(f"- {a}: {b} {c}" for a, b, c in chk)
+    base = (f"【运行环境】{'云端 Streamlit Cloud' if _MAINT_CLOUD else '本地 Windows'}｜文件 {path}\n"
+            f"【用户报错】\n{err or '(未填写)'}\n【自检】\n{ctx}\n")
+    transcript, trace = base, []
+    for r in range(1, rounds + 1):
+        ask = transcript + f"\n这是第 {r} 轮，请只输出一个 JSON 动作。"
+        try:
+            raw = call_deepseek_api(ask, _MAINT_AGENT_SYS)
+        except Exception as e:
+            return f"模型调用失败：{e}", [], trace
+        try:
+            obj = _json.loads(raw[raw.index("{"):raw.rindex("}") + 1])
+        except Exception:
+            return raw, [], trace
+        act = obj.get("action")
+        if act == "final":
+            return (obj.get("answer") or raw), (obj.get("patches") or []), trace
+        if act == "search":
+            res = _maint_search_src(src, obj.get("pattern", ""))
+        elif act == "read":
+            res = _maint_read_src(src, obj.get("term", ""),
+                                  int(obj.get("context") or 60))
+        elif act == "read_lines":
+            res = _maint_read_lines(src, obj.get("start", 1), obj.get("end", 80))
+        else:
+            res = "未知动作，请重新输出 JSON。"
+        trace.append((act, obj, res[:1500]))
+        transcript += (f"\n【第{r}轮动作】{act} {obj}\n【结果】\n{res[:6000]}\n")
+    return "已达最大轮数，未给出最终结论。", [], trace
+
+
 def render_maintenance(df_data):
     import json as _json
     st.title("🛠️ 维护使者")
@@ -14680,6 +14787,18 @@ def render_maintenance(df_data):
                 st.session_state["maint_ctx"] = _q
             except Exception as _e:
                 st.error(f"调用模型失败：{_e}")
+
+        if st.button("🤖 深度诊断（多轮查源码，最多 4 轮）", key="maint_deep"):
+            with st.spinner("正在多轮查证…"):
+                _ans2, _pts2, _trace2 = _maint_agent(err, _maint_selfcheck(False))
+            st.markdown(_ans2 or "（无结论）")
+            if _pts2:
+                st.session_state["maint_patches"] = _pts2
+                st.session_state["maint_note"] = "深度诊断生成的补丁"
+            for _i2, (_a2, _o2, _r2) in enumerate(_trace2, 1):
+                with st.expander(f"第{_i2}轮：{_a2} {str(_o2)[:80]}"):
+                    st.code(_r2)
+            st.session_state["maint_last"] = _ans2 or ""
 
         if st.session_state.get("maint_ctx"):
             _cf1, _cf2 = st.columns(2)
