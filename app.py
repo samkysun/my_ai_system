@@ -14014,7 +14014,8 @@ def _uni_pattern_kills(data_use, ball, pool, kr=0, ka=0):
 
 
 def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
-                 per_ball_n=0, use_n10=True, pattern_kill=0):
+                 per_ball_n=0, use_n10=True, pattern_kill=0,
+                 cold_kill=0):
     rows, data = _uni_rows_data(side)
     periods = [p for p, _ in data]
     if base_period not in periods:
@@ -14106,6 +14107,15 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
             _totc = Counter(_cnt)
             _totc.update(_dcnt)
             hard = {x for x, v in _totc.items() if v >= hard_thresh}
+        _cold = set()
+        if cold_kill and isinstance(cold_kill, (tuple, list)):
+            _w, _k = int(cold_kill[0]), int(cold_kill[1])
+            if len(data_use) >= _w:
+                _c = Counter(int(r[1][b - 1]) for r in data_use[-_w:])
+                _cand = sorted(range(pool[0], pool[1] + 1),
+                               key=lambda x: (_c.get(x, 0), x))[:_k]
+                _cold = set(_cand)
+                hard = set(hard) | _cold
         _pat = set()
         if pattern_kill:
             _kr = 4 if pattern_kill == "R4" else (5 if pattern_kill == "R5" else 0)
@@ -14132,7 +14142,7 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
             "MD": MD, "MDcnt": dict(_cnt), "D": D,
             "hard": sorted(hard), "totcnt": dict(_totc),
             "hit_cand": _hit_cand,
-            "md": _md2, "pat": sorted(_pat),
+            "md": _md2, "pat": sorted(_pat), "cold": sorted(_cold),
             "kill_in_cand": len(hard & C),
             "kill_in_n10": len(hard & N),
             "rem": sorted(rem), "actual": a,
@@ -14183,6 +14193,11 @@ def render_unified_calc(df_data):
             "形态杀（连开，实测极少触发）",
             ["不启用", "号码连开≥4期", "号码连开≥5期", "生肖/尾数连开≥5期"],
             index=0, key="uni_pat")
+        _cold_opt = st.selectbox(
+            "冷号杀（实测低错杀）",
+            ["不启用", "近100期最少5个", "近200期最少5个",
+             "近200期最少8个", "近50期最少5个"],
+            index=0, key="uni_cold")
     with c5:
         topn = st.selectbox("优选球位", ["全部", "3 个", "4 个", "5 个"],
                             index=0, key="uni_topn")
@@ -14214,9 +14229,15 @@ def render_unified_calc(df_data):
             _pat_v = {"不启用": 0, "号码连开≥4期": "R4",
                       "号码连开≥5期": "R5",
                       "生肖/尾数连开≥5期": "A5"}.get(_pat_opt, 0)
+            _cold_v = {"不启用": 0,
+                       "近100期最少5个": (100, 5),
+                       "近200期最少5个": (200, 5),
+                       "近200期最少8个": (200, 8),
+                       "近50期最少5个": (50, 5)}.get(_cold_opt, 0)
             _res = _uni_compute(side, base, balls, hard_thresh=_thr_v,
                                 basis=basis, per_ball_n=_pbn,
-                                use_n10=_use_n10, pattern_kill=_pat_v)
+                                use_n10=_use_n10, pattern_kill=_pat_v,
+                                cold_kill=_cold_v)
         if _res.get("error"):
             st.error(_res["error"])
         else:
@@ -14266,6 +14287,7 @@ def render_unified_calc(df_data):
                          f"{len(d.get('MD', []))}个"),
                 "多维必杀": "、".join(f"{x:02d}" for x in d.get("MD", [])) or "—",
                 "形态杀": "、".join(f"{x:02d}" for x in d.get("pat", [])) or "—",
+                "冷号杀": "、".join(f"{x:02d}" for x in d.get("cold", [])) or "—",
                 "必杀中候选": d.get("kill_in_cand", 0),
                 "必杀中10不中": d.get("kill_in_n10", 0),
                 "深度杀": "、".join(f"{x:02d}" for x in d["D"]) or "—",
@@ -14324,6 +14346,10 @@ def render_unified_calc(df_data):
             else:
                 _txt.append("    → 多维必杀（按死规则）："
                             + "、".join(f"{x:02d}" for x in d["hard"]))
+            if d.get("cold"):
+                _txt.append("  冷号杀（近 "
+                            + str(_cold_opt) + "）："
+                            + "、".join(f"{x:02d}" for x in d["cold"]))
             if d.get("pat"):
                 _txt.append("  形态杀（连开）："
                             + "、".join(f"{x:02d}" for x in d["pat"]))
