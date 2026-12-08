@@ -13971,20 +13971,25 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
         try:
             mats = _fx_matrices(data_use, b, amap, zodiac, zattrs)
             fuse, _v1, _ = _fx_fuse_picks(data_use, b, 1, 10, mats)
-            fuse2 = []
-            if basis == "F12":
+            fuse2, fuse3 = [], []
+            if basis in ("F12", "F123"):
                 fuse2, _v2, _ = _fx_fuse_picks(data_use, b, 2, 10, mats)
+            if basis == "F123":
+                fuse3, _v3, _ = _fx_fuse_picks(data_use, b, 3, 10, mats)
         except Exception:
-            fuse, fuse2 = [], []
+            fuse, fuse2, fuse3 = [], [], []
         F = set(fuse) & poolset
-        if basis == "F12":
+        if basis in ("F12", "F123"):
             F = F | (set(fuse2) & poolset)
+        if basis == "F123":
+            F = F | (set(fuse3) & poolset)
         G = _fset & poolset
         K = _uni_kill_remaining(side, base_period, b, pool)
         C3 = F & G & K
         C2 = (F & G) | (F & K) | (G & K)
         U = F | G | K
-        C = {"C3": C3, "C2": C2, "U": U, "FN": F, "F12": F}.get(basis, C2)
+        C = {"C3": C3, "C2": C2, "U": U, "FN": F,
+             "F12": F, "F123": F}.get(basis, C2)
         N = set(n10.get(b) or [])
         _totc = Counter()
         if int(hard_thresh or 0) <= 0:
@@ -14041,7 +14046,8 @@ def render_unified_calc(df_data):
         scope = st.selectbox("球位", ["7 球全算"] + [f"第{i}球" for i in range(1, 8)],
                              index=0, key="uni_scope")
     with c3:
-        _basis_lab = {"F12": "融合双深度−10不中（推荐·命中最高）",
+        _basis_lab = {"F123": "融合三深度−10不中（推荐·命中最高）",
+                      "F12": "融合双深度−10不中",
                       "FN": "融合单深度−10不中",
                       "C3": "三方共有（号少·稳）",
                       "C2": "两方共有（覆盖广）",
@@ -14086,7 +14092,8 @@ def render_unified_calc(df_data):
     if _R:
         _basis_lab2 = {"C3": "三方共有", "C2": "两方共有",
                        "FN": "融合单深度−10不中",
-                       "F12": "融合双深度−10不中", "U": "并集"}
+                       "F12": "融合双深度−10不中",
+                       "F123": "融合三深度−10不中", "U": "并集"}
         st.markdown(f"##### 基准期 **{_R['base']}**（{_R['side']}） → 目标期 **{_R['target']}**"
                     f"｜候选：{_basis_lab2.get(_R.get('basis'), '两方共有')}"
                     + ("（已开奖，可核对）" if _R.get("real") else "（未开奖，只给推荐）"))
