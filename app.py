@@ -14140,11 +14140,21 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
         if _cap and len(rem) > _cap:
             rem = set(sorted(rem, key=lambda x: (-_votes.get(x, 0),
                                                  -_fcnt.get(x, 0), x))[:_cap])
+        # 危险度（相对信号分 0-100，不是真实开奖概率）
+        _vmax = max([_votes.get(x, 0) for x in poolset] or [1]) or 1
+        _fmax = max([_fcnt.get(x, 0) for x in poolset] or [1]) or 1
+        _score = {}
+        for _x in poolset:
+            _score[_x] = round(100 * (0.7 * _votes.get(_x, 0) / _vmax
+                                      + 0.3 * _fcnt.get(_x, 0) / _fmax), 1)
+        _d_super = sorted(x for x in rem if _score[x] >= 80)
+        _d_risk = sorted(x for x in rem if 60 <= _score[x] < 80)
+
         _kill2, _prot = set(), set()
         if second_kill and second_kill != "none" and rem:
             _sorted2 = sorted(rem, key=lambda x: (-_votes.get(x, 0),
                                                   -_fcnt.get(x, 0), x))
-            _prot = set(_sorted2[:2])          # 票数最高的号：特别危险，保护不杀
+            _prot = set(_d_super) | set(_sorted2[:2])  # 特别危险号保护不杀
             _pct = {"light": 0.2, "mid": 0.3, "hard": 0.4}.get(second_kill, 0)
             _nk = max(0, int(len(_sorted2) * _pct))
             if _nk:
@@ -14166,6 +14176,7 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
             "hit_cand": _hit_cand,
             "md": _md2, "pat": sorted(_pat), "cold": sorted(_cold),
             "second": sorted(_kill2), "prot": sorted(_prot),
+            "score": _score, "d_super": _d_super, "d_risk": _d_risk,
             "kill_in_cand": len(hard & C),
             "kill_in_n10": len(hard & N),
             "rem": sorted(rem), "actual": a,
@@ -14328,6 +14339,10 @@ def render_unified_calc(df_data):
                 "形态杀": "、".join(f"{x:02d}" for x in d.get("pat", [])) or "—",
                 "冷号杀": "、".join(f"{x:02d}" for x in d.get("cold", [])) or "—",
                 "二次杀": "、".join(f"{x:02d}" for x in d.get("second", [])) or "—",
+                "危险标记": ("特别:" + "、".join(f"{x:02d}" for x in d.get("d_super", []))
+                             if d.get("d_super") else "")
+                            + ("　危险:" + "、".join(f"{x:02d}" for x in d.get("d_risk", []))
+                               if d.get("d_risk") else "") or "—",
                 "必杀中候选": d.get("kill_in_cand", 0),
                 "必杀中10不中": d.get("kill_in_n10", 0),
                 "深度杀": "、".join(f"{x:02d}" for x in d["D"]) or "—",
@@ -14386,6 +14401,16 @@ def render_unified_calc(df_data):
             else:
                 _txt.append("    → 多维必杀（按死规则）："
                             + "、".join(f"{x:02d}" for x in d["hard"]))
+            if d.get("d_super") or d.get("d_risk"):
+                _txt.append("  危险标记（相对信号分，不是开奖概率）：")
+                if d.get("d_super"):
+                    _txt.append("    特别危险（≥80）："
+                                + "、".join(f"{x:02d}（{d['score'][x]:.0f}）"
+                                           for x in d["d_super"]))
+                if d.get("d_risk"):
+                    _txt.append("    危险（60-79）："
+                                + "、".join(f"{x:02d}（{d['score'][x]:.0f}）"
+                                           for x in d["d_risk"]))
             if d.get("second"):
                 _txt.append("  二次杀（尾刀）："
                             + "、".join(f"{x:02d}" for x in d["second"])
