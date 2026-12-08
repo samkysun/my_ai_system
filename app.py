@@ -4300,7 +4300,8 @@ def render_multi_analysis(df_data):
                     _store = {"base": str(_bt_base), "period": _bt_rep,
                               "order": _bt_order, "file": selected_file_type,
                               "has_actual": _iP >= 2, "balls": [], "sig": _bt_sig,
-                              "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+                              "ver": _UNI_VER,
+           "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
                     _audit_n, _audit_bad = 0, []
                     _ra2, _fa2 = _scan_build_runner()
 
@@ -13954,6 +13955,9 @@ def _uni_link_kills(side, base_period, ball, pool):
     return killed
 
 
+# 结果结构版本：改结构时 +1，旧结果自动作废
+_UNI_VER = "2026-12-08a"
+
 # 多维「必杀」死规则：达到行数即必杀
 _UNI_KILL_RULES = {"生肖": 5, "尾数": 5, "数字五行": 7,
                    "颜色肖": 12, "波色": 12, "福禄寿": 12, "大小肖": 12,
@@ -14033,6 +14037,7 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
            "per_ball_n": (per_ball_n if per_ball_n == "AUTO"
                           else int(per_ball_n or 0)),
            "freq": sorted(_fset), "balls": {}, "real": real,
+           "ver": _UNI_VER,
            "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
     for b in balls:
         pool = ((1, 49) if side == "按序" else _UNI_P[b])
@@ -14189,6 +14194,9 @@ def render_unified_calc(df_data):
 
     _sig = f"{side}|{base}|{scope}|{thr}|{basis}|{topn}|{_ncap}|{_adv}"
     _R = st.session_state.get("uni_res")
+    if _R and _R.get("ver") != _UNI_VER:
+        st.warning("检测到旧版本结果（缺少多维明细字段），已作废，请重新点「🚀 计算」。")
+        _R = None
     if _R and st.session_state.get("uni_sig") != _sig:
         st.warning("参数已改（口径/期数/号数上限），旧结果已隐藏，请重新点「🚀 计算」。")
         _R = None
