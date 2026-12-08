@@ -14649,111 +14649,51 @@ def _maint_source():
     return "", ""
 
 
-def _maint_code_context(text, max_chars=9000):
-    """按报错里出现的函数名，截取相关函数源码，供补丁模型定位 old 片段"""
+def _maint_code_context(text, max_chars=12000):
+    """按关键词/函数名挑相关函数源码；挑不到就给核心函数 + 全量函数索引"""
     import re as _re
     src, path = _maint_source()
     if not src:
         return "", ""
-    keys = set(_re.findall(r"[A-Za-z_][A-Za-z0-9_]{3,}", text or ""))
-    blocks = []
+    lines = src.splitlines()
+    blocks, index = [], []
     cur_name, buf, start = None, [], 0
-    for i, line in enumerate(src.splitlines(), 1):
+    for i, line in enumerate(lines, 1):
         m = _re.match(r"(def|class)\s+([A-Za-z_][A-Za-z0-9_]*)", line)
         if m:
-            if cur_name and cur_name in keys:
+            if cur_name:
                 blocks.append((cur_name, start, "\n".join(buf)))
             cur_name, buf, start = m.group(2), [line], i
+            index.append(f"{i}: {line.strip()[:100]}")
         elif cur_name:
             buf.append(line)
-    if cur_name and cur_name in keys:
+    if cur_name:
         blocks.append((cur_name, start, "\n".join(buf)))
-    out, used = [], 0
+
+    keys = set(_re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", text or ""))
+    scored = []
     for name, ln, body in blocks:
+        sc = 0
+        if name in keys:
+            sc += 5
+        for k in keys:
+            if len(k) >= 4 and k in body:
+                sc += 1
+        scored.append((sc, name, ln, body))
+    scored.sort(key=lambda z: -z[0])
+    picked = [b for b in scored if b[0] > 0][:6]
+    if not picked:
+        default = {"_uni_compute", "_uni_multi_detail", "_uni_rules_kills",
+                   "render_maintenance", "_maint_apply"}
+        picked = [b for b in scored if b[1] in default][:6]
+    out, used = [], 0
+    out.append("【函数索引】\n" + "\n".join(index[:400]))
+    for sc, name, ln, body in picked:
         if used + len(body) > max_chars:
             continue
-        out.append(f"# ---- {name}（第{ln}行起）----\n{body}")
+        out.append(f"\n# ---- {name}（第{ln}行起）----\n{body}")
         used += len(body)
-    return "\n\n".join(out), path
-
-
-_MAINT_AGENT_SYS = """你是这套系统的维护使者，必须像资深工程师一样“先查证、再结论”。
-你每一轮只能输出一个 JSON（不要任何多余文字）：
-{"action":"search","pattern":"<正则>"}           搜索源码，返回行号
-{"action":"read","term":"<关键词>","context":60}   读取关键词所在函数附近代码
-{"action":"read_lines","start":100,"end":160}     读指定行区间
-{"action":"final","answer":"<结论/根因/修复/验证/回滚>","patches":[{"file":"...","old":"...","new":"..."}]}
-规则：最多 4 轮；先用 search/read 核实真实代码，不许凭空猜；不确定就说明缺什么；
-不许改死规则；补丁 old 必须是文件里唯一存在的片段。"""
-
-
-def _maint_search_src(src, pat, limit=30):
-    import re as _re
-    try:
-        rx = _re.compile(pat)
-    except Exception as _e:
-        return f"正则无效：{_e}"
-    out = []
-    for i, line in enumerate(src.splitlines(), 1):
-        if rx.search(line):
-            out.append(f"{i}: {line.strip()[:220]}")
-        if len(out) >= limit:
-            out.append("…（已截断）")
-            break
-    return "\n".join(out) or "无匹配"
-
-
-def _maint_read_src(src, term, ctx=60):
-    lines = src.splitlines()
-    for i, line in enumerate(lines):
-        if term and term in line:
-            a, b = max(0, i - ctx), min(len(lines), i + ctx)
-            return "\n".join(f"{j + 1}: {lines[j]}" for j in range(a, b))[:8000]
-    return f"未找到关键词：{term}"
-
-
-def _maint_read_lines(src, start, end):
-    lines = src.splitlines()
-    a = max(0, int(start) - 1)
-    b = min(len(lines), int(end))
-    return "\n".join(f"{j + 1}: {lines[j]}" for j in range(a, b))[:8000]
-
-
-def _maint_agent(err, chk, rounds=4):
-    """多轮诊断：模型自己决定 search/read，最后给结论与补丁"""
-    import json as _json
-    src, path = _maint_source()
-    if not src:
-        return "读不到当前 app.py 源码，无法深入诊断。", [], []
-    ctx = "\n".join(f"- {a}: {b} {c}" for a, b, c in chk)
-    base = (f"【运行环境】{'云端 Streamlit Cloud' if _MAINT_CLOUD else '本地 Windows'}｜文件 {path}\n"
-            f"【用户报错】\n{err or '(未填写)'}\n【自检】\n{ctx}\n")
-    transcript, trace = base, []
-    for r in range(1, rounds + 1):
-        ask = transcript + f"\n这是第 {r} 轮，请只输出一个 JSON 动作。"
-        try:
-            raw = call_deepseek_api(ask, _MAINT_AGENT_SYS)
-        except Exception as e:
-            return f"模型调用失败：{e}", [], trace
-        try:
-            obj = _json.loads(raw[raw.index("{"):raw.rindex("}") + 1])
-        except Exception:
-            return raw, [], trace
-        act = obj.get("action")
-        if act == "final":
-            return (obj.get("answer") or raw), (obj.get("patches") or []), trace
-        if act == "search":
-            res = _maint_search_src(src, obj.get("pattern", ""))
-        elif act == "read":
-            res = _maint_read_src(src, obj.get("term", ""),
-                                  int(obj.get("context") or 60))
-        elif act == "read_lines":
-            res = _maint_read_lines(src, obj.get("start", 1), obj.get("end", 80))
-        else:
-            res = "未知动作，请重新输出 JSON。"
-        trace.append((act, obj, res[:1500]))
-        transcript += (f"\n【第{r}轮动作】{act} {obj}\n【结果】\n{res[:6000]}\n")
-    return "已达最大轮数，未给出最终结论。", [], trace
+    return "\n".join(out), path
 
 
 def render_maintenance(df_data):
