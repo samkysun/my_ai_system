@@ -14384,6 +14384,10 @@ def render_unified_calc(df_data):
                 _old_rules = _d2.get("kill_rules")
                 if _old_rules is None:
                     _old_rules = _d2.get("MD") or []
+                _diff2 = set(_r2) ^ set(_old_rules)
+                _cold2 = set(_d2.get("cold") or [])
+                if _diff2 and _diff2 <= _cold2:
+                    continue  # 差异只来自冷号杀，属正常口径
                 if (_m2.get("n") != (_d2.get("md") or {}).get("n")
                         or sorted(_r2) != sorted(_old_rules)):
                     _bad2.append(
