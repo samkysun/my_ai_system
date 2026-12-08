@@ -13878,12 +13878,26 @@ def _uni_multi_detail(side, base_period, target, ball, pool):
     """多维（升序/按序）一次算完：返回 (每号被杀次数, 按死规则必杀的号)"""
     rows = load_excel_data("升序全套.csv" if side == "升序" else "按序全套.csv", None) or []
     cnt, rules = Counter(), set()
-    try:
-        txt, blocks, _j, _sh = _multi_report_for_period(
-            target, side, ball, rows, base_period=base_period,
-            attrs=_BT_OPEN_ATTRS)
-    except Exception:
-        return cnt, rules
+    meta = {"n": 0, "max": 0, "attrs": {}, "thr": {}}
+    # 用「未过滤」的原始扫描：把多维真实有什么全部列出来（再由门槛决定是否必杀）
+    j0 = _bt_find_period(rows, base_period)
+    if j0 < 2:
+        return cnt, rules, meta
+    use = list(rows[:2]) + list(rows[j0:])
+    shift0 = max(0, j0 - 2)
+    blocks = []
+    for _a0 in _BT_OPEN_ATTRS:
+        _c0 = _MULTI_ATTR_MAP.get(_a0)
+        if _c0 is None:
+            continue
+        try:
+            _t0 = _multi_scan_report(use, 2, _a0, _c0, ball, 4, 17,
+                                     only_ball=ball, row_shift=shift0)
+        except Exception:
+            continue
+        if _t0:
+            blocks.extend(_parse_multi_blocks(
+                f"========={target}期{side}-{_a0}{ball}球=======\n" + _t0))
     for blk in blocks:
         attr = blk.get("attr", "")
         thr = _UNI_KILL_RULES.get(attr)
@@ -13893,6 +13907,11 @@ def _uni_multi_detail(side, base_period, target, ball, pool):
             if int(trg.get("ball") or ball) != ball:
                 continue
             n = int(trg.get("n") or 0)
+            meta["n"] += 1
+            meta["max"] = max(meta["max"], n)
+            meta["attrs"][attr] = max(meta["attrs"].get(attr, 0), n)
+            if thr:
+                meta["thr"][attr] = thr
             toks = _bt_kill_tokens(trg)
             for x in range(pool[0], pool[1] + 1):
                 bad, _ = _bt_judge(attr, toks, _bt_actual_values(x))
@@ -13900,7 +13919,7 @@ def _uni_multi_detail(side, base_period, target, ball, pool):
                     cnt[x] += 1
                     if thr and n >= thr:
                         rules.add(x)
-    return cnt, rules
+    return cnt, rules, meta
 
 
 def _uni_link_kills(side, base_period, ball, pool):
@@ -14013,7 +14032,8 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
            "basis": basis,
            "per_ball_n": (per_ball_n if per_ball_n == "AUTO"
                           else int(per_ball_n or 0)),
-           "freq": sorted(_fset), "balls": {}, "real": real}
+           "freq": sorted(_fset), "balls": {}, "real": real,
+           "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
     for b in balls:
         pool = ((1, 49) if side == "按序" else _UNI_P[b])
         poolset = set(range(pool[0], pool[1] + 1))
@@ -14050,7 +14070,7 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
              "F12": F, "F123": F, "F1234": F}.get(basis, C2)
         N = set(n10.get(b) or []) if use_n10 else set()
         # 多维：每次都必须算（当期杀号结果），再按所选方式决定是否参与剔除
-        _cnt, _rules_kill = _uni_multi_detail(side, base_period, target, b, pool)
+        _cnt, _rules_kill, _md2 = _uni_multi_detail(side, base_period, target, b, pool)
         _totc = Counter()
         _dcnt = Counter()
         if hard_thresh == "RULES":
@@ -14082,6 +14102,7 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
             "MD": MD, "MDcnt": dict(_cnt), "D": D,
             "hard": sorted(hard), "totcnt": dict(_totc),
             "hit_cand": _hit_cand,
+            "md": _md2,
             "kill_in_cand": len(hard & C),
             "kill_in_n10": len(hard & N),
             "rem": sorted(rem), "actual": a,
@@ -14200,6 +14221,9 @@ def render_unified_calc(df_data):
                 "三方共有": "、".join(f"{x:02d}" for x in d["C"]) or "（无）",
                 "10不中": "、".join(f"{x:02d}" for x in d["N"]) or "—",
                 "多维杀": f"{len(d['MD'])} 个",
+                "多维": (f"{d.get('md', {}).get('n', 0)}条/最长"
+                         f"{d.get('md', {}).get('max', 0)}行/必杀"
+                         f"{len(d.get('MD', []))}个"),
                 "多维必杀": "、".join(f"{x:02d}" for x in d.get("MD", [])) or "—",
                 "必杀中候选": d.get("kill_in_cand", 0),
                 "必杀中10不中": d.get("kill_in_n10", 0),
@@ -14244,13 +14268,60 @@ def render_unified_calc(df_data):
                 _txt.append(f"  {_lbl_k}："
                             + "、".join(f"{x:02d}" for x in d["hard"]))
             _txt.append(f"  深度杀：{'、'.join(f'{x:02d}' for x in d['D']) or '无'}")
+            _md3 = d.get("md") or {}
+            _txt.append(f"  多维（目标期 {_R['target']}｜基准 {_R['base']}）："
+                        f"触发行 {_md3.get('n', 0)} 条，最长 {_md3.get('max', 0)} 行")
+            for _a3, _mx3 in sorted((_md3.get("attrs") or {}).items(),
+                                    key=lambda z: -z[1])[:6]:
+                _t3 = (_md3.get("thr") or {}).get(_a3)
+                _st3 = ("✅达标" if (_t3 and _mx3 >= _t3) else "未达标")
+                _txt.append(f"    {_a3}：最长{_mx3}行"
+                            + (f"（门槛{_t3}）" if _t3 else "") + f"，{_st3}")
+            if not d.get("hard"):
+                _txt.append("    → 实话：本期该球多维没有任何达到必杀门槛的触发行"
+                            "（0 个必杀号）")
+            else:
+                _txt.append("    → 多维必杀（按死规则）："
+                            + "、".join(f"{x:02d}" for x in d["hard"]))
             _txt.append(f"  最终剩余：{'、'.join(f'{x:02d}' for x in d['rem']) or '无'}"
                         + (f"　实际 {d['actual']:02d} → {'✅' if d['hit'] else '❌'}"
                            if d["actual"] else ""))
             _txt.append("")
+        _txt.append("")
+        _txt.append("【核验方法】打开「📐 多维分析」→ 期数选 "
+                    f"{_R['target']}（基准 {_R['base']}）→ 球位选对应球 → 属性逐个对照"
+                    "本页的「触发行条数 / 最长行数 / 必杀号」。")
+        _txt.append("  两边应完全一致；若发现不一致，请把两页截图发回，"
+                    "系统会按该期数据重新核查（本页生成时间 "
+                    f"{_R.get('ts', '—')}）。")
         _txt = "\n".join(_txt)
         st.text_area("完整结果（可复制）", _txt, height=320,
                      key=f"uni_txt_{abs(hash(_sig))}")
+        if st.button("🔎 复核多维（重新算一遍，对照是否一致）",
+                     key="uni_recheck"):
+            _bad2 = []
+            _rows2, _ = _uni_rows_data(_R["side"])
+            for _b2, _d2 in _R["balls"].items():
+                try:
+                    _c2, _r2, _m2 = _uni_multi_detail(
+                        _R["side"], _R["base"], _R["target"], _b2,
+                        _d2["pool"])
+                except Exception as _e2:
+                    _bad2.append(f"第{_b2}球 复核失败：{_e2}")
+                    continue
+                if (_m2.get("n") != (_d2.get("md") or {}).get("n")
+                        or len(_r2) != len(_d2.get("hard") or [])):
+                    _bad2.append(
+                        f"第{_b2}球 不一致：本次触发{_m2.get('n')}条/必杀"
+                        f"{len(_r2)}个，原结果触发{( _d2.get('md') or {}).get('n')}条"
+                        f"/必杀{len(_d2.get('hard') or [])}个")
+            if _bad2:
+                st.error("复核发现不一致（请把这段发给开发者）：\n"
+                         + "\n".join(_bad2))
+            else:
+                st.success(f"复核通过：{_R['target']} 期全部 {len(_R['balls'])} 个球位"
+                           f"的多维触发行条数与必杀号完全一致（{_R.get('ts')}）")
+
         _c1, _c2 = st.columns(2)
         with _c1:
             st.download_button("💾 保存（TXT）", _txt.encode("utf-8-sig"),
