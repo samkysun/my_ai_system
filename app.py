@@ -14200,7 +14200,7 @@ def render_unified_calc(df_data):
                 "三方共有": "、".join(f"{x:02d}" for x in d["C"]) or "（无）",
                 "10不中": "、".join(f"{x:02d}" for x in d["N"]) or "—",
                 "多维杀": f"{len(d['MD'])} 个",
-                "合计杀": f"{len(d['hard'])} 个",
+                "多维必杀": "、".join(f"{x:02d}" for x in d.get("MD", [])) or "—",
                 "必杀中候选": d.get("kill_in_cand", 0),
                 "必杀中10不中": d.get("kill_in_n10", 0),
                 "深度杀": "、".join(f"{x:02d}" for x in d["D"]) or "—",
