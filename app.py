@@ -14195,8 +14195,8 @@ def render_unified_calc(df_data):
             index=0, key="uni_pat")
         _cold_opt = st.selectbox(
             "冷号杀（实测低错杀）",
-            ["近200期最少5个", "不启用", "近100期最少5个",
-             "近200期最少8个", "近50期最少5个"],
+            ["近200期最少5个", "近200期最少8个", "近200期最少10个",
+             "不启用", "近100期最少5个", "近50期最少5个"],
             index=0, key="uni_cold_v2")
     with c5:
         topn = st.selectbox("优选球位", ["全部", "3 个", "4 个", "5 个"],
@@ -14233,6 +14233,7 @@ def render_unified_calc(df_data):
                        "近100期最少5个": (100, 5),
                        "近200期最少5个": (200, 5),
                        "近200期最少8个": (200, 8),
+                       "近200期最少10个": (200, 10),
                        "近50期最少5个": (50, 5)}.get(_cold_opt, 0)
             _res = _uni_compute(side, base, balls, hard_thresh=_thr_v,
                                 basis=basis, per_ball_n=_pbn,
