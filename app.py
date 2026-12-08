@@ -14193,6 +14193,8 @@ def render_unified_calc(df_data):
                 "测中": _hit,
             })
         _df = pd.DataFrame(_tbl)
+        _pri = ["球位", "最终剩余", "测中", "实际"]
+        _df = _df[_pri + [c for c in _df.columns if c not in _pri]]
         try:
             st.dataframe(_df.style.map(
                 lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
