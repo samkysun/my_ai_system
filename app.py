@@ -13979,13 +13979,18 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
         C3 = F & G & K
         C2 = (F & G) | (F & K) | (G & K)
         U = F | G | K
-        C = {"C3": C3, "C2": C2, "U": U}.get(basis, C2)
+        C = {"C3": C3, "C2": C2, "U": U, "FN": F}.get(basis, C2)
         N = set(n10.get(b) or [])
-        _cnt = _uni_multi_kills(side, base_period, target, b, pool)
-        _dcnt = _uni_link_kills(side, base_period, b, pool)
-        _totc = Counter(_cnt)
-        _totc.update(_dcnt)
-        hard = {x for x, v in _totc.items() if v >= hard_thresh}
+        _totc = Counter()
+        if int(hard_thresh or 0) <= 0:
+            _cnt, _dcnt = Counter(), Counter()
+            hard = set()
+        else:
+            _cnt = _uni_multi_kills(side, base_period, target, b, pool)
+            _dcnt = _uni_link_kills(side, base_period, b, pool)
+            _totc = Counter(_cnt)
+            _totc.update(_dcnt)
+            hard = {x for x, v in _totc.items() if v >= hard_thresh}
         MD = sorted({x for x, v in _cnt.items() if v >= hard_thresh})
         D = sorted(x for x, v in _dcnt.items() if v > 0)
         rem = C - N - hard
@@ -14032,13 +14037,15 @@ def render_unified_calc(df_data):
                              index=0, key="uni_scope")
     with c3:
         _basis_lab = {"C3": "三方共有（号少·稳）",
-                      "C2": "两方共有（推荐·每期3~4球）",
+                      "C2": "两方共有（覆盖广）",
+                      "FN": "融合−10不中（命中最高）",
                       "U": "并集（号多·命中高）"}
         basis = st.selectbox("候选口径", list(_basis_lab),
-                             index=1, format_func=lambda k: _basis_lab[k],
+                             index=2, format_func=lambda k: _basis_lab[k],
                              key="uni_basis")
     with c4:
-        thr = st.selectbox("合计被杀门槛", [3, 4, 5, 6], index=0, key="uni_thr")
+        thr = st.selectbox("合计被杀门槛", ["不叠加", 3, 4, 5, 6],
+                           index=0, key="uni_thr")
     with c5:
         topn = st.selectbox("优选球位", ["全部", "3 个", "4 个", "5 个"],
                             index=0, key="uni_topn")
@@ -14055,7 +14062,8 @@ def render_unified_calc(df_data):
 
     if go:
         with st.spinner("正在计算六个来源…"):
-            _res = _uni_compute(side, base, balls, hard_thresh=thr,
+            _thr_v = 0 if thr == "不叠加" else int(thr)
+            _res = _uni_compute(side, base, balls, hard_thresh=_thr_v,
                                 basis=basis,
                                 per_ball_n=(0 if _ncap == "不限" else int(_ncap)))
         if _res.get("error"):
@@ -14070,7 +14078,8 @@ def render_unified_calc(df_data):
     if _R and st.session_state.get("uni_sig") != _sig:
         st.warning("参数已改，下面显示的是上一次结果；请重新点「🚀 计算」。")
     if _R:
-        _basis_lab2 = {"C3": "三方共有", "C2": "两方共有", "U": "并集"}
+        _basis_lab2 = {"C3": "三方共有", "C2": "两方共有",
+                       "FN": "融合−10不中", "U": "并集"}
         st.markdown(f"##### 基准期 **{_R['base']}**（{_R['side']}） → 目标期 **{_R['target']}**"
                     f"｜候选：{_basis_lab2.get(_R.get('basis'), '两方共有')}"
                     + ("（已开奖，可核对）" if _R.get("real") else "（未开奖，只给推荐）"))
@@ -14127,8 +14136,9 @@ def render_unified_calc(df_data):
             _txt.append(f"  并集（{len(d['U'])}）：{'、'.join(f'{x:02d}' for x in d['U']) or '无'}")
             _txt.append(f"  三方共有：{'、'.join(f'{x:02d}' for x in d['C']) or '无'}")
             _txt.append(f"  10不中：{'、'.join(f'{x:02d}' for x in d['N']) or '无'}")
-            _txt.append(f"  多维杀（单独≥{thr}）：{'、'.join(f'{x:02d}' for x in d['MD']) or '无'}")
-            _txt.append(f"  合计被杀（多维+深度≥{thr}）：{'、'.join(f'{x:02d}' for x in d['hard']) or '无'}")
+            if d.get("hard"):
+                _txt.append(f"  合计被杀（多维+深度≥{thr}）："
+                            + "、".join(f"{x:02d}" for x in d["hard"]))
             _txt.append(f"  深度杀：{'、'.join(f'{x:02d}' for x in d['D']) or '无'}")
             _txt.append(f"  最终剩余：{'、'.join(f'{x:02d}' for x in d['rem']) or '无'}"
                         + (f"　实际 {d['actual']:02d} → {'✅' if d['hit'] else '❌'}"
