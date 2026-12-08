@@ -13901,6 +13901,8 @@ def _uni_multi_detail(side, base_period, target, ball, pool):
                 f"========={target}期{side}-{_a0}{ball}球=======\n" + _t0))
     for blk in blocks:
         attr = blk.get("attr", "")
+        if attr in ("门数", "段数"):
+            continue  # 门数/段数连开太常见，不参与杀号
         thr = _UNI_KILL_RULES.get(attr)
         if thr is None:
             thr = 15 if ("相生" in attr or "相克" in attr) else None
@@ -13928,7 +13930,7 @@ def _uni_link_kills(side, base_period, ball, pool):
     rows = load_excel_data("升序全套.csv" if side == "升序" else "按序全套.csv", None) or []
     from collections import Counter as _C2
     killed = _C2()
-    for kw in ("生肖", "尾数", "门数", "段数"):
+    for kw in ("生肖", "尾数"):
         try:
             blocks = _link_blocks_for_period(base_period, side, kw, ball,
                                              pick_num=5, all_rows=rows)
