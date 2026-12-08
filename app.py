@@ -14115,8 +14115,8 @@ def render_unified_calc(df_data):
                              index=0, format_func=lambda k: _basis_lab[k],
                              key="uni_basis")
     with c4:
-        thr = st.selectbox("杀号方式", ["不叠加", "按死规则（属性门槛）", 3, 4, 5, 6],
-                           index=1, key="uni_thr")
+        thr = st.selectbox("杀号方式", ["按死规则（属性门槛）", "不叠加", 3, 4, 5, 6],
+                           index=0, key="uni_thr_v2")
     with c5:
         topn = st.selectbox("优选球位", ["全部", "3 个", "4 个", "5 个"],
                             index=0, key="uni_topn")
@@ -14222,7 +14222,10 @@ def render_unified_calc(df_data):
             _txt.append(f"  三方共有：{'、'.join(f'{x:02d}' for x in d['C']) or '无'}")
             _txt.append(f"  10不中：{'、'.join(f'{x:02d}' for x in d['N']) or '无'}")
             if d.get("hard"):
-                _txt.append(f"  合计被杀（多维+深度≥{thr}）："
+                _lbl_k = ("多维必杀（按死规则）"
+                          if str(thr).startswith("按死规则")
+                          else f"合计被杀（多维+深度≥{thr}）")
+                _txt.append(f"  {_lbl_k}："
                             + "、".join(f"{x:02d}" for x in d["hard"]))
             _txt.append(f"  深度杀：{'、'.join(f'{x:02d}' for x in d['D']) or '无'}")
             _txt.append(f"  最终剩余：{'、'.join(f'{x:02d}' for x in d['rem']) or '无'}"
