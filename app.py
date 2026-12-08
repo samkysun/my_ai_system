@@ -13928,7 +13928,8 @@ def _uni_link_kills(side, base_period, ball, pool):
     return killed
 
 
-def _uni_compute(side, base_period, balls, hard_thresh=3):
+def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
+                 per_ball_n=0):
     rows, data = _uni_rows_data(side)
     periods = [p for p, _ in data]
     if base_period not in periods:
@@ -13939,7 +13940,7 @@ def _uni_compute(side, base_period, balls, hard_thresh=3):
         target = str(int(str(base_period)) + 1)
     except Exception:
         target = ""
-    _freq, _ = _fx_freq_picks(data_use, 1000, 39)
+    _freq, _fcnt = _fx_freq_picks(data_use, 1000, 39)
     _fset = set(_freq)
     amap = _load_attr_map() or {}
     try:
@@ -13962,6 +13963,7 @@ def _uni_compute(side, base_period, balls, hard_thresh=3):
             real[b] = int(data[ti][1][b - 1])
 
     out = {"side": side, "base": base_period, "target": target,
+           "basis": basis, "per_ball_n": int(per_ball_n or 0),
            "freq": sorted(_fset), "balls": {}, "real": real}
     for b in balls:
         pool = (_KILL_POOL_DE if side == "按序" else _KILL_POOL_UP)[b]
@@ -13974,8 +13976,10 @@ def _uni_compute(side, base_period, balls, hard_thresh=3):
         F = set(fuse) & poolset
         G = _fset & poolset
         K = _uni_kill_remaining(side, base_period, b, pool)
-        C = F & G & K
+        C3 = F & G & K
+        C2 = (F & G) | (F & K) | (G & K)
         U = F | G | K
+        C = {"C3": C3, "C2": C2, "U": U}.get(basis, C2)
         N = set(n10.get(b) or [])
         _cnt = _uni_multi_kills(side, base_period, target, b, pool)
         _dcnt = _uni_link_kills(side, base_period, b, pool)
@@ -13985,10 +13989,15 @@ def _uni_compute(side, base_period, balls, hard_thresh=3):
         MD = sorted({x for x, v in _cnt.items() if v >= hard_thresh})
         D = sorted(x for x, v in _dcnt.items() if v > 0)
         rem = C - N - hard
+        if per_ball_n and len(rem) > int(per_ball_n):
+            # 号数上限：先留在三方共有的，再按频率次数，最后按号码
+            rem = set(sorted(rem, key=lambda x: (0 if x in C3 else 1,
+                                                 -_fcnt.get(x, 0), x))[:int(per_ball_n)])
         a = real.get(b)
         out["balls"][b] = {
             "pool": pool, "F": sorted(F), "G": sorted(G), "K": sorted(K),
-            "C": sorted(C), "U": sorted(U), "N": sorted(N),
+            "C": sorted(C), "C3": sorted(C3), "C2": sorted(C2),
+            "U": sorted(U), "N": sorted(N),
             "MD": MD, "MDcnt": dict(_cnt), "D": D,
             "hard": sorted(hard), "totcnt": dict(_totc),
             "rem": sorted(rem), "actual": a,
@@ -14014,7 +14023,7 @@ def render_unified_calc(df_data):
         st.error("没有读到数据")
         return
     _periods = [p for p, _ in _data0][::-1]
-    c1, c2, c3, c4 = st.columns(4)
+    c1, c2, c3, c4, c5 = st.columns(5)
     with c1:
         base = st.selectbox("基准期（用该期及之前的数据）", _periods,
                             index=0, key="uni_base")
@@ -14022,9 +14031,23 @@ def render_unified_calc(df_data):
         scope = st.selectbox("球位", ["7 球全算"] + [f"第{i}球" for i in range(1, 8)],
                              index=0, key="uni_scope")
     with c3:
-        thr = st.selectbox("多维合计被杀门槛", [3, 4, 5, 6], index=0, key="uni_thr")
+        _basis_lab = {"C3": "三方共有（号少·稳）",
+                      "C2": "两方共有（推荐·每期3~4球）",
+                      "U": "并集（号多·命中高）"}
+        basis = st.selectbox("候选口径", list(_basis_lab),
+                             index=1, format_func=lambda k: _basis_lab[k],
+                             key="uni_basis")
     with c4:
-        st.write(""); st.write("")
+        thr = st.selectbox("合计被杀门槛", [3, 4, 5, 6], index=0, key="uni_thr")
+    with c5:
+        topn = st.selectbox("优选球位", ["全部", "3 个", "4 个", "5 个"],
+                            index=0, key="uni_topn")
+    _c6, _c7 = st.columns([1, 3])
+    with _c6:
+        _ncap = st.selectbox("每球最多几个号", ["不限", "6", "8", "10", "12"],
+                             index=0, key="uni_ncap")
+    with _c7:
+        st.write("")
         go = st.button("🚀 计算", type="primary", use_container_width=True,
                        key="uni_go")
     balls = list(range(1, 8)) if scope.startswith("7") else [
@@ -14032,25 +14055,36 @@ def render_unified_calc(df_data):
 
     if go:
         with st.spinner("正在计算六个来源…"):
-            _res = _uni_compute(side, base, balls, hard_thresh=thr)
+            _res = _uni_compute(side, base, balls, hard_thresh=thr,
+                                basis=basis,
+                                per_ball_n=(0 if _ncap == "不限" else int(_ncap)))
         if _res.get("error"):
             st.error(_res["error"])
         else:
             st.session_state["uni_res"] = _res
-            st.session_state["uni_sig"] = f"{side}|{base}|{scope}|{thr}"
+            st.session_state["uni_sig"] = (f"{side}|{base}|{scope}|{thr}"
+                                           f"|{basis}|{topn}|{_ncap}")
 
-    _sig = f"{side}|{base}|{scope}|{thr}"
+    _sig = f"{side}|{base}|{scope}|{thr}|{basis}|{topn}|{_ncap}"
     _R = st.session_state.get("uni_res")
     if _R and st.session_state.get("uni_sig") != _sig:
         st.warning("参数已改，下面显示的是上一次结果；请重新点「🚀 计算」。")
     if _R:
+        _basis_lab2 = {"C3": "三方共有", "C2": "两方共有", "U": "并集"}
         st.markdown(f"##### 基准期 **{_R['base']}**（{_R['side']}） → 目标期 **{_R['target']}**"
+                    f"｜候选：{_basis_lab2.get(_R.get('basis'), '两方共有')}"
                     + ("（已开奖，可核对）" if _R.get("real") else "（未开奖，只给推荐）"))
+        _rank = sorted(_R["balls"],
+                       key=lambda b: len(_R["balls"][b]["rem"])
+                       / max(1, len(_R["balls"][b]["K"])), reverse=True)
+        _topn_n = {"全部": 0, "3 个": 3, "4 个": 4, "5 个": 5}.get(topn, 0)
+        _pick = set(_rank[:_topn_n]) if _topn_n else set(_rank)
         _tbl = []
-        for b in sorted(_R["balls"]):
+        for b in _rank:
             d = _R["balls"][b]
             _hit = ("✅ 中" if d["hit"] else ("❌ 未中" if d["hit"] is not None else "待开奖"))
             _tbl.append({
+                "优选": "★" if b in _pick else "",
                 "球位": f"第{b}球",
                 "池": f"{d['pool'][0]}~{d['pool'][1]}",
                 "融合": "、".join(f"{x:02d}" for x in d["F"]),
@@ -14077,10 +14111,16 @@ def render_unified_calc(df_data):
         except Exception:
             st.dataframe(_df, use_container_width=True, hide_index=True)
 
-        _txt = [f"全源综合计算｜{_R['side']}｜基准 {_R['base']} → 目标 {_R['target']}", ""]
-        for b in sorted(_R["balls"]):
+        if _R.get("real"):
+            _ph = sum(1 for b in _pick if _R["balls"][b]["hit"])
+            _pn = sum(1 for b in _pick if _R["balls"][b]["hit"] is not None)
+            st.caption(f"本次命中：{_ph}/{_pn} 个球位"
+                       + (f"（优选 {len(_pick)} 个）" if _topn_n else ""))
+        _txt = [f"全源综合计算｜{_R['side']}｜基准 {_R['base']} → 目标 {_R['target']}"
+                f"｜候选 {_basis_lab2.get(_R.get('basis'), '两方共有')}", ""]
+        for b in _rank:
             d = _R["balls"][b]
-            _txt.append(f"第{b}球（池 {d['pool'][0]}~{d['pool'][1]}）")
+            _txt.append(f"{'★ ' if b in _pick else ''}第{b}球（池 {d['pool'][0]}~{d['pool'][1]}）")
             _txt.append(f"  融合：{'、'.join(f'{x:02d}' for x in d['F']) or '无'}")
             _txt.append(f"  频率：{'、'.join(f'{x:02d}' for x in d['G']) or '无'}")
             _txt.append(f"  杀号剩余：{'、'.join(f'{x:02d}' for x in d['K']) or '无'}")
