@@ -13874,26 +13874,33 @@ def _uni_kill_remaining(side, base_period, ball, pool):
     return set(range(pool[0], pool[1] + 1)) - killed
 
 
-def _uni_multi_kills(side, base_period, target, ball, pool):
-    """多维 升序/按序：按属性触发行统计每个号被杀次数"""
+def _uni_multi_detail(side, base_period, target, ball, pool):
+    """多维（升序/按序）一次算完：返回 (每号被杀次数, 按死规则必杀的号)"""
     rows = load_excel_data("升序全套.csv" if side == "升序" else "按序全套.csv", None) or []
-    cnt = Counter()
+    cnt, rules = Counter(), set()
     try:
         txt, blocks, _j, _sh = _multi_report_for_period(
             target, side, ball, rows, base_period=base_period,
             attrs=_BT_OPEN_ATTRS)
     except Exception:
-        return cnt
+        return cnt, rules
     for blk in blocks:
+        attr = blk.get("attr", "")
+        thr = _UNI_KILL_RULES.get(attr)
+        if thr is None:
+            thr = 15 if ("相生" in attr or "相克" in attr) else None
         for trg in (blk.get("triggers") or []):
             if int(trg.get("ball") or ball) != ball:
                 continue
+            n = int(trg.get("n") or 0)
             toks = _bt_kill_tokens(trg)
             for x in range(pool[0], pool[1] + 1):
-                bad, _ = _bt_judge(blk["attr"], toks, _bt_actual_values(x))
+                bad, _ = _bt_judge(attr, toks, _bt_actual_values(x))
                 if bad:
                     cnt[x] += 1
-    return cnt
+                    if thr and n >= thr:
+                        rules.add(x)
+    return cnt, rules
 
 
 def _uni_link_kills(side, base_period, ball, pool):
@@ -14042,20 +14049,20 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
         C = {"C3": C3, "C2": C2, "U": U, "FN": F,
              "F12": F, "F123": F, "F1234": F}.get(basis, C2)
         N = set(n10.get(b) or [])
+        # 多维：每次都必须算（当期杀号结果），再按所选方式决定是否参与剔除
+        _cnt, _rules_kill = _uni_multi_detail(side, base_period, target, b, pool)
         _totc = Counter()
+        _dcnt = Counter()
         if hard_thresh == "RULES":
-            _cnt, _dcnt = Counter(), Counter()
-            hard = _uni_rules_kills(side, base_period, target, b, pool)
+            hard = set(_rules_kill)
         elif int(hard_thresh or 0) <= 0:
-            _cnt, _dcnt = Counter(), Counter()
             hard = set()
         else:
-            _cnt = _uni_multi_kills(side, base_period, target, b, pool)
             _dcnt = _uni_link_kills(side, base_period, b, pool)
             _totc = Counter(_cnt)
             _totc.update(_dcnt)
             hard = {x for x, v in _totc.items() if v >= hard_thresh}
-        MD = sorted({x for x, v in _cnt.items() if v >= hard_thresh})
+        MD = sorted(_rules_kill)
         D = sorted(x for x, v in _dcnt.items() if v > 0)
         rem = C - N - hard
         if per_ball_n == "AUTO":
