@@ -13994,8 +13994,25 @@ def _uni_rules_kills(side, base_period, target, ball, pool):
     return killed
 
 
+def _uni_pattern_kills(data_use, ball, pool, kr=0, ka=0):
+    """形态杀：号码连开 kr 期杀该号；生肖/尾数/3模/尾五行连开 ka 期杀该类"""
+    killed = set()
+    nums = [int(r[1][ball - 1]) for r in data_use]
+    if kr and len(nums) >= kr and len(set(nums[-kr:])) == 1:
+        killed.add(nums[-1])
+    if ka and len(nums) >= ka:
+        for a in ("生肖", "尾数", "3模", "尾五行"):
+            vals = [str(_bt_actual_values(x).get(a)) for x in nums[-ka:]]
+            if len(set(vals)) == 1:
+                tgt = vals[0]
+                for x in range(pool[0], pool[1] + 1):
+                    if str(_bt_actual_values(x).get(a)) == tgt:
+                        killed.add(x)
+    return killed
+
+
 def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
-                 per_ball_n=0, use_n10=True):
+                 per_ball_n=0, use_n10=True, pattern_kill=0):
     rows, data = _uni_rows_data(side)
     periods = [p for p, _ in data]
     if base_period not in periods:
@@ -14087,6 +14104,12 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
             _totc = Counter(_cnt)
             _totc.update(_dcnt)
             hard = {x for x, v in _totc.items() if v >= hard_thresh}
+        _pat = set()
+        if pattern_kill:
+            _kr = 4 if pattern_kill == "R4" else (5 if pattern_kill == "R5" else 0)
+            _ka = 5 if pattern_kill == "A5" else 0
+            _pat = _uni_pattern_kills(data_use, b, pool, kr=_kr, ka=_ka)
+            hard = set(hard) | _pat
         MD = sorted(_rules_kill)
         D = sorted(x for x, v in _dcnt.items() if v > 0)
         # 先算完整候选（不截断）→ 再减 10不中 → 再减必杀 → 最后才按号数上限收缩（只减不补）
@@ -14107,7 +14130,7 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
             "MD": MD, "MDcnt": dict(_cnt), "D": D,
             "hard": sorted(hard), "totcnt": dict(_totc),
             "hit_cand": _hit_cand,
-            "md": _md2,
+            "md": _md2, "pat": sorted(_pat),
             "kill_in_cand": len(hard & C),
             "kill_in_n10": len(hard & N),
             "rem": sorted(rem), "actual": a,
@@ -14154,6 +14177,10 @@ def render_unified_calc(df_data):
     with c4:
         thr = st.selectbox("杀号方式", ["按死规则（属性门槛）", "不叠加", 3, 4, 5, 6],
                            index=0, key="uni_thr_v2")
+        _pat_opt = st.selectbox(
+            "形态杀（连开，实测极少触发）",
+            ["不启用", "号码连开≥4期", "号码连开≥5期", "生肖/尾数连开≥5期"],
+            index=0, key="uni_pat")
     with c5:
         topn = st.selectbox("优选球位", ["全部", "3 个", "4 个", "5 个"],
                             index=0, key="uni_topn")
@@ -14182,9 +14209,12 @@ def render_unified_calc(df_data):
                       else (0 if thr == "不叠加" else int(thr)))
             _pbn = ("AUTO" if _ncap == "按球位差异化"
                     else (0 if _ncap == "不限" else int(_ncap)))
+            _pat_v = {"不启用": 0, "号码连开≥4期": "R4",
+                      "号码连开≥5期": "R5",
+                      "生肖/尾数连开≥5期": "A5"}.get(_pat_opt, 0)
             _res = _uni_compute(side, base, balls, hard_thresh=_thr_v,
                                 basis=basis, per_ball_n=_pbn,
-                                use_n10=_use_n10)
+                                use_n10=_use_n10, pattern_kill=_pat_v)
         if _res.get("error"):
             st.error(_res["error"])
         else:
@@ -14233,6 +14263,7 @@ def render_unified_calc(df_data):
                          f"{d.get('md', {}).get('max', 0)}行/必杀"
                          f"{len(d.get('MD', []))}个"),
                 "多维必杀": "、".join(f"{x:02d}" for x in d.get("MD", [])) or "—",
+                "形态杀": "、".join(f"{x:02d}" for x in d.get("pat", [])) or "—",
                 "必杀中候选": d.get("kill_in_cand", 0),
                 "必杀中10不中": d.get("kill_in_n10", 0),
                 "深度杀": "、".join(f"{x:02d}" for x in d["D"]) or "—",
@@ -14291,6 +14322,9 @@ def render_unified_calc(df_data):
             else:
                 _txt.append("    → 多维必杀（按死规则）："
                             + "、".join(f"{x:02d}" for x in d["hard"]))
+            if d.get("pat"):
+                _txt.append("  形态杀（连开）："
+                            + "、".join(f"{x:02d}" for x in d["pat"]))
             _txt.append(f"  最终剩余：{'、'.join(f'{x:02d}' for x in d['rem']) or '无'}"
                         + (f"　实际 {d['actual']:02d} → {'✅' if d['hit'] else '❌'}"
                            if d["actual"] else ""))
