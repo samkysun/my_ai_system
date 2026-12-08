@@ -14470,6 +14470,22 @@ _MAINT_KB = """【系统概况】
 【维护流程】
 复现 → 自检（一致性/编译/健康/期号/59测试）→ 最小修改 → 验证 → 备份部署 → 重启 → health 200 → 回读 blob → 回归 → 记录。
 
+【最近变更与已修复问题（供诊断参考）】
+- 结果不刷新：key 绑签名，参数变更隐藏旧结果。
+- 复核误报：旧结果缺字段 → _UNI_VER 版本号作废；规则必杀单独存 kill_rules，冷号杀差异判正常。
+- 云端崩溃：曾在 Streamlit Cloud 执行本地写文件/重启 → 已加 _MAINT_CLOUD 保护。
+- 未开奖期 10 中为空：no10_period 用 NO10_NEXT。
+- 号码池：全源综合用页面内 _UNI_P，禁止改全局池。
+- 冷号杀（近200期最少5个）默认启用：错杀 5.3%（随机 15.5%）；热号杀负收益，禁用。
+- 门数/段数不参与杀号（连开太常见）。
+- 形态杀（连开）默认关：号码连5仅历史2次，几乎不触发。
+
+【一键自愈清单】
+- 数据没更新 → 清缓存重载
+- 结果对不上 → 点「复核多维」；仍不一致 → 递增版本重算
+- 页面报错 → 看自检的编译/健康两项
+- 云端改坏了 → 「回滚上一版」
+
 【输出要求】中文；分结论/根因/修复步骤/验证/回滚；命令用代码块；不确定就说不确定；禁止编造。
 """
 
@@ -14696,6 +14712,46 @@ def _maint_code_context(text, max_chars=12000):
     return "\n".join(out), path
 
 
+def _maint_cloud_apply(patches):
+    """云端自修复：应用补丁 → 语法检查 → 推 GitHub（Streamlit Cloud 自动部署）"""
+    src, path = _maint_source()
+    if not src:
+        return False, "读取当前源码失败"
+    txt = src
+    for i, pt in enumerate(patches, 1):
+        old = pt.get("old") or ""
+        new = pt.get("new") or ""
+        if not old or old not in txt:
+            return False, f"补丁{i} 的 old 片段在源码中找不到"
+        if txt.count(old) != 1:
+            return False, f"补丁{i} 的 old 片段出现 {txt.count(old)} 次，不唯一"
+        txt = txt.replace(old, new, 1)
+    try:
+        compile(txt, path, "exec")
+    except SyntaxError as e:
+        return False, f"补丁后语法错误（第{e.lineno}行: {e.msg}），已取消"
+    if not _gh_write_text("app.py", txt, "维护使者自动修复"):
+        return False, "GitHub 写入失败（检查 GITHUB_TOKEN 是否有 contents:write 权限）"
+    st.session_state["maint_prev_src"] = src
+    try:
+        _board_add("维护记录", f"自动修复 {datetime.now():%Y-%m-%d %H:%M}",
+                   "维护使者已应用补丁并推送 GitHub：\n"
+                   + "\n".join(str(p.get("file", "")) for p in patches),
+                   prefix=False)
+    except Exception:
+        pass
+    return True, "已推送到 GitHub，Streamlit Cloud 会自动重新部署（约 1 分钟）"
+
+
+def _maint_cloud_rollback():
+    prev = st.session_state.get("maint_prev_src")
+    if not prev:
+        return False, "没有可回滚的上一版（本次会话未应用过补丁）"
+    if _gh_write_text("app.py", prev, "回滚维护使者修复"):
+        return True, "已回滚并推送，等待云端重新部署"
+    return False, "回滚推送失败"
+
+
 def render_maintenance(df_data):
     import json as _json
     st.title("🛠️ 维护使者")
@@ -14778,7 +14834,15 @@ def render_maintenance(df_data):
                         st.code("--- 原文 ---\n" + str(_pt.get("old", ""))[:1500])
                         st.code("+++ 新文 +++\n" + str(_pt.get("new", ""))[:1500])
                 if _MAINT_CLOUD:
-                    st.info("云端环境：补丁已生成，可复制给开发者；不能在此直接应用。")
+                    _cc1, _cc2 = st.columns(2)
+                    with _cc1:
+                        if st.button("🚀 应用并推送（云端自动部署）", type="primary"):
+                            _ok3, _msg3 = _maint_cloud_apply(_pts)
+                            (st.success if _ok3 else st.error)(_msg3)
+                    with _cc2:
+                        if st.button("↩ 回滚上一版"):
+                            _ok4, _msg4 = _maint_cloud_rollback()
+                            (st.success if _ok4 else st.error)(_msg4)
                 elif st.button("✅ 应用补丁 → 编译 → 59测试 → 部署", type="primary"):
                     _ok, _msg = _maint_apply(_pts)
                     (st.success if _ok else st.error)(_msg)
@@ -14806,6 +14870,25 @@ def render_maintenance(df_data):
         st.download_button("💾 保存报告", _last.encode("utf-8-sig"),
                            file_name="维护报告.md", mime="text/markdown",
                            key="maint_dl")
+    with st.expander("🩹 一键自愈（常见故障）"):
+        _hc1, _hc2, _hc3 = st.columns(3)
+        with _hc1:
+            if st.button("🧹 清缓存并重载", key="maint_clear"):
+                try:
+                    st.cache_data.clear()
+                except Exception:
+                    pass
+                st.success("缓存已清，正在重载…")
+                st.rerun()
+        with _hc2:
+            if st.button("🔁 重新自检", key="maint_recheck2"):
+                st.session_state["maint_last"] = "（已重新自检，见下方结果）"
+                st.rerun()
+        with _hc3:
+            if st.button("↩ 回滚上一版", key="maint_rb2"):
+                _ok5, _msg5 = _maint_cloud_rollback() if _MAINT_CLOUD else (False, "本地请用应用补丁流程")
+                (st.success if _ok5 else st.error)(_msg5)
+
     with st.expander("📚 系统资料（已注入模型）"):
         st.text(_MAINT_KB)
 
