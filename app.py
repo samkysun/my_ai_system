@@ -14342,12 +14342,297 @@ def render_unified_calc(df_data):
                 st.success("已推送看板（来源：全源综合）")
 
 
+# =====================================================================
+# 🛠️ 维护使者：知识库 + 自检 + 诊断 + 自动修复（补丁→验证→部署→重启）
+# =====================================================================
+_MAINT_WS = r"C:\Users\axd\Documents\deepseek-harness\default-workspace"
+_MAINT_PROD = r"D:\666\共享\网站本地运行"
+_MAINT_URL = "http://127.0.0.1:8501"
+
+_MAINT_KB = """【系统概况】
+- 单文件 Streamlit 应用：app_dl.py（约 1.6 万行），生产副本 D:\\666\\共享\\网站本地运行\\app.py。
+- 开发目录：C:\\Users\\axd\\Documents\\deepseek-harness\\default-workspace。
+- 运行：pythonw -m streamlit run app.py --server.port 8501 --server.headless true --server.fileWatcherType none。
+- 健康检查：http://127.0.0.1:8501/_stcore/health 返回 200 ok。
+- 云端仓库：samkysun/my_ai_system（GitHub contents API），推送后回读 blob 与本地一致。
+
+【数据与期号语义】
+- 数据文件：升序全套.csv、按序全套.csv、_index.csv、_zodiac_by_period.csv、_attr_map.csv。
+- CSV：前 3 行表头；数据行第 213/0/1/2 列拼期号（如 2026128），第 3 列起每球 30 列，共 7 球。
+- 基准期 = 用该期及之前数据；目标期 = 基准期 + 1；推送/报告必须写目标期。
+- 回测必须截断到基准期，禁止取未来数据。
+
+【页面清单】
+主控台、多维分析、深度联动、AI推演、遗漏统计、计算中心、升降交集、三码组合池、全自动智能分析、研究中心、轮盘系统、精准选号、8码复式、属性融合、分析工作台、频率预测、杀号参考、频率×融合交集、全源综合、维护使者、财务系统、后台管理。
+
+【关键函数】
+- load_excel_data(file, period)：云端数据（contents/blob API），本地仅镜像。
+- _auto_run(...)：无头跑多维页引擎；_multi_scan_report(...)：单属性扫描；_multi_report_for_period(...)：按期多维报告。
+- _uni_compute(side, base, balls, hard_thresh, basis, per_ball_n, use_n10)：全源综合核心。
+  basis: F1234/F123/F12/FN/C3/C2/U；hard_thresh: "RULES"/0/3~6；per_ball_n: "AUTO"/0/整数。
+- _uni_multi_detail(...)：原始多维扫描（不过滤），返回(次数, 必杀号, meta)。
+- _fx_fuse_picks / _fx_freq_picks / _fx_matrices：属性融合与频率。
+- _kill_dataset/_kill_zshifts/_kill_pool_map/_kill_pick：杀号参考。
+- no10_period(period, balls, side)；period="NO10_NEXT" 表示下一期。
+- _board_add/_board_norm：看板；标题含源/口径/目标期/球位。
+- call_deepseek_api(question, system)：DeepSeek 调用。
+
+【死规则（严禁修改）】
+- 生肖/尾数 4/5/5；数字五行 6/6/7；相生相克 12/12/12；四宝/物象/方位 9；颜色肖/波色/福禄寿/大小肖 12；门数/段数按球位。
+- 全源综合必杀门槛：生肖/尾数≥5、数字五行≥7、颜色肖等≥12、物象等≥10、相生相克≥15。
+
+【已知问题与修复史】
+1. 结果不刷新：固定 key → key 绑签名、参数变更隐藏旧结果。
+2. 未开奖期 10 不中为空 → 用 "NO10_NEXT"。
+3. 复核误报：旧结果缺字段 → 版本号 _UNI_VER 作废。
+4. 号码池：全源综合用页面内 _UNI_P，禁止改 _KILL_POOL_UP/_FX_RANGES/_P/FUSION_RANGES。
+5. 推送 500：重试；回读 blob 校验。
+6. Windows 子进程中文乱码：encoding="utf-8", errors="replace"。
+7. 生产 __pycache__ 只读：用 in-process compile()。
+8. 数据过期：以云端为准。
+9. 多维必杀为空：触发行未达门槛（正常），如实写 0 个。
+
+【维护流程】
+复现 → 自检（一致性/编译/健康/期号/59测试）→ 最小修改 → 验证 → 备份部署 → 重启 → health 200 → 回读 blob → 回归 → 记录。
+
+【输出要求】中文；分结论/根因/修复步骤/验证/回滚；命令用代码块；不确定就说不确定；禁止编造。
+"""
+
+_MAINT_SYS = ("你是这套系统的专属维护使者，熟悉下面全部资料，严格按维护流程；"
+              "不编造、不大改、不动死规则。\n\n" + _MAINT_KB)
+
+_MAINT_FIX_SYS = """你是维护使者，现在要产出可直接应用的补丁。
+只输出一个 JSON 对象，不要任何解释文字：
+{"patches":[{"file":"<绝对路径>","old":"<原文片段，必须在文件中唯一出现>","new":"<替换后的片段>"}],"note":"<一句话说明>"}
+规则：
+- 只改 app_dl.py（开发目录那份），禁止改数据文件、禁止动死规则与其他页面逻辑。
+- old 必须是文件里原样存在且只出现一次的连续片段（含缩进）；不确定就不要给补丁，改为输出 {"patches":[],"note":"信息不足：..."}。
+- 补丁尽量小（单函数/单行）。
+"""
+
+
+def _maint_md5(path):
+    import hashlib
+    try:
+        return hashlib.md5(open(path, "rb").read()).hexdigest()
+    except Exception:
+        return ""
+
+
+def _maint_selfcheck(run_tests=True):
+    import subprocess, sys, os
+    chk = []
+    ws, prod = _MAINT_WS, _MAINT_PROD
+    src = os.path.join(ws, "app_dl.py")
+    dst = os.path.join(prod, "app.py")
+    chk.append(("工作区 app_dl.py", "存在" if os.path.exists(src) else "缺失",
+                os.path.getsize(src) if os.path.exists(src) else 0))
+    chk.append(("生产 app.py", "存在" if os.path.exists(dst) else "缺失",
+                os.path.getsize(dst) if os.path.exists(dst) else 0))
+    chk.append(("两份是否一致", "一致" if (_maint_md5(src) and
+                                          _maint_md5(src) == _maint_md5(dst))
+                else "不一致", 0))
+    for _lab, _p in (("编译 app_dl.py", src), ("编译生产 app.py", dst)):
+        try:
+            with open(_p, encoding="utf-8") as _f:
+                compile(_f.read(), _p, "exec")
+            chk.append((_lab, "通过", ""))
+        except SyntaxError as _e:
+            chk.append((_lab, "失败", f"第{_e.lineno}行: {_e.msg}"))
+        except Exception as _e:
+            chk.append((_lab, "异常", str(_e)[:200]))
+    try:
+        import requests as _rq
+        rr = _rq.get(_MAINT_URL + "/_stcore/health", timeout=6)
+        chk.append(("服务健康", f"{rr.status_code}", (rr.text or "")[:20]))
+    except Exception as e:
+        chk.append(("服务健康", "不可达", str(e)[:200]))
+    for _fn in ("升序全套.csv", "按序全套.csv"):
+        try:
+            with open(os.path.join(prod, _fn), "rb") as _f:
+                _lines = _f.read().decode("utf-8-sig", errors="replace").splitlines()
+            _r = _lines[2].split(",")
+            chk.append((f"{_fn} 最新期", f"{_r[213]}{_r[0]}{_r[1]}{_r[2]}",
+                        len(_lines)))
+        except Exception as e:
+            chk.append((f"{_fn} 读取", "失败", str(e)[:200]))
+    if run_tests:
+        try:
+            r = subprocess.run([sys.executable, "system_tests.py"], cwd=ws,
+                               capture_output=True, text=True, timeout=600,
+                               encoding="utf-8", errors="replace")
+            _tail = (r.stdout or "")[-600:]
+            chk.append(("system_tests.py", "通过" if "全部通过" in _tail else "失败",
+                        _tail[-200:]))
+        except Exception as e:
+            chk.append(("system_tests.py", "异常", str(e)[:200]))
+    return chk
+
+
+def _maint_apply(patches):
+    """应用补丁：备份→替换→编译→59测试；失败自动回滚"""
+    import os, shutil, subprocess, sys, time
+    src = os.path.join(_MAINT_WS, "app_dl.py")
+    bak_dir = os.path.join(_MAINT_WS, "_备份")
+    os.makedirs(bak_dir, exist_ok=True)
+    bak = os.path.join(bak_dir, "app_dl_修复前_" +
+                       time.strftime("%Y%m%d_%H%M%S") + ".py")
+    shutil.copy2(src, bak)
+    txt = open(src, encoding="utf-8").read()
+    for i, pt in enumerate(patches, 1):
+        old = pt.get("old") or ""
+        new = pt.get("new") or ""
+        if not old or old not in txt:
+            return False, f"补丁{i} 的 old 片段在文件中找不到，已取消（未改动）"
+        if txt.count(old) != 1:
+            return False, f"补丁{i} 的 old 片段出现 {txt.count(old)} 次，不唯一，已取消"
+        txt = txt.replace(old, new, 1)
+    try:
+        compile(txt, src, "exec")
+    except SyntaxError as e:
+        return False, f"补丁后语法错误（第{e.lineno}行: {e.msg}），已回滚"
+    open(src, "w", encoding="utf-8").write(txt)
+    r = subprocess.run([sys.executable, "system_tests.py"], cwd=_MAINT_WS,
+                       capture_output=True, text=True, timeout=600,
+                       encoding="utf-8", errors="replace")
+    if "全部通过" not in (r.stdout or ""):
+        shutil.copy2(bak, src)
+        return False, "59 项测试未通过，已回滚。" + (r.stdout or "")[-300:]
+    shutil.copy2(src, os.path.join(_MAINT_PROD, "app.py"))
+    return True, f"已应用 {len(patches)} 个补丁并通过 59 项测试，已复制到生产（备份：{bak}）"
+
+
+def _maint_restart():
+    """写重启脚本并后台执行：杀 8501 → 启动新进程 → 写健康结果"""
+    import os, subprocess, sys, time
+    helper = os.path.join(_MAINT_WS, "_maint_restart.py")
+    code = (
+        "import subprocess, time, os\n"
+        "out = subprocess.run(['netstat','-ano'], capture_output=True, text=True)\n"
+        "pids = set()\n"
+        "for line in (out.stdout or '').splitlines():\n"
+        "    if ':8501' in line and 'LISTENING' in line:\n"
+        "        pids.add(line.split()[-1])\n"
+        "for pid in pids:\n"
+        "    subprocess.run(['taskkill','/F','/PID',pid], capture_output=True)\n"
+        "time.sleep(2)\n"
+        "subprocess.Popen(['pythonw','-m','streamlit','run','app.py','--server.port','8501',\n"
+        "                  '--server.headless','true','--server.fileWatcherType','none'],\n"
+        "                 cwd=r'" + _MAINT_PROD + "')\n"
+        "time.sleep(10)\n"
+        "import urllib.request\n"
+        "try:\n"
+        "    r = urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=10)\n"
+        "    res = f'{r.status} {r.read().decode()}'\n"
+        "except Exception as e:\n"
+        "    res = f'error {e}'\n"
+        "open(r'" + os.path.join(_MAINT_PROD, "_备份", "_maint_health.txt") + "', 'w', encoding='utf-8').write(res + '\\n')\n")
+    open(helper, "w", encoding="utf-8").write(code)
+    subprocess.Popen([sys.executable, helper], cwd=_MAINT_WS,
+                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return helper
+
+
+def render_maintenance(df_data):
+    import json as _json
+    st.title("🛠️ 维护使者")
+    st.caption("内置系统全量资料；粘贴报错 → 自检 → 诊断 →（可选）生成补丁 → 验证 → 部署 → 重启。")
+    _tab1, _tab2 = st.tabs(["🩺 问题诊断与修复", "💬 系统问答"])
+
+    with _tab1:
+        err = st.text_area("粘贴报错或异常现象", height=150,
+                           placeholder="例如：复核发现不一致… / 页面报 KeyError… / 推送失败…",
+                           key="maint_err")
+        _c1, _c2 = st.columns([1, 3])
+        with _c1:
+            _go = st.button("🔍 开始诊断", type="primary", use_container_width=True)
+        with _c2:
+            _tests = st.checkbox("同时跑 59 项测试（较慢）", value=False)
+        if _go:
+            with st.spinner("正在自检…"):
+                _chk = _maint_selfcheck(run_tests=_tests)
+            st.dataframe(pd.DataFrame(
+                [{"检查项": a, "结果": b, "详情": str(c)[:200]} for a, b, c in _chk]),
+                use_container_width=True, hide_index=True)
+            _ctx = "\n".join(f"- {a}: {b} {c}" for a, b, c in _chk)
+            _q = (f"【用户报错】\n{err or '(未填写)'}\n\n【系统自检】\n{_ctx}\n\n"
+                  "请按流程输出：结论 / 根因 / 修复步骤 / 验证 / 回滚。")
+            try:
+                with st.spinner("正在分析…"):
+                    _ans = call_deepseek_api(_q, _MAINT_SYS)
+                st.markdown(_ans or "（没有返回内容）")
+                st.session_state["maint_last"] = _ans or ""
+                st.session_state["maint_ctx"] = _q
+            except Exception as _e:
+                st.error(f"调用模型失败：{_e}")
+
+        if st.session_state.get("maint_ctx"):
+            _cf1, _cf2 = st.columns(2)
+            with _cf1:
+                _gen = st.button("🛠 生成修复补丁", use_container_width=True)
+            with _cf2:
+                _rst = st.button("🔄 重启 8501", use_container_width=True)
+            if _rst:
+                _h = _maint_restart()
+                st.info("已启动重启脚本，约 15 秒后刷新页面；"
+                        "结果写入 生产\\_备份\\_maint_health.txt")
+            if _gen:
+                try:
+                    with st.spinner("正在生成补丁…"):
+                        _raw = call_deepseek_api(
+                            st.session_state["maint_ctx"], _MAINT_FIX_SYS)
+                    _j = _raw[_raw.index("{"):_raw.rindex("}") + 1]
+                    _obj = _json.loads(_j)
+                    st.session_state["maint_patches"] = _obj.get("patches") or []
+                    st.session_state["maint_note"] = _obj.get("note", "")
+                except Exception as _e:
+                    st.error(f"补丁解析失败：{_e}")
+            _pts = st.session_state.get("maint_patches") or []
+            if st.session_state.get("maint_note"):
+                st.caption("补丁说明：" + st.session_state["maint_note"])
+            if _pts:
+                for _i, _pt in enumerate(_pts, 1):
+                    with st.expander(f"补丁 {_i}：{str(_pt.get('file',''))[-24:]}"):
+                        st.code("--- 原文 ---\n" + str(_pt.get("old", ""))[:1500])
+                        st.code("+++ 新文 +++\n" + str(_pt.get("new", ""))[:1500])
+                if st.button("✅ 应用补丁 → 编译 → 59测试 → 部署", type="primary"):
+                    _ok, _msg = _maint_apply(_pts)
+                    (st.success if _ok else st.error)(_msg)
+                    if _ok:
+                        _h = _maint_restart()
+                        st.info("已部署并触发重启，约 15 秒后刷新页面查看新版本。")
+
+    with _tab2:
+        _qs = st.text_input("问系统（例：全源综合有哪些候选口径？死规则多少？）",
+                            key="maint_q")
+        if st.button("💬 提问", key="maint_ask") and _qs.strip():
+            _chk2 = _maint_selfcheck(run_tests=False)
+            _ctx2 = "\n".join(f"- {a}: {b} {c}" for a, b, c in _chk2)
+            try:
+                with st.spinner("正在回答…"):
+                    _a2 = call_deepseek_api(
+                        f"【当前状态】\n{_ctx2}\n\n【问题】{_qs}", _MAINT_SYS)
+                st.markdown(_a2 or "（没有返回内容）")
+                st.session_state["maint_last"] = _a2 or ""
+            except Exception as _e:
+                st.error(f"调用模型失败：{_e}")
+
+    _last = st.session_state.get("maint_last")
+    if _last:
+        st.download_button("💾 保存报告", _last.encode("utf-8-sig"),
+                           file_name="维护报告.md", mime="text/markdown",
+                           key="maint_dl")
+    with st.expander("📚 系统资料（已注入模型）"):
+        st.text(_MAINT_KB)
+
+
+
 _ALL_PAGES = [
     "📊 主控台", "📐 多维分析", "🔗 深度联动", "🧠 AI推演",
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🔬 研究中心", "🎡 轮盘系统",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
-    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合",
+    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🛠️ 维护使者",
     "💰 财务系统",
 ]
 
@@ -15283,6 +15568,8 @@ def main_app():
         render_freq_page()
     elif page == "🎯 杀号参考":
         render_kill_page()
+    elif page == "🛠️ 维护使者":
+        render_maintenance(df_data)
     elif page == "🎯 全源综合":
         render_unified_calc(df_data)
     elif page == "🎯 频率×融合交集":
