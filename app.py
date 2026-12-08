@@ -14409,6 +14409,8 @@ def render_unified_calc(df_data):
 # 🛠️ 维护使者：知识库 + 自检 + 诊断 + 自动修复（补丁→验证→部署→重启）
 # =====================================================================
 _MAINT_WS = r"C:\Users\axd\Documents\deepseek-harness\default-workspace"
+_MAINT_CLOUD = not os.path.isdir(_MAINT_WS)
+_MAINT_SELF = os.path.abspath(__file__)
 _MAINT_PROD = r"D:\666\共享\网站本地运行"
 _MAINT_URL = "http://127.0.0.1:8501"
 
@@ -14535,8 +14537,10 @@ def _maint_selfcheck(run_tests=True):
 
 
 def _maint_apply(patches):
-    """应用补丁：备份→替换→编译→59测试；失败自动回滚"""
+    """应用补丁：备份→替换→编译→59测试；失败自动回滚（仅本地）"""
     import os, shutil, subprocess, sys, time
+    if _MAINT_CLOUD or not os.path.isdir(_MAINT_WS):
+        return False, "当前是云端环境，不能直接改代码；请把补丁发给开发者，或在本地维护环境应用。"
     src = os.path.join(_MAINT_WS, "app_dl.py")
     bak_dir = os.path.join(_MAINT_WS, "_备份")
     os.makedirs(bak_dir, exist_ok=True)
@@ -14568,8 +14572,10 @@ def _maint_apply(patches):
 
 
 def _maint_restart():
-    """写重启脚本并后台执行：杀 8501 → 启动新进程 → 写健康结果"""
+    """写重启脚本并后台执行：杀 8501 → 启动新进程 → 写健康结果（仅本地 Windows）"""
     import os, subprocess, sys, time
+    if os.name != "nt" or not os.path.isdir(_MAINT_PROD):
+        return ""
     helper = os.path.join(_MAINT_WS, "_maint_restart.py")
     code = (
         "import subprocess, time, os\n"
@@ -14598,10 +14604,54 @@ def _maint_restart():
     return helper
 
 
+def _maint_source():
+    """读出当前运行的 app.py 源码（云端/本地都可用）"""
+    import os
+    for _p in (_MAINT_SELF, os.path.join(_MAINT_WS, "app_dl.py"),
+               os.path.join(os.getcwd(), "app.py")):
+        try:
+            if _p and os.path.exists(_p):
+                return open(_p, encoding="utf-8", errors="replace").read(), _p
+        except Exception:
+            continue
+    return "", ""
+
+
+def _maint_code_context(text, max_chars=9000):
+    """按报错里出现的函数名，截取相关函数源码，供补丁模型定位 old 片段"""
+    import re as _re
+    src, path = _maint_source()
+    if not src:
+        return "", ""
+    keys = set(_re.findall(r"[A-Za-z_][A-Za-z0-9_]{3,}", text or ""))
+    blocks = []
+    cur_name, buf, start = None, [], 0
+    for i, line in enumerate(src.splitlines(), 1):
+        m = _re.match(r"(def|class)\s+([A-Za-z_][A-Za-z0-9_]*)", line)
+        if m:
+            if cur_name and cur_name in keys:
+                blocks.append((cur_name, start, "\n".join(buf)))
+            cur_name, buf, start = m.group(2), [line], i
+        elif cur_name:
+            buf.append(line)
+    if cur_name and cur_name in keys:
+        blocks.append((cur_name, start, "\n".join(buf)))
+    out, used = [], 0
+    for name, ln, body in blocks:
+        if used + len(body) > max_chars:
+            continue
+        out.append(f"# ---- {name}（第{ln}行起）----\n{body}")
+        used += len(body)
+    return "\n\n".join(out), path
+
+
 def render_maintenance(df_data):
     import json as _json
     st.title("🛠️ 维护使者")
     st.caption("内置系统全量资料；粘贴报错 → 自检 → 诊断 →（可选）生成补丁 → 验证 → 部署 → 重启。")
+    if _MAINT_CLOUD:
+        st.info("当前是**云端环境**：可以自检/诊断/生成补丁，但不能直接改服务器代码或重启；"
+                "补丁请复制给开发者，或在本地维护环境执行。")
     _tab1, _tab2 = st.tabs(["🩺 问题诊断与修复", "💬 系统问答"])
 
     with _tab1:
@@ -14637,15 +14687,19 @@ def render_maintenance(df_data):
                 _gen = st.button("🛠 生成修复补丁", use_container_width=True)
             with _cf2:
                 _rst = st.button("🔄 重启 8501", use_container_width=True)
-            if _rst:
+            if _rst and not _MAINT_CLOUD:
                 _h = _maint_restart()
                 st.info("已启动重启脚本，约 15 秒后刷新页面；"
                         "结果写入 生产\\_备份\\_maint_health.txt")
             if _gen:
                 try:
                     with st.spinner("正在生成补丁…"):
-                        _raw = call_deepseek_api(
-                            st.session_state["maint_ctx"], _MAINT_FIX_SYS)
+                        _code_ctx, _path = _maint_code_context(
+                            st.session_state["maint_ctx"] + " " + err)
+                        _prompt = (st.session_state["maint_ctx"]
+                                   + "\n\n【相关源码片段（真实文件内容）】\n"
+                                   + (_code_ctx or "（未找到匹配函数，可搜索关键词）"))
+                        _raw = call_deepseek_api(_prompt, _MAINT_FIX_SYS)
                     _j = _raw[_raw.index("{"):_raw.rindex("}") + 1]
                     _obj = _json.loads(_j)
                     st.session_state["maint_patches"] = _obj.get("patches") or []
@@ -14660,7 +14714,9 @@ def render_maintenance(df_data):
                     with st.expander(f"补丁 {_i}：{str(_pt.get('file',''))[-24:]}"):
                         st.code("--- 原文 ---\n" + str(_pt.get("old", ""))[:1500])
                         st.code("+++ 新文 +++\n" + str(_pt.get("new", ""))[:1500])
-                if st.button("✅ 应用补丁 → 编译 → 59测试 → 部署", type="primary"):
+                if _MAINT_CLOUD:
+                    st.info("云端环境：补丁已生成，可复制给开发者；不能在此直接应用。")
+                elif st.button("✅ 应用补丁 → 编译 → 59测试 → 部署", type="primary"):
                     _ok, _msg = _maint_apply(_pts)
                     (st.success if _ok else st.error)(_msg)
                     if _ok:
