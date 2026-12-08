@@ -14076,8 +14076,13 @@ def render_unified_calc(df_data):
         st.write("")
         go = st.button("🚀 计算", type="primary", use_container_width=True,
                        key="uni_go")
-    balls = list(range(1, 8)) if scope.startswith("7") else [
-        int(scope.replace("第", "").replace("球", ""))]
+    _adv = st.checkbox("只算优势球位（第1、6球：历史命中 79% / 77%）",
+                       value=False, key="uni_adv")
+    if _adv:
+        balls = [1, 6]
+    else:
+        balls = list(range(1, 8)) if scope.startswith("7") else [
+            int(scope.replace("第", "").replace("球", ""))]
 
     if go:
         with st.spinner("正在计算六个来源…"):
@@ -14090,9 +14095,9 @@ def render_unified_calc(df_data):
         else:
             st.session_state["uni_res"] = _res
             st.session_state["uni_sig"] = (f"{side}|{base}|{scope}|{thr}"
-                                           f"|{basis}|{topn}|{_ncap}")
+                                           f"|{basis}|{topn}|{_ncap}|{_adv}")
 
-    _sig = f"{side}|{base}|{scope}|{thr}|{basis}|{topn}|{_ncap}"
+    _sig = f"{side}|{base}|{scope}|{thr}|{basis}|{topn}|{_ncap}|{_adv}"
     _R = st.session_state.get("uni_res")
     if _R and st.session_state.get("uni_sig") != _sig:
         st.warning("参数已改（口径/期数/号数上限），旧结果已隐藏，请重新点「🚀 计算」。")
