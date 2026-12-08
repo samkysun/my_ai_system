@@ -13967,21 +13967,28 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
     _UNI_P = {1: (1, 24), 2: (2, 32), 3: (5, 39),
               4: (9, 43), 5: (15, 47), 6: (22, 49), 7: (1, 49)}
     out = {"side": side, "base": base_period, "target": target,
-           "basis": basis, "per_ball_n": int(per_ball_n or 0),
+           "basis": basis,
+           "per_ball_n": (per_ball_n if per_ball_n == "AUTO"
+                          else int(per_ball_n or 0)),
            "freq": sorted(_fset), "balls": {}, "real": real}
     for b in balls:
         pool = ((1, 49) if side == "按序" else _UNI_P[b])
         poolset = set(range(pool[0], pool[1] + 1))
+        _votes = Counter()
         try:
             mats = _fx_matrices(data_use, b, amap, zodiac, zattrs)
             fuse, _v1, _ = _fx_fuse_picks(data_use, b, 1, 10, mats, ranges=_UNI_P)
+            _votes.update(_v1)
             fuse2, fuse3, fuse4 = [], [], []
             if basis in ("F12", "F123", "F1234"):
                 fuse2, _v2, _ = _fx_fuse_picks(data_use, b, 2, 10, mats, ranges=_UNI_P)
+                _votes.update(_v2)
             if basis in ("F123", "F1234"):
                 fuse3, _v3, _ = _fx_fuse_picks(data_use, b, 3, 10, mats, ranges=_UNI_P)
+                _votes.update(_v3)
             if basis == "F1234":
                 fuse4, _v4, _ = _fx_fuse_picks(data_use, b, 4, 10, mats, ranges=_UNI_P)
+                _votes.update(_v4)
         except Exception:
             fuse, fuse2, fuse3, fuse4 = [], [], [], []
         F = set(fuse) & poolset
@@ -14012,10 +14019,14 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
         MD = sorted({x for x, v in _cnt.items() if v >= hard_thresh})
         D = sorted(x for x, v in _dcnt.items() if v > 0)
         rem = C - N - hard
-        if per_ball_n and len(rem) > int(per_ball_n):
-            # 号数上限：先留在三方共有的，再按频率次数，最后按号码
-            rem = set(sorted(rem, key=lambda x: (0 if x in C3 else 1,
-                                                 -_fcnt.get(x, 0), x))[:int(per_ball_n)])
+        if per_ball_n == "AUTO":
+            _cap = {1: 10, 2: 15, 3: 18, 4: 18, 5: 15, 6: 10, 7: 18}.get(int(b), 0)
+        else:
+            _cap = int(per_ball_n or 0)
+        if _cap and len(rem) > _cap:
+            # 号数上限：先按融合票数，再按频率次数，最后按号码
+            rem = set(sorted(rem, key=lambda x: (-_votes.get(x, 0),
+                                                 -_fcnt.get(x, 0), x))[:_cap])
         a = real.get(b)
         out["balls"][b] = {
             "pool": pool, "F": sorted(F), "G": sorted(G), "K": sorted(K),
@@ -14072,8 +14083,9 @@ def render_unified_calc(df_data):
                             index=0, key="uni_topn")
     _c6, _c7 = st.columns([1, 3])
     with _c6:
-        _ncap = st.selectbox("每球最多几个号", ["不限", "6", "8", "10", "12"],
-                             index=3, key="uni_ncap")
+        _ncap = st.selectbox("每球最多几个号",
+                             ["按球位差异化", "不限", "6", "8", "10", "12", "15", "18"],
+                             index=0, key="uni_ncap")
     with _c7:
         st.write("")
         go = st.button("🚀 计算", type="primary", use_container_width=True,
@@ -14089,9 +14101,10 @@ def render_unified_calc(df_data):
     if go:
         with st.spinner("正在计算六个来源…"):
             _thr_v = 0 if thr == "不叠加" else int(thr)
+            _pbn = ("AUTO" if _ncap == "按球位差异化"
+                    else (0 if _ncap == "不限" else int(_ncap)))
             _res = _uni_compute(side, base, balls, hard_thresh=_thr_v,
-                                basis=basis,
-                                per_ball_n=(0 if _ncap == "不限" else int(_ncap)))
+                                basis=basis, per_ball_n=_pbn)
         if _res.get("error"):
             st.error(_res["error"])
         else:
