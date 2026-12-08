@@ -13972,7 +13972,7 @@ def _uni_rules_kills(side, base_period, target, ball, pool):
 
 
 def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
-                 per_ball_n=0):
+                 per_ball_n=0, use_n10=True):
     rows, data = _uni_rows_data(side)
     periods = [p for p, _ in data]
     if base_period not in periods:
@@ -14048,7 +14048,7 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
         U = F | G | K
         C = {"C3": C3, "C2": C2, "U": U, "FN": F,
              "F12": F, "F123": F, "F1234": F}.get(basis, C2)
-        N = set(n10.get(b) or [])
+        N = set(n10.get(b) or []) if use_n10 else set()
         # 多维：每次都必须算（当期杀号结果），再按所选方式决定是否参与剔除
         _cnt, _rules_kill = _uni_multi_detail(side, base_period, target, b, pool)
         _totc = Counter()
@@ -14064,13 +14064,14 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
             hard = {x for x, v in _totc.items() if v >= hard_thresh}
         MD = sorted(_rules_kill)
         D = sorted(x for x, v in _dcnt.items() if v > 0)
+        # 先算完整候选（不截断）→ 再减 10不中 → 再减必杀 → 最后才按号数上限收缩（只减不补）
         rem = C - N - hard
+        _hit_cand = len((C - N) & hard)
         if per_ball_n == "AUTO":
             _cap = {1: 10, 2: 15, 3: 18, 4: 18, 5: 15, 6: 10, 7: 18}.get(int(b), 0)
         else:
             _cap = int(per_ball_n or 0)
         if _cap and len(rem) > _cap:
-            # 号数上限：先按融合票数，再按频率次数，最后按号码
             rem = set(sorted(rem, key=lambda x: (-_votes.get(x, 0),
                                                  -_fcnt.get(x, 0), x))[:_cap])
         a = real.get(b)
@@ -14080,6 +14081,9 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
             "U": sorted(U), "N": sorted(N),
             "MD": MD, "MDcnt": dict(_cnt), "D": D,
             "hard": sorted(hard), "totcnt": dict(_totc),
+            "hit_cand": _hit_cand,
+            "kill_in_cand": len(hard & C),
+            "kill_in_n10": len(hard & N),
             "rem": sorted(rem), "actual": a,
             "hit": (None if a is None else (a in rem)),
         }
@@ -14136,6 +14140,8 @@ def render_unified_calc(df_data):
         st.write("")
         go = st.button("🚀 计算", type="primary", use_container_width=True,
                        key="uni_go")
+    _use_n10 = st.checkbox("用 10不中 抵消（关掉可单独看必杀效果）",
+                           value=True, key="uni_n10")
     _adv = st.checkbox("只算优势球位（第1、6球：历史命中 79% / 77%）",
                        value=False, key="uni_adv")
     if _adv:
@@ -14151,7 +14157,8 @@ def render_unified_calc(df_data):
             _pbn = ("AUTO" if _ncap == "按球位差异化"
                     else (0 if _ncap == "不限" else int(_ncap)))
             _res = _uni_compute(side, base, balls, hard_thresh=_thr_v,
-                                basis=basis, per_ball_n=_pbn)
+                                basis=basis, per_ball_n=_pbn,
+                                use_n10=_use_n10)
         if _res.get("error"):
             st.error(_res["error"])
         else:
@@ -14194,6 +14201,8 @@ def render_unified_calc(df_data):
                 "10不中": "、".join(f"{x:02d}" for x in d["N"]) or "—",
                 "多维杀": f"{len(d['MD'])} 个",
                 "合计杀": f"{len(d['hard'])} 个",
+                "必杀中候选": d.get("kill_in_cand", 0),
+                "必杀中10不中": d.get("kill_in_n10", 0),
                 "深度杀": "、".join(f"{x:02d}" for x in d["D"]) or "—",
                 "最终剩余": "、".join(f"{x:02d}" for x in d["rem"]) or "（无）",
                 "实际": f"{d['actual']:02d}" if d["actual"] else "—",
