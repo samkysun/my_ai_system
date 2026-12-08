@@ -13835,12 +13835,286 @@ def render_finance_page():
             st.rerun()
 
 
+
+
+# =====================================================================
+# 🎯 全源综合计算：选 升序/按序 + 期数 + 球位，一次把六个来源算完
+# =====================================================================
+def _uni_rows_data(side):
+    fn = "升序全套.csv" if side == "升序" else "按序全套.csv"
+    rows = load_excel_data(fn, None) or []
+    data = []
+    for r in rows[2:]:
+        try:
+            p = f"{_mclean(r[213])}{_mclean(r[0])}{_mclean(r[1])}{_mclean(r[2])}"
+            nums = [int(_mclean(r[3 + i * 30])) * 10 + int(_mclean(r[4 + i * 30]))
+                    for i in range(7)]
+        except Exception:
+            continue
+        if all(1 <= x <= 49 for x in nums):
+            data.append((p, nums))
+    data.sort()
+    return rows, data
+
+
+def _uni_kill_remaining(side, base_period, ball, pool):
+    """杀号参考（生肖，近150期最冷1类）在该基准期的剩余号"""
+    per, up, de = _kill_dataset()
+    seq = de if side == "按序" else up
+    if base_period not in per:
+        return set(range(pool[0], pool[1] + 1))
+    t = per.index(base_period)
+    ks = _kill_zshifts()
+    amap = _load_attr_map() or {}
+    pmap = _kill_pool_map("生肖", pool, ks[t], amap)
+    c = Counter()
+    for i in range(max(0, t - 150), t):
+        c[_kill_lab("生肖", seq[i][ball - 1], ks[i], amap)] += 1
+    killed = {x for p in _kill_pick(c, pmap, 1) for x in p[3]}
+    return set(range(pool[0], pool[1] + 1)) - killed
+
+
+def _uni_multi_kills(side, base_period, target, ball, pool):
+    """多维 升序/按序：按属性触发行统计每个号被杀次数"""
+    rows = load_excel_data("升序全套.csv" if side == "升序" else "按序全套.csv", None) or []
+    cnt = Counter()
+    try:
+        txt, blocks, _j, _sh = _multi_report_for_period(
+            target, side, ball, rows, base_period=base_period,
+            attrs=_BT_OPEN_ATTRS)
+    except Exception:
+        return cnt
+    for blk in blocks:
+        for trg in (blk.get("triggers") or []):
+            if int(trg.get("ball") or ball) != ball:
+                continue
+            toks = _bt_kill_tokens(trg)
+            for x in range(pool[0], pool[1] + 1):
+                bad, _ = _bt_judge(blk["attr"], toks, _bt_actual_values(x))
+                if bad:
+                    cnt[x] += 1
+    return cnt
+
+
+def _uni_link_kills(side, base_period, ball, pool):
+    """深度联动（生肖/尾数/门数/段数）：杀值 → 号码"""
+    rows = load_excel_data("升序全套.csv" if side == "升序" else "按序全套.csv", None) or []
+    from collections import Counter as _C2
+    killed = _C2()
+    for kw in ("生肖", "尾数", "门数", "段数"):
+        try:
+            blocks = _link_blocks_for_period(base_period, side, kw, ball,
+                                             pick_num=5, all_rows=rows)
+        except Exception:
+            continue
+        for blk in blocks:
+            for trg in (blk.get("triggers") or []):
+                val = str(trg.get("kill") or "").strip()
+                if not val:
+                    continue
+                core = val.replace("肖", "").replace("尾", "").replace("门", "").replace("段", "")
+                for x in range(pool[0], pool[1] + 1):
+                    av = _bt_actual_values(x)
+                    if kw == "生肖":
+                        ok = (av.get("生肖") == core)
+                    elif kw == "尾数":
+                        ok = (str(av.get("尾数")) == core)
+                    elif kw == "门数":
+                        ok = (str(av.get("门数")) == f"{core}门")
+                    else:
+                        ok = (str(av.get("段数")) == f"{core}段")
+                    if ok:
+                        killed[x] += 1
+    return killed
+
+
+def _uni_compute(side, base_period, balls, hard_thresh=3):
+    rows, data = _uni_rows_data(side)
+    periods = [p for p, _ in data]
+    if base_period not in periods:
+        return {"error": f"数据里没有 {base_period} 期"}
+    i0 = periods.index(base_period)
+    data_use = data[:i0 + 1]
+    try:
+        target = str(int(str(base_period)) + 1)
+    except Exception:
+        target = ""
+    _freq, _ = _fx_freq_picks(data_use, 1000, 39)
+    _fset = set(_freq)
+    amap = _load_attr_map() or {}
+    try:
+        import lab_page as _lp
+        zodiac = {r[0]: list(r[1:8]) for r in
+                  (_lp._load_zodiac({"load_excel_data": load_excel_data}) or [])}
+        zattrs = _lp._load_zodiac_attrs({"load_excel_data": load_excel_data}) or {}
+    except Exception:
+        zodiac, zattrs = {}, {}
+    n10 = {}
+    try:
+        _n = no10_period(target, list(balls), side) or {}
+        n10 = _n.get("balls") or {}
+    except Exception:
+        n10 = {}
+    real = {}
+    ti = periods.index(target) if target in periods else -1
+    if ti >= 0:
+        for b in balls:
+            real[b] = int(data[ti][1][b - 1])
+
+    out = {"side": side, "base": base_period, "target": target,
+           "freq": sorted(_fset), "balls": {}, "real": real}
+    for b in balls:
+        pool = (_KILL_POOL_DE if side == "按序" else _KILL_POOL_UP)[b]
+        poolset = set(range(pool[0], pool[1] + 1))
+        try:
+            mats = _fx_matrices(data_use, b, amap, zodiac, zattrs)
+            fuse, _, _ = _fx_fuse_picks(data_use, b, 1, 10, mats)
+        except Exception:
+            fuse = []
+        F = set(fuse) & poolset
+        G = _fset & poolset
+        K = _uni_kill_remaining(side, base_period, b, pool)
+        C = F & G & K
+        U = F | G | K
+        N = set(n10.get(b) or [])
+        _cnt = _uni_multi_kills(side, base_period, target, b, pool)
+        _dcnt = _uni_link_kills(side, base_period, b, pool)
+        _totc = Counter(_cnt)
+        _totc.update(_dcnt)
+        hard = {x for x, v in _totc.items() if v >= hard_thresh}
+        MD = sorted({x for x, v in _cnt.items() if v >= hard_thresh})
+        D = sorted(x for x, v in _dcnt.items() if v > 0)
+        rem = C - N - hard
+        a = real.get(b)
+        out["balls"][b] = {
+            "pool": pool, "F": sorted(F), "G": sorted(G), "K": sorted(K),
+            "C": sorted(C), "U": sorted(U), "N": sorted(N),
+            "MD": MD, "MDcnt": dict(_cnt), "D": D,
+            "hard": sorted(hard), "totcnt": dict(_totc),
+            "rem": sorted(rem), "actual": a,
+            "hit": (None if a is None else (a in rem)),
+        }
+    return out
+
+
+def render_unified_calc(df_data):
+    """🎯 全源综合计算"""
+    st.title("🎯 全源综合计算（融合∪频率∪杀号剩余∪10不中∪多维∪深度）")
+    st.caption("选方向 + 基准期 + 球位，一次性把六个来源算完；"
+               "历史任意一期都能算，已开奖的会标测中。"
+               "剩余 = 三方共有 − 10不中 − 多维(合计被杀≥3) − 深度(生肖/尾数/门数/段数)。")
+    side = st.radio("方向", ["升序", "按序"], horizontal=True, key="uni_side")
+    _rows0, _data0 = [], []
+    try:
+        _rows0, _data0 = _uni_rows_data(side)
+    except Exception as _e0:
+        st.error(f"读取数据失败：{_e0}")
+        return
+    if not _data0:
+        st.error("没有读到数据")
+        return
+    _periods = [p for p, _ in _data0][::-1]
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        base = st.selectbox("基准期（用该期及之前的数据）", _periods,
+                            index=0, key="uni_base")
+    with c2:
+        scope = st.selectbox("球位", ["7 球全算"] + [f"第{i}球" for i in range(1, 8)],
+                             index=0, key="uni_scope")
+    with c3:
+        thr = st.selectbox("多维合计被杀门槛", [3, 4, 5, 6], index=0, key="uni_thr")
+    with c4:
+        st.write(""); st.write("")
+        go = st.button("🚀 计算", type="primary", use_container_width=True,
+                       key="uni_go")
+    balls = list(range(1, 8)) if scope.startswith("7") else [
+        int(scope.replace("第", "").replace("球", ""))]
+
+    if go:
+        with st.spinner("正在计算六个来源…"):
+            _res = _uni_compute(side, base, balls, hard_thresh=thr)
+        if _res.get("error"):
+            st.error(_res["error"])
+        else:
+            st.session_state["uni_res"] = _res
+            st.session_state["uni_sig"] = f"{side}|{base}|{scope}|{thr}"
+
+    _sig = f"{side}|{base}|{scope}|{thr}"
+    _R = st.session_state.get("uni_res")
+    if _R and st.session_state.get("uni_sig") != _sig:
+        st.warning("参数已改，下面显示的是上一次结果；请重新点「🚀 计算」。")
+    if _R:
+        st.markdown(f"##### 基准期 **{_R['base']}**（{_R['side']}） → 目标期 **{_R['target']}**"
+                    + ("（已开奖，可核对）" if _R.get("real") else "（未开奖，只给推荐）"))
+        _tbl = []
+        for b in sorted(_R["balls"]):
+            d = _R["balls"][b]
+            _hit = ("✅ 中" if d["hit"] else ("❌ 未中" if d["hit"] is not None else "待开奖"))
+            _tbl.append({
+                "球位": f"第{b}球",
+                "池": f"{d['pool'][0]}~{d['pool'][1]}",
+                "融合": "、".join(f"{x:02d}" for x in d["F"]),
+                "频率": "、".join(f"{x:02d}" for x in d["G"]),
+                "杀号剩余": f"{len(d['K'])} 个",
+                "并集": f"{len(d['U'])} 个",
+                "三方共有": "、".join(f"{x:02d}" for x in d["C"]) or "（无）",
+                "10不中": "、".join(f"{x:02d}" for x in d["N"]) or "—",
+                "多维杀": f"{len(d['MD'])} 个",
+                "合计杀": f"{len(d['hard'])} 个",
+                "深度杀": "、".join(f"{x:02d}" for x in d["D"]) or "—",
+                "最终剩余": "、".join(f"{x:02d}" for x in d["rem"]) or "（无）",
+                "实际": f"{d['actual']:02d}" if d["actual"] else "—",
+                "测中": _hit,
+            })
+        _df = pd.DataFrame(_tbl)
+        try:
+            st.dataframe(_df.style.map(
+                lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                           if "✅" in str(v) else
+                           ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                            if "❌" in str(v) else "")),
+                subset=["测中"]), use_container_width=True, hide_index=True)
+        except Exception:
+            st.dataframe(_df, use_container_width=True, hide_index=True)
+
+        _txt = [f"全源综合计算｜{_R['side']}｜基准 {_R['base']} → 目标 {_R['target']}", ""]
+        for b in sorted(_R["balls"]):
+            d = _R["balls"][b]
+            _txt.append(f"第{b}球（池 {d['pool'][0]}~{d['pool'][1]}）")
+            _txt.append(f"  融合：{'、'.join(f'{x:02d}' for x in d['F']) or '无'}")
+            _txt.append(f"  频率：{'、'.join(f'{x:02d}' for x in d['G']) or '无'}")
+            _txt.append(f"  杀号剩余：{'、'.join(f'{x:02d}' for x in d['K']) or '无'}")
+            _txt.append(f"  并集（{len(d['U'])}）：{'、'.join(f'{x:02d}' for x in d['U']) or '无'}")
+            _txt.append(f"  三方共有：{'、'.join(f'{x:02d}' for x in d['C']) or '无'}")
+            _txt.append(f"  10不中：{'、'.join(f'{x:02d}' for x in d['N']) or '无'}")
+            _txt.append(f"  多维杀（单独≥{thr}）：{'、'.join(f'{x:02d}' for x in d['MD']) or '无'}")
+            _txt.append(f"  合计被杀（多维+深度≥{thr}）：{'、'.join(f'{x:02d}' for x in d['hard']) or '无'}")
+            _txt.append(f"  深度杀：{'、'.join(f'{x:02d}' for x in d['D']) or '无'}")
+            _txt.append(f"  最终剩余：{'、'.join(f'{x:02d}' for x in d['rem']) or '无'}"
+                        + (f"　实际 {d['actual']:02d} → {'✅' if d['hit'] else '❌'}"
+                           if d["actual"] else ""))
+            _txt.append("")
+        _txt = "\n".join(_txt)
+        st.text_area("完整结果（可复制）", _txt, height=320, key="uni_txt")
+        _c1, _c2 = st.columns(2)
+        with _c1:
+            st.download_button("💾 保存（TXT）", _txt.encode("utf-8-sig"),
+                               file_name=f"全源综合_{_R['side']}_{_R['base']}.txt",
+                               mime="text/plain", key="uni_dl")
+        with _c2:
+            if st.button("📨 推送看板", key="uni_push"):
+                _board_add("全源综合", f"全源综合｜{_R['side']} {_R['target']}期",
+                           _txt, target=_R["target"], base=_R["base"], prefix=False)
+                st.success("已推送看板（来源：全源综合）")
+
+
 _ALL_PAGES = [
     "📊 主控台", "📐 多维分析", "🔗 深度联动", "🧠 AI推演",
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🔬 研究中心", "🎡 轮盘系统",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
-    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "💰 财务系统",
+    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合",
+    "💰 财务系统",
 ]
 
 
@@ -14775,6 +15049,8 @@ def main_app():
         render_freq_page()
     elif page == "🎯 杀号参考":
         render_kill_page()
+    elif page == "🎯 全源综合":
+        render_unified_calc(df_data)
     elif page == "🎯 频率×融合交集":
         render_fx_page()
     elif page == "💰 财务系统":
