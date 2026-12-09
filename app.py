@@ -15354,6 +15354,8 @@ def no10_period(period, balls, side="升序"):
     for b in balls:
         d = _no10_tables(side)[b]
         nums, sc = d["nums"], d["sc"]
+        if t >= len(sc):
+            return None   # 数据表比期号短（数据更新/缓存不同步），直接判无数据
         low = sorted(nums[_np.argsort(sc[t])[:10]].tolist())
         act = int(src[t][b - 1])
         out["balls"][b] = low
@@ -15377,6 +15379,8 @@ def no10_batch(n_back, balls, side="升序"):
         r = {"period": per[t], "hit": {}, "actual": {}, "missing": {}}
         for b in balls:
             d = _no10_tables(side)[b]
+            if t >= len(d["sc"]):
+                continue
             nums, sc = d["nums"], d["sc"]
             low = nums[_np.argsort(sc[t])[:10]]
             act = int(src[t][b - 1])
