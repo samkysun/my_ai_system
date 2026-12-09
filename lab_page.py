@@ -2563,8 +2563,11 @@ def _exp_fusion(loader):
     with c4:
         depth = st.number_input("联动行数", 1, 6, 1, 1, key="lab_o_depth")
     with c5:
-        pick = st.selectbox("预测期号（看这一期的下一期）",
-                            list(reversed(periods)), index=0,
+        _nextp_o = _next_period(str(periods[-1])) if periods else ""
+        _opts_o = ([f"{_nextp_o}（未开奖·预测）"] if _nextp_o else []) \
+            + list(reversed(periods))
+        pick = st.selectbox("预测期号", _opts_o,
+                            index=(1 if _nextp_o else 0),
                             key="lab_o_pick")
     c8, c9 = st.columns(2)
     with c8:
@@ -2618,14 +2621,15 @@ def _exp_fusion(loader):
             s = seqs[a]
             if i >= d:
                 tables[a][tuple(s[i - d: i])][tseq[i]] += 1
-    if _qmode.startswith("验证"):
-        _ti = periods.index(_target)
-        idx0 = max(0, _ti - 1)
-        pick = periods[idx0]
-        st.info(f"验证模式：基准期 **{periods[idx0]}** → 预测 "
-                f"**{_target}**，并与它的实际结果对比")
+    _is_pred = "（" in str(pick)
+    _pred_target = (str(pick).split("（")[0] if _is_pred else str(pick))
+    # 语义：所选期号 = 被预测/回测的那一期；基准 = 它的上一期
+    if _is_pred:
+        idx0 = len(periods) - 1                 # 基准 = 最新已开奖期
     else:
-        idx0 = periods.index(pick)
+        _ti = periods.index(str(pick))
+        idx0 = max(0, _ti - 1)                  # 基准 = 所选期的上一期
+    _base_pick = str(periods[idx0])
 
     # 显示「这次要预测哪一期」
     def _next_period(p0):
@@ -2637,11 +2641,11 @@ def _exp_fusion(loader):
         except Exception:
             return str(p0) + "+1"
 
-    if _qmode.startswith("验证"):
-        st.info(f"本次验证：预测 **{_target}**（基准期 {periods[idx0]}）")
+    if _is_pred:
+        st.info(f"对象期 **{_pred_target}**（基准 {periods[idx0]} 已开奖）→ 预测下一期")
     else:
-        st.info(f"本次预测：**{_next_period(periods[idx0])}**"
-                f"（基准期 {periods[idx0]} 已开奖）")
+        st.info(f"对象期 **{_pred_target}**（用 {periods[idx0]} 及之前的数据，"
+                f"不窥视未来）→ 回测该期")
 
     tables = {a: _dd(_C) for a in used}
     for i in range(1, idx0 + 1):
@@ -2683,7 +2687,10 @@ def _exp_fusion(loader):
         st.caption("每个属性独立统计「历史上同排列的下一期」开出什么；"
                    "偏向一致 → 该值得分高；偏向分散 → 该属性作用小。")
 
-    st.caption(f"基于 {pick} 期数据，预测它之后下一期的第{tgt_ball}球 {attr_t}"
+    st.caption(f"基于 {_base_pick} 期数据，预测 "
+               + (f"**{_pred_target}**" if _is_pred
+                  else f"它之后下一期")
+               + f" 的第{tgt_ball}球 {attr_t}"
                + ("（最新期，下一期未开）" if idx0 == n - 1 else ""))
 
     if not st.button("▶ 回测融合评分", key="lab_o_run"):
@@ -4654,7 +4661,9 @@ def _exp_attr_fusion(loader):
                                   f"{_tb7} 第{_bb7}球\n"
                                   f"排序：{_r7['rank_way']}　"
                                   f"号码池：{_r7['lo']}~{_r7['hi']}\n"
-                                  f"推荐（{len(_r7['final_list'])} 个）："
+                                  f"推荐："
+                                  + "、".join(f"{x:02d}" for x in _r7["final_list"])
+                                  + f"\n推荐（{len(_r7['final_list'])} 个）："
                                   + "、".join(f"{x:02d}" for x in _r7["final_list"])
                                   + "\n推荐(带票数)："
                                   + "、".join(f"{x}({_r7['support'].get(x, 0)})"
