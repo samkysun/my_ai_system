@@ -15061,6 +15061,14 @@ def _kr_multi_cold(hist, b, pool, ks=5):
     return (a & c) | (a & d) | (c & d)
 
 
+def _kr_meta_safe(sp):
+    """永不抛错的说明生成（规则库脏数据时也不至于整页崩）"""
+    try:
+        return _kr_meta(sp)
+    except Exception as _e:
+        return ("（该规则参数异常，已跳过说明）", f"错误：{type(_e).__name__}")
+
+
 def _kr_meta(sp):
     """返回 (规则说明, 用法)"""
     t = sp.get("type")
@@ -15321,8 +15329,9 @@ def render_kill_research():
                  "acc_latest", "lift_latest", "status", "checked_at", "支配检查", "ts"]
         _cols = [c for c in _cols if c in _df.columns]
         _df = _df[_cols].sort_values("lift", ascending=False) if "lift" in _df else _df
-        _df["说明"] = [_kr_meta(r)[0] for r in _rules]
-        _df["用法"] = [_kr_meta(r)[1] for r in _rules]
+        _metas = [_kr_meta_safe(r) for r in _rules]
+        _df["说明"] = [m[0] for m in _metas]
+        _df["用法"] = [m[1] for m in _metas]
         # 支配检查：若存在“杀得不多、增益还更高”的规则，则本规则被支配
         _dom = []
         for _r in _rules:
