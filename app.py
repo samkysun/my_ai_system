@@ -15318,11 +15318,26 @@ def render_kill_research():
     if _rules:
         _df = pd.DataFrame(_rules)
         _cols = ["name", "说明", "用法", "n", "avg", "acc", "base", "lift",
-                 "acc_latest", "lift_latest", "status", "checked_at", "ts"]
+                 "acc_latest", "lift_latest", "status", "checked_at", "支配检查", "ts"]
         _cols = [c for c in _cols if c in _df.columns]
         _df = _df[_cols].sort_values("lift", ascending=False) if "lift" in _df else _df
         _df["说明"] = [_kr_meta(r)[0] for r in _rules]
         _df["用法"] = [_kr_meta(r)[1] for r in _rules]
+        # 支配检查：若存在“杀得不多、增益还更高”的规则，则本规则被支配
+        _dom = []
+        for _r in _rules:
+            _a = (_r.get("lift") or 0)
+            _k = (_r.get("avg") or 99)
+            _by = ""
+            for _o in _rules:
+                if _o is _r:
+                    continue
+                if ((_o.get("lift") or 0) >= _a + 0.005
+                        and (_o.get("avg") or 99) <= _k + 0.05):
+                    _by = _o.get("name", "")
+                    break
+            _dom.append("被 " + _by if _by else "")
+        _df["支配检查"] = _dom
         _show = _df.copy()
         for c in ("acc", "base", "lift", "acc_sx", "acc_ax", "lift_sx", "lift_ax"):
             if c in _show:
