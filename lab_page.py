@@ -2488,6 +2488,18 @@ def _exp_flex(loader):
 # =====================================================================
 # 实验 O：多属性融合评分
 # =====================================================================
+def _lab_nextp(p0):
+    """期号 +1（模块级，避免嵌套函数先用后定义）"""
+    import re as _re
+    try:
+        m0 = _re.match(r"^(\d{4})(\d+)$", str(p0))
+        if not m0:
+            return str(p0) + "+1"
+        return m0.group(1) + str(int(m0.group(2)) + 1).zfill(len(m0.group(2)))
+    except Exception:
+        return str(p0) + "+1"
+
+
 def _exp_fusion(loader):
     import math as _m
     from collections import Counter as _C, defaultdict as _dd
@@ -2564,7 +2576,7 @@ def _exp_fusion(loader):
     with c4:
         depth = st.number_input("联动行数", 1, 6, 1, 1, key="lab_o_depth")
     with c5:
-        _nextp_o = _next_period(str(periods[-1])) if periods else ""
+        _nextp_o = _lab_nextp(str(periods[-1])) if periods else ""
         _opts_o = ([f"{_nextp_o}（未开奖·预测）"] if _nextp_o else []) \
             + list(reversed(periods))
         pick = st.selectbox("预测期号", _opts_o,
