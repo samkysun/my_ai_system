@@ -15373,6 +15373,20 @@ def render_kill_research():
                     _rdf[c] = (_rdf[c] * 100).round(1).astype(str) + "%"
             st.dataframe(_rdf, use_container_width=True, hide_index=True, height=260)
 
+    _arc = _reg.get("archived") or []
+    if _arc:
+        with st.expander(f"📦 已归档规则（{len(_arc)} 条，同族低增益/未达阈值）"):
+            _adf = pd.DataFrame(_arc)
+            _ac = [c for c in ("name", "avg", "acc", "lift", "archive_reason")
+                   if c in _adf.columns]
+            _adf = _adf[_ac].rename(columns={
+                "name": "规则", "avg": "平均杀", "acc": "准确率",
+                "lift": "增益", "archive_reason": "归档原因"})
+            for c in ("acc", "lift"):
+                if c in _adf:
+                    _adf[c] = (_adf[c] * 100).round(1).astype(str) + "%"
+            st.dataframe(_adf, use_container_width=True, hide_index=True, height=260)
+
     _names = [r["name"] for r in _rules]
     if not _names:
         return
