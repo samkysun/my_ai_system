@@ -15281,7 +15281,8 @@ def render_kill_research():
                                                  if _ok else "（云端写入失败，仅本页有效）"))
     if _rules:
         _df = pd.DataFrame(_rules)
-        _cols = ["name", "说明", "用法", "n", "avg", "acc", "base", "lift", "ts"]
+        _cols = ["name", "说明", "用法", "n", "avg", "acc", "base", "lift",
+                 "acc_latest", "lift_latest", "status", "checked_at", "ts"]
         _cols = [c for c in _cols if c in _df.columns]
         _df = _df[_cols].sort_values("lift", ascending=False) if "lift" in _df else _df
         _df["说明"] = [_kr_meta(r)[0] for r in _rules]
@@ -15292,9 +15293,12 @@ def render_kill_research():
                 _show[c] = (_show[c] * 100).round(1).astype(str) + "%"
         if "avg" in _show:
             _show["avg"] = _show["avg"].round(1)
-        _show = _show.rename(columns={"name": "规则", "type": "类型", "params": "参数",
-                                      "n": "样本", "avg": "平均杀", "acc": "准确率",
-                                      "base": "随机基线", "lift": "增益", "ts": "时间"})
+        _show = _show.rename(columns={
+            "name": "规则", "type": "类型", "params": "参数",
+            "n": "样本", "avg": "平均杀", "acc": "准确率",
+            "base": "随机基线", "lift": "增益",
+            "acc_latest": "近300期准确率", "lift_latest": "近300期增益",
+            "status": "守夜状态", "checked_at": "复核时间", "ts": "时间"})
         st.dataframe(_show, use_container_width=True, hide_index=True, height=300)
     else:
         st.info("还没有研究记录，点上面的按钮跑第一批。")
