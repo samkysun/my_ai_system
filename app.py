@@ -14999,6 +14999,40 @@ def _kr_multi_cold(hist, b, pool, ks=5):
     return (a & c) | (a & d) | (c & d)
 
 
+def _kr_meta(sp):
+    """返回 (规则说明, 用法)"""
+    t = sp.get("type")
+    pa = sp.get("params") or {}
+    if t == "cold":
+        return (f"近{pa.get('W')}期出现次数最少的{pa.get('k')}个号",
+                "把这几个号排除，不作为候选")
+    if t == "long_cold":
+        return (f"全部历史出现次数最少的{pa.get('k')}个号（长期冷号）",
+                "长期冷号极少突然转热，可排除")
+    if t == "multi_cold":
+        return (f"近100/近300/全部历史三个窗口，两两取最冷{pa.get('ks')}个的交集",
+                "多窗口都冷 = 稳定冷号，排除更安全")
+    if t == "seg":
+        return (f"近{pa.get('W')}期最冷的十位段（如20-29整段）",
+                "冷段整段排除，通常一次杀4-10个号")
+    if t == "gap":
+        return (f"遗漏（连续未开）达到{pa.get('M')}期以上的号",
+                "超长遗漏号短期回补概率低，可排除")
+    if t == "lowfreq":
+        return (f"近{pa.get('W')}期出现次数≤{pa.get('thr')}的号",
+                "低频号排除，等价于更宽的冷号")
+    if t == "combo":
+        return (f"生肖×尾数组合，近{pa.get('W')}期最冷的{pa.get('k')}个号",
+                "交叉冷组合比单属性更冷")
+    if t == "cold_attr":
+        return (f"近{pa.get('W')}期最冷的{pa.get('a')}类别对应号码",
+                "整类排除")
+    if t == "tail":
+        return (f"近{pa.get('W')}期最冷的尾数对应号码",
+                "冷尾整类排除")
+    return ("自定义规则", "按规则排除号码")
+
+
 def _kr_grid():
     g = []
     for W in (50, 100, 150, 200, 300):
@@ -15137,9 +15171,11 @@ def render_kill_research():
                                                  if _ok else "（云端写入失败，仅本页有效）"))
     if _rules:
         _df = pd.DataFrame(_rules)
-        _cols = ["name", "type", "params", "n", "avg", "acc", "base", "lift", "ts"]
+        _cols = ["name", "说明", "用法", "n", "avg", "acc", "base", "lift", "ts"]
         _cols = [c for c in _cols if c in _df.columns]
         _df = _df[_cols].sort_values("lift", ascending=False) if "lift" in _df else _df
+        _df["说明"] = [_kr_meta(r)[0] for r in _rules]
+        _df["用法"] = [_kr_meta(r)[1] for r in _rules]
         _show = _df.copy()
         for c in ("acc", "base", "lift"):
             if c in _show:
@@ -15168,6 +15204,10 @@ def render_kill_research():
                               index=0, key="kr_scope2")
     _balls = list(range(1, 8)) if _scope.startswith("7") else [
         int(_scope.replace("第", "").replace("球", ""))]
+    _sp_sel = _kr_spec(_rule)
+    if _sp_sel:
+        _d, _u = _kr_meta(_sp_sel)
+        st.info(f"**规则说明**：{_d}\n\n**用法**：{_u}")
     if st.button("▶ 跑逐期回测", type="primary", key="kr_go2"):
         with st.spinner("回测中…"):
             _rows, _st = _kr_backtest(_rule, _side, _balls, _bk)
