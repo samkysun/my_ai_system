@@ -1813,7 +1813,7 @@ def _multi_ai_ui():
 ### 六、怎么用这一页
 1. **选球位**：只打 1 个球就选 1 个；想全打就全选；
 2. **选期数**：
-   - 选「下一期（预测 2026129）」= 预测未来；
+   - 选「下一期（预测最新一期+1）」= 预测未来；
    - 选历史任意一期 = 用当时的数据回算，并显示实际开奖号对比；
 3. **看结果**：红色号码 = 认为不会开的 10 个号；✅ 不中成功 / ❌ 被开出；
 4. **批量回测**：输入期数（20~500）× 选中的球位，统计每个球位的成功率，并列出逐期明细。
@@ -1833,7 +1833,11 @@ def _multi_ai_ui():
                                    _ball_opts, default=_ball_opts,
                                    key="no10_balls")
             _balls5 = [int(x.replace("第", "").replace("球", "")) for x in _bsel]
-            _opts5 = ["下一期（预测 2026129）"] + list(reversed(_per5[-300:]))
+            try:
+                _next5 = str(int(str(_per5[-1])) + 1)
+            except Exception:
+                _next5 = "下一期"
+            _opts5 = [f"下一期（预测 {_next5}）"] + list(reversed(_per5[-300:]))
             _sel5 = st.selectbox("选择期数（选下一期=预测，选历史=回测）",
                                  _opts5, key="no10_period")
             if not _balls5:
@@ -1846,7 +1850,7 @@ def _multi_ai_ui():
                 else:
                     if _period5 == "NO10_NEXT":
                         st.info("这是**预测**：以下 10 个号被认为"
-                                "不会在 2026129 期开出（开出即算失败）")
+                                f"不会在 {_next5} 期开出（开出即算失败）")
                     else:
                         _okn = sum(1 for b in _balls5 if _r5["hit"][b])
                         _txt = f"{_period5} 回测：{_okn}/{len(_balls5)} 个球位不中成功"
@@ -1868,7 +1872,7 @@ def _multi_ai_ui():
                                 f"**第{b}球**　实际 **{_act:02d}**　{_flag}<br>"
                                 f"{_chips}", unsafe_allow_html=True)
                 # ---- 推送 / 保存 / 打印 ----
-                _lbl5 = _sel5 if _period5 != "NO10_NEXT" else "2026129 预测"
+                _lbl5 = _sel5 if _period5 != "NO10_NEXT" else f"{_next5} 预测"
                 _lines5 = [f"【10不中】{_lbl5}"]
                 for _b in _balls5:
                     _lines5.append(f"第{_b}球：" + " ".join(
