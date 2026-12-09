@@ -15278,6 +15278,20 @@ def render_kill_research():
     else:
         st.info("还没有研究记录，点上面的按钮跑第一批。")
 
+    _rej = _reg.get("rejected") or []
+    if _rej:
+        with st.expander(f"🗑 淘汰记录（{len(_rej)} 条，未达 +8pp）"):
+            _rdf = pd.DataFrame(_rej)
+            _rc = [c for c in ("name", "n", "avg", "acc", "lift", "reason", "ts")
+                   if c in _rdf.columns]
+            _rdf = _rdf[_rc].rename(columns={
+                "name": "规则", "n": "样本", "avg": "平均杀",
+                "acc": "准确率", "lift": "增益", "reason": "淘汰原因", "ts": "时间"})
+            for c in ("acc", "lift"):
+                if c in _rdf:
+                    _rdf[c] = (_rdf[c] * 100).round(1).astype(str) + "%"
+            st.dataframe(_rdf, use_container_width=True, hide_index=True, height=260)
+
     _names = [r["name"] for r in _rules]
     if not _names:
         return
