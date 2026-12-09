@@ -14824,6 +14824,290 @@ def _maint_cloud_rollback():
     return False, "回滚推送失败"
 
 
+# =====================================================================
+# 🔬 研究中心 · 杀号规则研究（逐期回测 + 高亮）
+# =====================================================================
+_KR_POOL = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43),
+            5: (15, 47), 6: (22, 49), 7: (1, 49)}
+
+
+def _kr_data(side):
+    fn = "升序全套.csv" if side == "升序" else "按序全套.csv"
+    rows = load_excel_data(fn, None) or []
+    out = []
+    for r in rows[2:]:
+        try:
+            p0 = f"{r[213]}{r[0]}{r[1]}{r[2]}"
+            ns = [int(r[3 + i * 30]) * 10 + int(r[4 + i * 30]) for i in range(7)]
+        except Exception:
+            continue
+        if all(1 <= x <= 49 for x in ns):
+            out.append((p0, ns))
+    out.sort()
+    return out
+
+
+def _kr_cold(hist, b, pool, W, k):
+    if len(hist) < W:
+        return set()
+    from collections import Counter as _C
+    c = _C(int(h[1][b - 1]) for h in hist[-W:])
+    return set(sorted(range(pool[0], pool[1] + 1), key=lambda x: (c.get(x, 0), x))[:k])
+
+
+def _kr_gap(hist, b, pool, M):
+    if len(hist) < M:
+        return set()
+    last = {}
+    for i, h in enumerate(hist):
+        last[int(h[1][b - 1])] = i
+    n = len(hist)
+    return {x for x in range(pool[0], pool[1] + 1) if n - last.get(x, -1) >= M}
+
+
+def _kr_lowfreq(hist, b, pool, W, thr):
+    if len(hist) < W:
+        return set()
+    from collections import Counter as _C
+    c = _C(int(h[1][b - 1]) for h in hist[-W:])
+    return {x for x in range(pool[0], pool[1] + 1) if c.get(x, 0) <= thr}
+
+
+_KR_SPECS = []
+
+
+def _kr_spec(name):
+    for sp in _KR_SPECS:
+        if sp["name"] == name:
+            return sp
+    return None
+
+
+def _kr_build(sp):
+    t = sp.get("type")
+    p = sp.get("params") or {}
+    if t == "cold":
+        return lambda h, b, po: _kr_cold(h, b, po, p["W"], p["k"])
+    if t == "gap":
+        return lambda h, b, po: _kr_gap(h, b, po, p["M"])
+    if t == "lowfreq":
+        return lambda h, b, po: _kr_lowfreq(h, b, po, p["W"], p["thr"])
+    if t == "cold_attr":
+        return lambda h, b, po: _kr_cold_attr(h, b, po, p["a"], p["W"], p.get("kc", 1))
+    if t == "tail":
+        return lambda h, b, po: _kr_tail(h, b, po, p["W"], p.get("kt", 1))
+    return None
+
+
+def _kr_cold_attr(hist, b, pool, a, W, kc=1):
+    if len(hist) < W:
+        return set()
+    from collections import Counter as _C
+    def _av(x):
+        return str(_bt_actual_values(x).get(a))
+    c = _C(_av(int(h[1][b - 1])) for h in hist[-W:])
+    vals = _C(_av(x) for x in range(pool[0], pool[1] + 1))
+    tg = sorted(vals, key=lambda v: (c.get(v, 0), v))[:kc]
+    return {x for x in range(pool[0], pool[1] + 1) if _av(x) in tg}
+
+
+def _kr_tail(hist, b, pool, W, kt=1):
+    if len(hist) < W:
+        return set()
+    from collections import Counter as _C
+    c = _C(int(h[1][b - 1]) % 10 for h in hist[-W:])
+    ts = sorted(range(10), key=lambda t: (c.get(t, 0), t))[:kt]
+    return {x for x in range(pool[0], pool[1] + 1) if x % 10 in ts}
+
+
+def _kr_grid():
+    g = []
+    for W in (50, 100, 150, 200, 300):
+        for k in (1, 2, 3, 4, 5):
+            g.append({"name": f"冷号W{W}k{k}", "type": "cold",
+                      "params": {"W": W, "k": k}})
+    for M in (100, 150, 200):
+        g.append({"name": f"遗漏≥{M}", "type": "gap", "params": {"M": M}})
+    for W in (100, 200):
+        for thr in (0, 1):
+            g.append({"name": f"低频W{W}≤{thr}", "type": "lowfreq",
+                      "params": {"W": W, "thr": thr}})
+    for a in ("生肖", "尾数"):
+        for W in (50, 100):
+            g.append({"name": f"冷{a}W{W}", "type": "cold_attr",
+                      "params": {"a": a, "W": W}})
+    for W in (50, 100):
+        g.append({"name": f"冷尾W{W}", "type": "tail",
+                  "params": {"W": W, "kt": 1}})
+    return g
+
+
+def _kr_registry_load():
+    import json as _j
+    try:
+        t = _gh_read_text("kill_rules.json")
+        if t:
+            return _j.loads(t)
+    except Exception:
+        pass
+    return {"rules": []}
+
+
+def _kr_registry_save(obj):
+    import json as _j
+    try:
+        _gh_write_text("kill_rules.json", _j.dumps(obj, ensure_ascii=False, indent=1),
+                       "研究中心：更新杀号规则成绩")
+        return True
+    except Exception:
+        return False
+
+
+def _kr_eval(sp, side, n, balls):
+    fn = _kr_build(sp)
+    data = _kr_data(side)
+    if not data:
+        return None
+    start = max(310, len(data) - int(n))
+    ok = tot = ksum = 0
+    base = 0.0
+    for i in range(start, len(data)):
+        hist = data[:i]
+        act = data[i][1]
+        for b in balls:
+            po = _KR_POOL[b]
+            K = fn(hist, b, po)
+            if not K or len(K) > 5:
+                continue
+            a = int(act[b - 1])
+            ok += (a not in K)
+            tot += 1
+            ksum += len(K)
+            base += len(K) / (po[1] - po[0] + 1)
+    if not tot:
+        return None
+    return {"n": tot, "avg": ksum / tot, "acc": ok / tot,
+            "base": base / tot, "lift": (base / tot) - (1 - ok / tot)}
+
+
+def _kr_backtest(rule_name, side, balls, n):
+    _sp = _kr_spec(rule_name)
+    fn = _kr_build(_sp) if _sp else None
+    if fn is None:
+        return [], {}
+    data = _kr_data(side)
+    if not data:
+        return [], {}
+    start = max(310, len(data) - int(n))
+    rows_out = []
+    ok = tot = 0
+    ksum = 0
+    for i in range(start, len(data)):
+        hist = data[:i]
+        act = data[i][1]
+        for b in balls:
+            K = fn(hist, b, _KR_POOL[b])
+            if not K:
+                continue
+            a = int(act[b - 1])
+            good = a not in K
+            rows_out.append({"期号": data[i][0], "球位": f"第{b}球",
+                             "杀号": "、".join(f"{x:02d}" for x in sorted(K)),
+                             "个数": len(K), "实际": f"{a:02d}",
+                             "结果": "✅ 杀对" if good else "❌ 误杀"})
+            ok += good
+            tot += 1
+            ksum += len(K)
+    return rows_out, {"acc": ok / tot if tot else 0, "n": tot,
+                      "avg": ksum / tot if tot else 0}
+
+
+def render_kill_research():
+    st.subheader("🩸 杀号规则研究（逐期回测 · 自动入库）")
+    st.caption("准确率 = 被杀号没有开出的比例；随机基线 ≈ 1 − 杀号数/号码池。"
+               "每跑一批，结果自动写入 kill_rules.json（研究中心长期积累）。")
+    _reg = _kr_registry_load()
+    _rules = _reg.get("rules") or []
+    if st.button("🧪 跑一批研究（参数网格，约 30 秒）", key="kr_batch"):
+        with st.spinner("正在跑参数网格…"):
+            _grid = _kr_grid()
+            _out = []
+            for _sp in _grid:
+                _stt = _kr_eval(_sp, "升序", 500, [1, 2, 3, 4, 5, 6, 7])
+                if _stt:
+                    _row = dict(_sp)
+                    _row.update(_stt)
+                    _row["ts"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+                    _out.append(_row)
+            _seen = {r["name"] for r in _rules}
+            _rules = [r for r in _rules if r["name"] not in {x["name"] for x in _out}]
+            _rules.extend(_out)
+            _reg["rules"] = _rules
+            _reg["updated"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+            _ok = _kr_registry_save(_reg)
+        st.success(f"完成 {len(_out)} 条规则" + ("，已写入云端 kill_rules.json"
+                                                 if _ok else "（云端写入失败，仅本页有效）"))
+    if _rules:
+        _df = pd.DataFrame(_rules)
+        _cols = ["name", "type", "params", "n", "avg", "acc", "base", "lift", "ts"]
+        _cols = [c for c in _cols if c in _df.columns]
+        _df = _df[_cols].sort_values("lift", ascending=False) if "lift" in _df else _df
+        _show = _df.copy()
+        for c in ("acc", "base", "lift"):
+            if c in _show:
+                _show[c] = (_show[c] * 100).round(1).astype(str) + "%"
+        if "avg" in _show:
+            _show["avg"] = _show["avg"].round(1)
+        _show = _show.rename(columns={"name": "规则", "type": "类型", "params": "参数",
+                                      "n": "样本", "avg": "平均杀", "acc": "准确率",
+                                      "base": "随机基线", "lift": "增益", "ts": "时间"})
+        st.dataframe(_show, use_container_width=True, hide_index=True, height=300)
+    else:
+        st.info("还没有研究记录，点上面的按钮跑第一批。")
+
+    _names = [r["name"] for r in _rules]
+    if not _names:
+        return
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        _rule = st.selectbox("规则（逐期回测）", _names, key="kr_rule2")
+    with c2:
+        _side = st.radio("方向", ["升序", "按序"], horizontal=True, key="kr_side2")
+    with c3:
+        _bk = st.selectbox("回测期数", [50, 100, 200, 300, 500], index=1, key="kr_n2")
+    with c4:
+        _scope = st.selectbox("球位", ["7球全算"] + [f"第{i}球" for i in range(1, 8)],
+                              index=0, key="kr_scope2")
+    _balls = list(range(1, 8)) if _scope.startswith("7") else [
+        int(_scope.replace("第", "").replace("球", ""))]
+    if st.button("▶ 跑逐期回测", type="primary", key="kr_go2"):
+        with st.spinner("回测中…"):
+            _rows, _st = _kr_backtest(_rule, _side, _balls, _bk)
+        st.session_state["kr_rows2"] = _rows
+        st.session_state["kr_stat2"] = _st
+        st.session_state["kr_label2"] = f"{_rule}｜{_side}｜近{_bk}期"
+    _rows = st.session_state.get("kr_rows2")
+    if _rows:
+        _st = st.session_state.get("kr_stat2") or {}
+        st.markdown(f"**{st.session_state.get('kr_label2', '')}**　"
+                    f"准确率 **{_st.get('acc', 0)*100:.1f}%**　"
+                    f"样本 {_st.get('n', 0)}　平均杀 {_st.get('avg', 0):.1f} 个")
+        _df2 = pd.DataFrame(_rows)
+        try:
+            st.dataframe(_df2.style.map(
+                lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                           if "✅" in str(v) else
+                           ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                            if "❌" in str(v) else "")),
+                subset=["结果"]), use_container_width=True, hide_index=True, height=420)
+        except Exception:
+            st.dataframe(_df2, use_container_width=True, hide_index=True)
+        _miss = [r for r in _rows if "❌" in r["结果"]]
+        with st.expander(f"❌ 误杀明细（{len(_miss)} 条）"):
+            st.dataframe(pd.DataFrame(_miss) if _miss else pd.DataFrame(
+                [{"说明": "本次没有误杀"}]), use_container_width=True, hide_index=True)
+
+
 def render_maintenance(df_data):
     import json as _json
     st.title("🛠️ 维护使者")
@@ -15905,6 +16189,7 @@ def main_app():
                                  "supabase": get_supabase_client})
         else:
             st.error("lab_page.py 未找到或加载失败")
+        render_kill_research()
     elif page == "🤖 全自动智能分析":
         render_auto_ai_page()
     elif page == "🔢 频率预测":
