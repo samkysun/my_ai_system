@@ -14930,6 +14930,9 @@ def _kr_build(sp):
         return lambda h, b, po: _kr_lowfreq(h, b, po, p["W"], p["thr"])
     if t == "cold_attr":
         return lambda h, b, po: _kr_cold_attr(h, b, po, p["a"], p["W"], p.get("kc", 1))
+    if t == "cross":
+        return (f"{pa.get('a1')}×{pa.get('a2')} 组合，近{pa.get('W')}期最冷的{pa.get('k')}个号",
+                "交叉冷组合比单属性更冷，排除更稳")
     if t == "tail":
         return lambda h, b, po: _kr_tail(h, b, po, p["W"], p.get("kt", 1))
     if t == "long_cold":
@@ -14940,6 +14943,9 @@ def _kr_build(sp):
         return lambda h, b, po: _kr_combo(h, b, po, p["W"], p["k"])
     if t == "multi_cold":
         return lambda h, b, po: _kr_multi_cold(h, b, po, p.get("ks", 5))
+    if t == "cross":
+        return lambda h, b, po: _kr_cross(h, b, po, p["a1"], p["a2"],
+                                          p["W"], p["k"])
     return None
 
 
@@ -15027,10 +15033,26 @@ def _kr_meta(sp):
     if t == "cold_attr":
         return (f"近{pa.get('W')}期最冷的{pa.get('a')}类别对应号码",
                 "整类排除")
+    if t == "cross":
+        return (f"{pa.get('a1')}×{pa.get('a2')} 组合，近{pa.get('W')}期最冷的{pa.get('k')}个号",
+                "交叉冷组合比单属性更冷，排除更稳")
     if t == "tail":
         return (f"近{pa.get('W')}期最冷的尾数对应号码",
                 "冷尾整类排除")
     return ("自定义规则", "按规则排除号码")
+
+
+def _kr_cross(hist, b, pool, a1, a2, W, k):
+    """属性交叉冷：两个属性组合，取近W期最冷的k个号"""
+    if len(hist) < W:
+        return set()
+    from collections import Counter as _C
+    def _key(x):
+        v = _bt_actual_values(x)
+        return (str(v.get(a1)), str(v.get(a2)))
+    c = _C(_key(int(r[1][b - 1])) for r in hist[-W:])
+    cand = sorted(range(pool[0], pool[1] + 1), key=lambda x: (c.get(_key(x), 0), x))
+    return set(cand[:int(k)])
 
 
 def _kr_grid():
