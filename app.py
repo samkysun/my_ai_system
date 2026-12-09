@@ -14112,7 +14112,15 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
             _totc.update(_dcnt)
             hard = {x for x, v in _totc.items() if v >= hard_thresh}
         _cold = set()
-        if cold_kill == "MC5":
+        if isinstance(cold_kill, str) and cold_kill.startswith("XS:"):
+            _a0, _w0, _k0 = cold_kill.split(":")[1], int(cold_kill.split(":")[2]), 5
+            if len(data_use) >= _w0:
+                def _key0(x): return (str(_bt_actual_values(x).get(_a0)), x // 10)
+                _c0 = Counter(_key0(int(r[1][b - 1])) for r in data_use[-_w0:])
+                _cold = set(sorted(range(pool[0], pool[1] + 1),
+                                   key=lambda x: (_c0.get(_key0(x), 0), x))[:_k0])
+                hard = set(hard) | _cold
+        elif cold_kill == "MC5":
             def _rank(W, k=5):
                 _h = data_use if W <= 0 else data_use[-W:]
                 if len(_h) < (W if W > 0 else 200):
@@ -14264,7 +14272,8 @@ def render_unified_calc(df_data):
             key="uni_budget")
         _cold_opt = st.selectbox(
             "冷号杀（实测低错杀）",
-            ["近200期最少5个", "多窗一致最冷5个", "长期最少5个", "段冷W50",
+            ["近200期最少5个", "尾数×段冷W200", "生肖×段冷W200",
+             "多窗一致最冷5个", "长期最少5个", "段冷W50",
              "近200期最少8个", "近200期最少10个",
              "不启用", "近100期最少5个", "近50期最少5个"],
             index=0, key="uni_cold_v2")
@@ -14303,6 +14312,8 @@ def render_unified_calc(df_data):
             _cold_v = {"不启用": 0,
                        "长期最少5个": (0, 5),
                        "多窗一致最冷5个": "MC5",
+                       "尾数×段冷W200": "XS:尾数:200",
+                       "生肖×段冷W200": "XS:生肖:200",
                        "段冷W50": 0,
                        "近100期最少5个": (100, 5),
                        "近200期最少5个": (200, 5),
@@ -14930,6 +14941,9 @@ def _kr_build(sp):
         return lambda h, b, po: _kr_lowfreq(h, b, po, p["W"], p["thr"])
     if t == "cold_attr":
         return lambda h, b, po: _kr_cold_attr(h, b, po, p["a"], p["W"], p.get("kc", 1))
+    if t == "cross_seg":
+        return (f"{pa.get('a')}×十位段 交叉冷，近{pa.get('W')}期最冷的{pa.get('k')}个号",
+                "属性与区间同时冷，排除更稳定")
     if t == "cross":
         return (f"{pa.get('a1')}×{pa.get('a2')} 组合，近{pa.get('W')}期最冷的{pa.get('k')}个号",
                 "交叉冷组合比单属性更冷，排除更稳")
@@ -14943,9 +14957,14 @@ def _kr_build(sp):
         return lambda h, b, po: _kr_combo(h, b, po, p["W"], p["k"])
     if t == "multi_cold":
         return lambda h, b, po: _kr_multi_cold(h, b, po, p.get("ks", 5))
+    if t == "cross_seg":
+        return (f"{pa.get('a')}×十位段 交叉冷，近{pa.get('W')}期最冷的{pa.get('k')}个号",
+                "属性与区间同时冷，排除更稳定")
     if t == "cross":
         return lambda h, b, po: _kr_cross(h, b, po, p["a1"], p["a2"],
                                           p["W"], p["k"])
+    if t == "cross_seg":
+        return lambda h, b, po: _kr_cross_seg(h, b, po, p["a"], p["W"], p["k"])
     return None
 
 
@@ -15033,6 +15052,9 @@ def _kr_meta(sp):
     if t == "cold_attr":
         return (f"近{pa.get('W')}期最冷的{pa.get('a')}类别对应号码",
                 "整类排除")
+    if t == "cross_seg":
+        return (f"{pa.get('a')}×十位段 交叉冷，近{pa.get('W')}期最冷的{pa.get('k')}个号",
+                "属性与区间同时冷，排除更稳定")
     if t == "cross":
         return (f"{pa.get('a1')}×{pa.get('a2')} 组合，近{pa.get('W')}期最冷的{pa.get('k')}个号",
                 "交叉冷组合比单属性更冷，排除更稳")
@@ -15050,6 +15072,18 @@ def _kr_cross(hist, b, pool, a1, a2, W, k):
     def _key(x):
         v = _bt_actual_values(x)
         return (str(v.get(a1)), str(v.get(a2)))
+    c = _C(_key(int(r[1][b - 1])) for r in hist[-W:])
+    cand = sorted(range(pool[0], pool[1] + 1), key=lambda x: (c.get(_key(x), 0), x))
+    return set(cand[:int(k)])
+
+
+def _kr_cross_seg(hist, b, pool, a, W, k):
+    """属性×十位段 交叉冷"""
+    if len(hist) < W:
+        return set()
+    from collections import Counter as _C
+    def _key(x):
+        return (str(_bt_actual_values(x).get(a)), x // 10)
     c = _C(_key(int(r[1][b - 1])) for r in hist[-W:])
     cand = sorted(range(pool[0], pool[1] + 1), key=lambda x: (c.get(_key(x), 0), x))
     return set(cand[:int(k)])
@@ -15199,7 +15233,7 @@ def render_kill_research():
         _df["说明"] = [_kr_meta(r)[0] for r in _rules]
         _df["用法"] = [_kr_meta(r)[1] for r in _rules]
         _show = _df.copy()
-        for c in ("acc", "base", "lift"):
+        for c in ("acc", "base", "lift", "acc_sx", "acc_ax", "lift_sx", "lift_ax"):
             if c in _show:
                 _show[c] = (_show[c] * 100).round(1).astype(str) + "%"
         if "avg" in _show:
