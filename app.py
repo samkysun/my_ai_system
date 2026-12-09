@@ -14112,7 +14112,18 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
             _totc.update(_dcnt)
             hard = {x for x, v in _totc.items() if v >= hard_thresh}
         _cold = set()
-        if cold_kill and isinstance(cold_kill, (tuple, list)):
+        if cold_kill == "MC5":
+            def _rank(W, k=5):
+                _h = data_use if W <= 0 else data_use[-W:]
+                if len(_h) < (W if W > 0 else 200):
+                    return set()
+                _cc = Counter(int(r[1][b - 1]) for r in _h)
+                return set(sorted(range(pool[0], pool[1] + 1),
+                                  key=lambda x: (_cc.get(x, 0), x))[:k])
+            _a1, _c1, _d1 = _rank(100), _rank(300), _rank(0)
+            _cold = (_a1 & _c1) | (_a1 & _d1) | (_c1 & _d1)
+            hard = set(hard) | _cold
+        elif cold_kill and isinstance(cold_kill, (tuple, list)):
             _w, _k = int(cold_kill[0]), int(cold_kill[1])
             _hist = data_use if _w <= 0 else data_use[-_w:]
             if len(_hist) >= min(_w if _w > 0 else 100, len(_hist)):
@@ -14253,7 +14264,7 @@ def render_unified_calc(df_data):
             key="uni_budget")
         _cold_opt = st.selectbox(
             "冷号杀（实测低错杀）",
-            ["近200期最少5个", "长期最少5个", "段冷W50",
+            ["近200期最少5个", "多窗一致最冷5个", "长期最少5个", "段冷W50",
              "近200期最少8个", "近200期最少10个",
              "不启用", "近100期最少5个", "近50期最少5个"],
             index=0, key="uni_cold_v2")
@@ -14291,6 +14302,7 @@ def render_unified_calc(df_data):
             _seg_v = 0
             _cold_v = {"不启用": 0,
                        "长期最少5个": (0, 5),
+                       "多窗一致最冷5个": "MC5",
                        "段冷W50": 0,
                        "近100期最少5个": (100, 5),
                        "近200期最少5个": (200, 5),
@@ -14926,6 +14938,8 @@ def _kr_build(sp):
         return lambda h, b, po: _kr_seg(h, b, po, p["W"], p.get("kseg", 1))
     if t == "combo":
         return lambda h, b, po: _kr_combo(h, b, po, p["W"], p["k"])
+    if t == "multi_cold":
+        return lambda h, b, po: _kr_multi_cold(h, b, po, p.get("ks", 5))
     return None
 
 
@@ -14971,6 +14985,20 @@ def _kr_combo(hist, b, pool, W, k):
     return set(cand[:k])
 
 
+def _kr_multi_cold(hist, b, pool, ks=5):
+    """多窗口一致冷：近100/近300/全部历史，两两交集"""
+    def _rank(W):
+        h = hist if W <= 0 else hist[-W:]
+        if len(h) < (W if W > 0 else 200):
+            return set()
+        from collections import Counter as _C
+        c = _C(int(r[1][b - 1]) for r in h)
+        return set(sorted(range(pool[0], pool[1] + 1),
+                          key=lambda x: (c.get(x, 0), x))[:ks])
+    a, c, d = _rank(100), _rank(300), _rank(0)
+    return (a & c) | (a & d) | (c & d)
+
+
 def _kr_grid():
     g = []
     for W in (50, 100, 150, 200, 300):
@@ -14992,6 +15020,8 @@ def _kr_grid():
                   "params": {"W": W, "kt": 1}})
     for k in (3, 4, 5):
         g.append({"name": f"长期冷k{k}", "type": "long_cold", "params": {"k": k}})
+    g.append({"name": "多窗一致冷k5", "type": "multi_cold", "params": {"ks": 5}})
+    g.append({"name": "多窗一致冷k3", "type": "multi_cold", "params": {"ks": 3}})
     for W in (50, 100, 200):
         g.append({"name": f"段冷W{W}", "type": "seg", "params": {"W": W}})
     for W in (100, 200):
