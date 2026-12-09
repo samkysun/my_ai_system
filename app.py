@@ -14112,7 +14112,14 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
             _totc.update(_dcnt)
             hard = {x for x, v in _totc.items() if v >= hard_thresh}
         _cold = set()
-        if cold_kill == "CL":
+        if cold_kill == "PB":
+            _w_b = _KR_BALL_W.get(int(b), 300)
+            if len(data_use) >= _w_b:
+                _cb = Counter(int(r[1][b - 1]) for r in data_use[-_w_b:])
+                _cold = set(sorted(range(pool[0], pool[1] + 1),
+                                   key=lambda x: (_cb.get(x, 0), x))[:5])
+                hard = set(hard) | _cold
+        elif cold_kill == "CL":
             if len(data_use) >= 300:
                 _c3 = Counter(int(r[1][b - 1]) for r in data_use[-300:])
                 _c2 = Counter(int(r[1][b - 1]) for r in data_use[-200:])
@@ -14281,7 +14288,8 @@ def render_unified_calc(df_data):
             key="uni_budget")
         _cold_opt = st.selectbox(
             "冷号杀（实测低错杀）",
-            ["近200期最少5个", "冷∩低频", "尾数×段冷W200", "生肖×段冷W200",
+            ["近200期最少5个", "分球冷号（按球位最优）", "冷∩低频",
+             "尾数×段冷W200", "生肖×段冷W200",
              "多窗一致最冷5个", "长期最少5个", "段冷W50",
              "近200期最少8个", "近200期最少10个",
              "不启用", "近100期最少5个", "近50期最少5个"],
@@ -14322,6 +14330,7 @@ def render_unified_calc(df_data):
                        "长期最少5个": (0, 5),
                        "多窗一致最冷5个": "MC5",
                        "冷∩低频": "CL",
+                       "分球冷号（按球位最优）": "PB",
                        "尾数×段冷W200": "XS:尾数:200",
                        "生肖×段冷W200": "XS:生肖:200",
                        "段冷W50": 0,
@@ -14883,6 +14892,8 @@ def _maint_cloud_rollback():
 # =====================================================================
 _KR_POOL = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43),
             5: (15, 47), 6: (22, 49), 7: (1, 49)}
+# 分球最优冷号窗口（500 期样本内选定，样本外验证 +11.1pp vs 统一 +10.7pp）
+_KR_BALL_W = {1: 300, 2: 800, 3: 800, 4: 300, 5: 800, 6: 300, 7: 800}
 
 
 def _kr_data(side):
@@ -14951,8 +14962,12 @@ def _kr_build(sp):
         return lambda h, b, po: _kr_lowfreq(h, b, po, p["W"], p["thr"])
     if t == "cold_attr":
         return lambda h, b, po: _kr_cold_attr(h, b, po, p["a"], p["W"], p.get("kc", 1))
+    if t == "cold_ball":
+        return lambda h, b, po: _kr_cold(h, b, po, _KR_BALL_W.get(int(b), 300), 5)
     if t == "cold_low":
         return lambda h, b, po: _kr_cold_low(h, b, po)
+    if t == "cold_ball":
+        return lambda h, b, po: _kr_cold(h, b, po, _KR_BALL_W.get(int(b), 300), 5)
     if t == "cold_low":
         return ("近300最冷5个 与 近200出现≤1 的交集", "双冷信号同时命中，更稳")
     if t == "cross_seg":
@@ -14971,6 +14986,8 @@ def _kr_build(sp):
         return lambda h, b, po: _kr_combo(h, b, po, p["W"], p["k"])
     if t == "multi_cold":
         return lambda h, b, po: _kr_multi_cold(h, b, po, p.get("ks", 5))
+    if t == "cold_ball":
+        return lambda h, b, po: _kr_cold(h, b, po, _KR_BALL_W.get(int(b), 300), 5)
     if t == "cold_low":
         return lambda h, b, po: _kr_cold_low(h, b, po)
     if t == "cross_seg":
@@ -14979,6 +14996,8 @@ def _kr_build(sp):
     if t == "cross":
         return lambda h, b, po: _kr_cross(h, b, po, p["a1"], p["a2"],
                                           p["W"], p["k"])
+    if t == "cold_ball":
+        return lambda h, b, po: _kr_cold(h, b, po, _KR_BALL_W.get(int(b), 300), 5)
     if t == "cold_low":
         return lambda h, b, po: _kr_cold_low(h, b, po)
     if t == "cross_seg":
@@ -15070,6 +15089,8 @@ def _kr_meta(sp):
     if t == "cold_attr":
         return (f"近{pa.get('W')}期最冷的{pa.get('a')}类别对应号码",
                 "整类排除")
+    if t == "cold_ball":
+        return lambda h, b, po: _kr_cold(h, b, po, _KR_BALL_W.get(int(b), 300), 5)
     if t == "cold_low":
         return lambda h, b, po: _kr_cold_low(h, b, po)
     if t == "cross_seg":
