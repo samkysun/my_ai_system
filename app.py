@@ -14952,56 +14952,36 @@ def _kr_spec(name):
 
 
 def _kr_build(sp):
+    """按规则定义生成杀号函数；参数缺失/类型错误返回 None"""
     t = sp.get("type")
     p = sp.get("params") or {}
-    if t == "cold":
-        return lambda h, b, po: _kr_cold(h, b, po, p["W"], p["k"])
-    if t == "gap":
-        return lambda h, b, po: _kr_gap(h, b, po, p["M"])
-    if t == "lowfreq":
-        return lambda h, b, po: _kr_lowfreq(h, b, po, p["W"], p["thr"])
-    if t == "cold_attr":
-        return lambda h, b, po: _kr_cold_attr(h, b, po, p["a"], p["W"], p.get("kc", 1))
-    if t == "cold_ball":
-        return lambda h, b, po: _kr_cold(h, b, po, _KR_BALL_W.get(int(b), 300), 5)
-    if t == "cold_low":
-        return lambda h, b, po: _kr_cold_low(h, b, po)
-    if t == "cold_ball":
-        return lambda h, b, po: _kr_cold(h, b, po, _KR_BALL_W.get(int(b), 300), 5)
-    if t == "cold_low":
-        return ("近300最冷5个 与 近200出现≤1 的交集", "双冷信号同时命中，更稳")
-    if t == "cross_seg":
-        return (f"{pa.get('a')}×十位段 交叉冷，近{pa.get('W')}期最冷的{pa.get('k')}个号",
-                "属性与区间同时冷，排除更稳定")
-    if t == "cross":
-        return (f"{pa.get('a1')}×{pa.get('a2')} 组合，近{pa.get('W')}期最冷的{pa.get('k')}个号",
-                "交叉冷组合比单属性更冷，排除更稳")
-    if t == "tail":
-        return lambda h, b, po: _kr_tail(h, b, po, p["W"], p.get("kt", 1))
-    if t == "long_cold":
-        return lambda h, b, po: _kr_cold(h, b, po, 0, p["k"])
-    if t == "seg":
-        return lambda h, b, po: _kr_seg(h, b, po, p["W"], p.get("kseg", 1))
-    if t == "combo":
-        return lambda h, b, po: _kr_combo(h, b, po, p["W"], p["k"])
-    if t == "multi_cold":
-        return lambda h, b, po: _kr_multi_cold(h, b, po, p.get("ks", 5))
-    if t == "cold_ball":
-        return lambda h, b, po: _kr_cold(h, b, po, _KR_BALL_W.get(int(b), 300), 5)
-    if t == "cold_low":
-        return lambda h, b, po: _kr_cold_low(h, b, po)
-    if t == "cross_seg":
-        return (f"{pa.get('a')}×十位段 交叉冷，近{pa.get('W')}期最冷的{pa.get('k')}个号",
-                "属性与区间同时冷，排除更稳定")
-    if t == "cross":
-        return lambda h, b, po: _kr_cross(h, b, po, p["a1"], p["a2"],
-                                          p["W"], p["k"])
-    if t == "cold_ball":
-        return lambda h, b, po: _kr_cold(h, b, po, _KR_BALL_W.get(int(b), 300), 5)
-    if t == "cold_low":
-        return lambda h, b, po: _kr_cold_low(h, b, po)
-    if t == "cross_seg":
-        return lambda h, b, po: _kr_cross_seg(h, b, po, p["a"], p["W"], p["k"])
+    try:
+        if t == "cold":
+            return lambda h, b, po: _kr_cold(h, b, po, p["W"], p["k"])
+        if t == "gap":
+            return lambda h, b, po: _kr_gap(h, b, po, p["M"])
+        if t == "lowfreq":
+            return lambda h, b, po: _kr_lowfreq(h, b, po, p["W"], p["thr"])
+        if t == "cold_attr":
+            return lambda h, b, po: _kr_cold_attr(h, b, po, p["a"], p["W"], p.get("kc", 1))
+        if t == "cold_ball":
+            return lambda h, b, po: _kr_cold(h, b, po, _KR_BALL_W.get(int(b), 300), 5)
+        if t == "cold_low":
+            return lambda h, b, po: _kr_cold_low(h, b, po)
+        if t == "cross_seg":
+            return lambda h, b, po: _kr_cross_seg(h, b, po, p["a"], p["W"], p["k"])
+        if t == "cross":
+            return lambda h, b, po: _kr_cross(h, b, po, p["a1"], p["a2"], p["W"], p["k"])
+        if t == "tail":
+            return lambda h, b, po: _kr_tail(h, b, po, p["W"], p.get("kt", 1))
+        if t == "long_cold":
+            return lambda h, b, po: _kr_cold(h, b, po, 0, p["k"])
+        if t == "seg":
+            return lambda h, b, po: _kr_seg(h, b, po, p["W"], p.get("kseg", 1))
+        if t == "multi_cold":
+            return lambda h, b, po: _kr_multi_cold(h, b, po, p.get("ks", 5))
+    except Exception:
+        return None
     return None
 
 
@@ -15070,46 +15050,47 @@ def _kr_meta_safe(sp):
 
 
 def _kr_meta(sp):
-    """返回 (规则说明, 用法)"""
+    """返回 (规则说明, 用法)；只做展示，绝不返回函数"""
     t = sp.get("type")
     pa = sp.get("params") or {}
-    if t == "cold":
-        return (f"近{pa.get('W')}期出现次数最少的{pa.get('k')}个号",
-                "把这几个号排除，不作为候选")
-    if t == "long_cold":
-        return (f"全部历史出现次数最少的{pa.get('k')}个号（长期冷号）",
-                "长期冷号极少突然转热，可排除")
-    if t == "multi_cold":
-        return (f"近100/近300/全部历史三个窗口，两两取最冷{pa.get('ks')}个的交集",
-                "多窗口都冷 = 稳定冷号，排除更安全")
-    if t == "seg":
-        return (f"近{pa.get('W')}期最冷的十位段（如20-29整段）",
-                "冷段整段排除，通常一次杀4-10个号")
-    if t == "gap":
-        return (f"遗漏（连续未开）达到{pa.get('M')}期以上的号",
-                "超长遗漏号短期回补概率低，可排除")
-    if t == "lowfreq":
-        return (f"近{pa.get('W')}期出现次数≤{pa.get('thr')}的号",
-                "低频号排除，等价于更宽的冷号")
-    if t == "combo":
-        return (f"生肖×尾数组合，近{pa.get('W')}期最冷的{pa.get('k')}个号",
-                "交叉冷组合比单属性更冷")
-    if t == "cold_attr":
-        return (f"近{pa.get('W')}期最冷的{pa.get('a')}类别对应号码",
-                "整类排除")
-    if t == "cold_ball":
-        return lambda h, b, po: _kr_cold(h, b, po, _KR_BALL_W.get(int(b), 300), 5)
-    if t == "cold_low":
-        return lambda h, b, po: _kr_cold_low(h, b, po)
-    if t == "cross_seg":
-        return (f"{pa.get('a')}×十位段 交叉冷，近{pa.get('W')}期最冷的{pa.get('k')}个号",
-                "属性与区间同时冷，排除更稳定")
-    if t == "cross":
-        return (f"{pa.get('a1')}×{pa.get('a2')} 组合，近{pa.get('W')}期最冷的{pa.get('k')}个号",
-                "交叉冷组合比单属性更冷，排除更稳")
-    if t == "tail":
-        return (f"近{pa.get('W')}期最冷的尾数对应号码",
-                "冷尾整类排除")
+    try:
+        if t == "cold":
+            return (f"近{pa.get('W')}期出现次数最少的{pa.get('k')}个号",
+                    "把这几个号排除，不作为候选")
+        if t == "long_cold":
+            return (f"全部历史出现次数最少的{pa.get('k')}个号（长期冷号）",
+                    "长期冷号极少突然转热，可排除")
+        if t == "multi_cold":
+            return (f"近100/近300/全部历史三个窗口，两两取最冷{pa.get('ks')}个的交集",
+                    "多窗口都冷 = 稳定冷号，排除更安全")
+        if t == "seg":
+            return (f"近{pa.get('W')}期最冷的十位段（如20-29整段）",
+                    "冷段整段排除，通常一次杀4-10个号")
+        if t == "gap":
+            return (f"遗漏（连续未开）达到{pa.get('M')}期以上的号",
+                    "超长遗漏号短期回补概率低，可排除")
+        if t == "lowfreq":
+            return (f"近{pa.get('W')}期出现次数≤{pa.get('thr')}的号",
+                    "低频号排除，等价于更宽的冷号")
+        if t == "combo":
+            return (f"生肖×尾数组合，近{pa.get('W')}期最冷的{pa.get('k')}个号",
+                    "交叉冷组合比单属性更冷")
+        if t == "cold_attr":
+            return (f"近{pa.get('W')}期最冷的{pa.get('a')}类别对应号码", "整类排除")
+        if t == "cold_ball":
+            return ("按球位各自最优窗口取最冷5个号", "分球参数，比统一点更准")
+        if t == "cold_low":
+            return ("近300最冷5个 与 近200出现≤1 的交集", "双冷信号同时命中，更稳")
+        if t == "cross_seg":
+            return (f"{pa.get('a')}×十位段 交叉冷，近{pa.get('W')}期最冷的{pa.get('k')}个号",
+                    "属性与区间同时冷，排除更稳定")
+        if t == "cross":
+            return (f"{pa.get('a1')}×{pa.get('a2')} 组合，近{pa.get('W')}期最冷的{pa.get('k')}个号",
+                    "交叉冷组合比单属性更冷，排除更稳")
+        if t == "tail":
+            return (f"近{pa.get('W')}期最冷的尾数对应号码", "冷尾整类排除")
+    except Exception:
+        pass
     return ("自定义规则", "按规则排除号码")
 
 
