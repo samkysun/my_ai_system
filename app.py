@@ -14019,7 +14019,7 @@ def _uni_pattern_kills(data_use, ball, pool, kr=0, ka=0):
 
 def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
                  per_ball_n=0, use_n10=True, pattern_kill=0,
-                 cold_kill=0, budget=0, second_kill="none"):
+                 cold_kill=0, budget=0, second_kill="none", seg_kill=0):
     rows, data = _uni_rows_data(side)
     periods = [p for p, _ in data]
     if base_period not in periods:
@@ -14114,12 +14114,23 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
         _cold = set()
         if cold_kill and isinstance(cold_kill, (tuple, list)):
             _w, _k = int(cold_kill[0]), int(cold_kill[1])
-            if len(data_use) >= _w:
-                _c = Counter(int(r[1][b - 1]) for r in data_use[-_w:])
+            _hist = data_use if _w <= 0 else data_use[-_w:]
+            if len(_hist) >= min(_w if _w > 0 else 100, len(_hist)):
+                _c = Counter(int(r[1][b - 1]) for r in _hist)
                 _cand = sorted(range(pool[0], pool[1] + 1),
                                key=lambda x: (_c.get(x, 0), x))[:_k]
                 _cold = set(_cand)
                 hard = set(hard) | _cold
+        _seg_k = set()
+        if seg_kill and isinstance(seg_kill, (tuple, list)):
+            _sw, _sk = int(seg_kill[0]), int(seg_kill[1])
+            if len(data_use) >= _sw:
+                _cs = Counter(int(r[1][b - 1]) // 10 for r in data_use[-_sw:])
+                _segs = Counter(x // 10 for x in range(pool[0], pool[1] + 1))
+                _tg = sorted(_segs, key=lambda z: (_cs.get(z, 0), z))[:_sk]
+                _seg_k = {x for x in range(pool[0], pool[1] + 1)
+                          if x // 10 in _tg}
+                hard = set(hard) | _seg_k
         _pat = set()
         if pattern_kill:
             _kr = 4 if pattern_kill == "R4" else (5 if pattern_kill == "R5" else 0)
@@ -14178,7 +14189,7 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
             "hard": sorted(hard), "kill_rules": sorted(_rules_kill),
             "totcnt": dict(_totc),
             "hit_cand": _hit_cand,
-            "md": _md2, "pat": sorted(_pat), "cold": sorted(_cold),
+            "md": _md2, "pat": sorted(_pat), "cold": sorted(_cold), "seg": sorted(_seg_k),
             "second": sorted(_kill2), "prot": sorted(_prot),
             "score": _score, "d_super": _d_super, "d_risk": _d_risk,
             "kill_in_cand": len(hard & C),
@@ -14242,7 +14253,8 @@ def render_unified_calc(df_data):
             key="uni_budget")
         _cold_opt = st.selectbox(
             "冷号杀（实测低错杀）",
-            ["近200期最少5个", "近200期最少8个", "近200期最少10个",
+            ["近200期最少5个", "长期最少5个", "段冷W50",
+             "近200期最少8个", "近200期最少10个",
              "不启用", "近100期最少5个", "近50期最少5个"],
             index=0, key="uni_cold_v2")
     with c5:
@@ -14276,7 +14288,10 @@ def render_unified_calc(df_data):
             _pat_v = {"不启用": 0, "号码连开≥4期": "R4",
                       "号码连开≥5期": "R5",
                       "生肖/尾数连开≥5期": "A5"}.get(_pat_opt, 0)
+            _seg_v = 0
             _cold_v = {"不启用": 0,
+                       "长期最少5个": (0, 5),
+                       "段冷W50": 0,
                        "近100期最少5个": (100, 5),
                        "近200期最少5个": (200, 5),
                        "近200期最少8个": (200, 8),
@@ -14287,11 +14302,13 @@ def render_unified_calc(df_data):
             _sec_v = {"不启用": "none", "轻度：杀票数最低20%": "light",
                       "中度：30%+冷号": "mid",
                       "激进：40%+冷号+形态": "hard"}.get(_second_opt, "none")
+            if _cold_opt == "段冷W50":
+                _seg_v, _cold_v = (50, 1), 0
             _res = _uni_compute(side, base, balls, hard_thresh=_thr_v,
                                 basis=basis, per_ball_n=_pbn,
                                 use_n10=_use_n10, pattern_kill=_pat_v,
                                 cold_kill=_cold_v, budget=_budget_v,
-                                second_kill=_sec_v)
+                                second_kill=_sec_v, seg_kill=_seg_v)
         if _res.get("error"):
             st.error(_res["error"])
         else:
@@ -14342,6 +14359,7 @@ def render_unified_calc(df_data):
                 "多维必杀": "、".join(f"{x:02d}" for x in d.get("MD", [])) or "—",
                 "形态杀": "、".join(f"{x:02d}" for x in d.get("pat", [])) or "—",
                 "冷号杀": "、".join(f"{x:02d}" for x in d.get("cold", [])) or "—",
+                "段冷杀": "、".join(f"{x:02d}" for x in d.get("seg", [])) or "—",
                 "二次杀": "、".join(f"{x:02d}" for x in d.get("second", [])) or "—",
                 "危险标记": ("特别:" + "、".join(f"{x:02d}" for x in d.get("d_super", []))
                              if d.get("d_super") else "")
@@ -14420,6 +14438,9 @@ def render_unified_calc(df_data):
                             + "、".join(f"{x:02d}" for x in d["second"])
                             + ("　保护：" + "、".join(f"{x:02d}" for x in d["prot"])
                                if d.get("prot") else ""))
+            if d.get("seg"):
+                _txt.append("  段冷杀（W50）："
+                            + "、".join(f"{x:02d}" for x in d["seg"]))
             if d.get("cold"):
                 _txt.append("  冷号杀（近 "
                             + str(_cold_opt) + "）："
@@ -14848,10 +14869,13 @@ def _kr_data(side):
 
 
 def _kr_cold(hist, b, pool, W, k):
-    if len(hist) < W:
+    if not hist:
+        return set()
+    _h = hist if W <= 0 else hist[-W:]
+    if len(_h) < (W if W > 0 else 100):
         return set()
     from collections import Counter as _C
-    c = _C(int(h[1][b - 1]) for h in hist[-W:])
+    c = _C(int(h[1][b - 1]) for h in _h)
     return set(sorted(range(pool[0], pool[1] + 1), key=lambda x: (c.get(x, 0), x))[:k])
 
 
@@ -14896,6 +14920,12 @@ def _kr_build(sp):
         return lambda h, b, po: _kr_cold_attr(h, b, po, p["a"], p["W"], p.get("kc", 1))
     if t == "tail":
         return lambda h, b, po: _kr_tail(h, b, po, p["W"], p.get("kt", 1))
+    if t == "long_cold":
+        return lambda h, b, po: _kr_cold(h, b, po, 0, p["k"])
+    if t == "seg":
+        return lambda h, b, po: _kr_seg(h, b, po, p["W"], p.get("kseg", 1))
+    if t == "combo":
+        return lambda h, b, po: _kr_combo(h, b, po, p["W"], p["k"])
     return None
 
 
@@ -14920,6 +14950,27 @@ def _kr_tail(hist, b, pool, W, kt=1):
     return {x for x in range(pool[0], pool[1] + 1) if x % 10 in ts}
 
 
+def _kr_seg(hist, b, pool, W, kseg=1):
+    if len(hist) < W:
+        return set()
+    from collections import Counter as _C
+    c = _C(int(h[1][b - 1]) // 10 for h in hist[-W:])
+    segs = _C(x // 10 for x in range(pool[0], pool[1] + 1))
+    tg = sorted(segs, key=lambda z: (c.get(z, 0), z))[:kseg]
+    return {x for x in range(pool[0], pool[1] + 1) if x // 10 in tg}
+
+
+def _kr_combo(hist, b, pool, W, k):
+    if len(hist) < W:
+        return set()
+    from collections import Counter as _C
+    def _key(x):
+        return (str(_bt_actual_values(x).get("生肖")), x % 10)
+    c = _C(_key(int(h[1][b - 1])) for h in hist[-W:])
+    cand = sorted(range(pool[0], pool[1] + 1), key=lambda x: (c.get(_key(x), 0), x))
+    return set(cand[:k])
+
+
 def _kr_grid():
     g = []
     for W in (50, 100, 150, 200, 300):
@@ -14939,6 +14990,13 @@ def _kr_grid():
     for W in (50, 100):
         g.append({"name": f"冷尾W{W}", "type": "tail",
                   "params": {"W": W, "kt": 1}})
+    for k in (3, 4, 5):
+        g.append({"name": f"长期冷k{k}", "type": "long_cold", "params": {"k": k}})
+    for W in (50, 100, 200):
+        g.append({"name": f"段冷W{W}", "type": "seg", "params": {"W": W}})
+    for W in (100, 200):
+        g.append({"name": f"组合冷W{W}k5", "type": "combo",
+                  "params": {"W": W, "k": 5}})
     return g
 
 
