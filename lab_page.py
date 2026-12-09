@@ -2197,6 +2197,7 @@ def _exp_cross_ball(loader):
         tt = {q: [val_of(x[1][q - 1], attr_t) for x in data]
               for q in range(1, 7)}
         start = max(d, n - 300)
+        end_i = n - 1
         mat = []
         for _a in range(1, 7):
             row = {"A 球": f"第{_a}球"}
@@ -4461,11 +4462,11 @@ def _exp_attr_fusion(loader):
                             for i in range(_n2)]
                     for i in range(1, _t2 + 1):
                         for k in _dm2:
-                            _tb2[k][tuple(_sq2[k][i - D: i])][_ts2[i]] += 1
+                            _tb2[k][tuple(_sq2[k][i - d: i])][_ts2[i]] += 1
                     for b in range(1, 8):
                         _rr2 = _fusion_ball_core(
                             b, _p2, _d2, _n2, _z2, zattrs, amap, _dm2, _sq2,
-                            tattr, D, _t2, ATTRS, multi_attrs, _km7,
+                            tattr, d, _t2, ATTRS, multi_attrs, _km7,
                             int(_cmp_fn), _j7, _s7, _h7, _g7, _gv7, _i7, _nv7,
                             ranges=_r2)
                         _act2 = _d2[_t2 + 1][1][b - 1]
