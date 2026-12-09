@@ -15195,9 +15195,10 @@ def _kr_registry_save(obj):
         return False
 
 
-def _kr_eval(sp, side, n, balls):
+def _kr_eval(sp, side, n, balls, data=None):
     fn = _kr_build(sp)
-    data = _kr_data(side)
+    if data is None:
+        data = _kr_data(side)
     if not data:
         return None
     start = max(310, len(data) - int(n))
@@ -15254,6 +15255,41 @@ def _kr_backtest(rule_name, side, balls, n):
                       "avg": ksum / tot if tot else 0}
 
 
+def _kr_watch_run(n=300):
+    """守夜：用最新 n 期复核所有入库规则，返回明细并写回注册表"""
+    reg = _kr_registry_load()
+    rules = reg.get("rules") or []
+    rows, now = [], datetime.now().strftime("%Y-%m-%d %H:%M")
+    data = _kr_data("升序")
+    for r in rules:
+        sp = {"name": r.get("name"), "type": r.get("type"),
+              "params": r.get("params") or {}}
+        try:
+            st = _kr_eval(sp, "升序", n, [1, 2, 3, 4, 5, 6, 7], data=data)
+        except Exception:
+            st = None
+        if not st:
+            r["status"] = "无样本"
+            rows.append(r)
+            continue
+        old = r.get("lift") or 0
+        r["lift_latest"] = round(st["lift"], 4)
+        r["acc_latest"] = round(st["acc"], 4)
+        r["n_latest"] = st["n"]
+        r["checked_at"] = now
+        if st["lift"] < 0.04:
+            r["status"] = "衰减"
+        elif st["lift"] < old - 0.03:
+            r["status"] = "轻微衰减"
+        else:
+            r["status"] = "正常"
+        rows.append(r)
+    reg["rules"] = rows
+    reg["checked"] = now
+    ok = _kr_registry_save(reg)
+    return rows, now, ok
+
+
 def render_kill_research():
     st.subheader("🩸 杀号规则研究（逐期回测 · 自动入库）")
     st.caption("准确率 = 被杀号没有开出的比例；随机基线 ≈ 1 − 杀号数/号码池。"
@@ -15302,6 +15338,19 @@ def render_kill_research():
         st.dataframe(_show, use_container_width=True, hide_index=True, height=300)
     else:
         st.info("还没有研究记录，点上面的按钮跑第一批。")
+
+    if st.button("🛡 守夜复核（用最新 300 期重算全部规则）", key="kr_watch"):
+        with st.spinner("复核中…"):
+            _wrows, _wnow, _wok = _kr_watch_run(300)
+        _bad = [r for r in _wrows if r.get("status") in ("衰减", "轻微衰减")]
+        if _bad:
+            st.warning(f"复核完成（{_wnow}）：{len(_bad)} 条衰减 → "
+                       + "、".join(r["name"] for r in _bad))
+        else:
+            st.success(f"复核完成（{_wnow}）：全部规则正常"
+                       + ("（已写回云端）" if _wok else "（云端写入失败）"))
+        _reg = _kr_registry_load()
+        _rules = _reg.get("rules") or []
 
     _rej = _reg.get("rejected") or []
     if _rej:
