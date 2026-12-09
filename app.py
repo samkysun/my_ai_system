@@ -14964,6 +14964,8 @@ def _kr_build(sp):
             return lambda h, b, po: _kr_lowfreq(h, b, po, p["W"], p["thr"])
         if t == "cold_attr":
             return lambda h, b, po: _kr_cold_attr(h, b, po, p["a"], p["W"], p.get("kc", 1))
+        if t == "combo":
+            return lambda h, b, po: _kr_combo(h, b, po, p["W"], p["k"])
         if t == "cold_ball":
             return lambda h, b, po: _kr_cold(h, b, po, _KR_BALL_W.get(int(b), 300), 5)
         if t == "cold_low":
