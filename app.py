@@ -15800,9 +15800,9 @@ def _render_topk_section():
     except Exception:
         pass
     _ck = f"tk_cur_{side}_{ball}_{_last_base}"
-    if st.button(f"📌 显示本期（{_tgt}期）前K号码", key="tk_cur_btn") or _ck in st.session_state:
+    if _last_base:
         if _ck not in st.session_state:
-            with st.spinner("计算本期…"):
+            with st.spinner("计算本期号码…"):
                 st.session_state[_ck] = _uni_compute(
                     side, _last_base, [ball], hard_thresh="RULES",
                     basis="FG", per_ball_n=0, cold_kill="PB", use_md=False)
