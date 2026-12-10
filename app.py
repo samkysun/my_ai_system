@@ -15873,6 +15873,66 @@ def _topk_bt(side, ball, n, kmax=6):
                   "avg": (sum(sizes) / len(sizes)) if sizes else 0}
 
 
+# 1000 期实测：每球码数 → 每期命中球位表现
+_CAP_STATS = {
+    2: {"avg": 0.77, "ge3": 3.1, "ge4": 0.4,
+        "dist": {0: 433, 1: 400, 2: 136, 3: 27, 4: 4}},
+    3: {"avg": 1.13, "ge3": 8.0, "ge4": 1.3,
+        "dist": {0: 266, 1: 435, 2: 219, 3: 67, 4: 12, 5: 1}},
+    4: {"avg": 1.44, "ge3": 14.4, "ge4": 3.5,
+        "dist": {0: 166, 1: 409, 2: 281, 3: 109, 4: 32, 5: 2, 6: 1}},
+    6: {"avg": 2.12, "ge3": 33.7, "ge4": 12.4,
+        "dist": {0: 56, 1: 260, 2: 347, 3: 213, 4: 95, 5: 27, 6: 2}},
+    10: {"avg": 3.13, "ge3": 65.3, "ge4": 39.1,
+         "dist": {0: 7, 1: 103, 2: 237, 3: 262, 4: 224, 5: 132, 6: 35}},
+    12: {"avg": 3.47, "ge3": 73.9, "ge4": 51.1,
+         "dist": {0: 3, 1: 76, 2: 182, 3: 228, 4: 275, 5: 172, 6: 64}},
+    15: {"avg": 3.92, "ge3": 83.6, "ge4": 63.1,
+         "dist": {0: 1, 1: 43, 2: 120, 3: 205, 4: 267, 5: 235, 6: 129}},
+}
+
+
+def _render_cap_lookup():
+    st.divider()
+    st.subheader("📏 码数 — 命中球位对照（1000 期实测）")
+    st.caption("每球给 N 个号、6 个球全打，统计每期命中几个球位。"
+               "数据来自升序最近 1000 期真实回测。")
+    _rows = []
+    for k in sorted(_CAP_STATS):
+        d = _CAP_STATS[k]
+        _rows.append({"每球码数": k, "平均命中球位": f"{d['avg']:.2f}",
+                      "≥3 球比例": f"{d['ge3']:.1f}%",
+                      "≥4 球比例": f"{d['ge4']:.1f}%"})
+    st.dataframe(pd.DataFrame(_rows), use_container_width=True, hide_index=True)
+
+    c1, c2 = st.columns(2)
+    with c1:
+        _k = st.selectbox("我想每球给几个号", sorted(_CAP_STATS), index=4,
+                          key="capk_pick")
+    with c2:
+        st.write("")
+        st.caption("看下面的分布就知道“能中几个”")
+    d = _CAP_STATS[_k]
+    m1, m2, m3 = st.columns(3)
+    m1.metric("平均命中", f"{d['avg']:.2f} 球")
+    m2.metric("≥3 球概率", f"{d['ge3']:.1f}%")
+    m3.metric("≥4 球概率", f"{d['ge4']:.1f}%")
+    _dist = d["dist"]
+    _dfd = pd.DataFrame([{"每期命中球位数": k, "期数": v,
+                          "占比": f"{v/10:.1f}%"}
+                         for k, v in sorted(_dist.items())])
+    st.dataframe(_dfd, use_container_width=True, hide_index=True)
+    if d["ge3"] < 30:
+        st.warning(f"每球 {_k} 个号时，只有 {d['ge3']:.1f}% 的期数能中 3 个以上球位——"
+                   "号太少，不适合“每期凑 3 球”的目标。")
+    elif d["ge3"] < 70:
+        st.info(f"每球 {_k} 个号：约 {d['ge3']:.0f}% 的期数能中 3 球以上，"
+                f"平均 {d['avg']:.2f} 球。")
+    else:
+        st.success(f"每球 {_k} 个号：{d['ge3']:.0f}% 的期数能中 3 球以上，"
+                   f"平均 {d['avg']:.2f} 球，适合“每期≥3球”的打法。")
+
+
 def _render_topk_section():
     st.divider()
     st.subheader("✂️ 精简码数研究（前 K 个的命中率）")
@@ -16067,6 +16127,7 @@ def render_kill_research():
                     _adf[c] = (_adf[c] * 100).round(1).astype(str) + "%"
             st.dataframe(_adf, use_container_width=True, hide_index=True, height=260)
 
+    _render_cap_lookup()
     _render_topk_section()
 
     _names = [r["name"] for r in _rules]
