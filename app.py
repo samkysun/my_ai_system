@@ -15563,6 +15563,51 @@ _PIPE_BT_1000 = [
 ]
 
 
+def _pred_ledger_rows(limit=30):
+    """读看板「全源预测」条目，若目标期已开奖则核对命中"""
+    import re as _re
+    c = None
+    try:
+        c = get_supabase_client()
+    except Exception:
+        c = None
+    if not c:
+        return []
+    try:
+        rows = (c.table("ai_board").select("title,content,updated_at")
+                .eq("source", "全源预测")
+                .order("updated_at", desc=True).limit(limit).execute().data) or []
+    except Exception:
+        return []
+    data = _uni_rows_data("升序")[1]
+    pmap = {p0: ns for p0, ns in data}
+    out = []
+    for r in rows:
+        title = str(r.get("title") or "")
+        m = _re.search(r"(\d{7})", title)
+        tgt = m.group(1) if m else ""
+        nums = {}
+        for line in str(r.get("content") or "").splitlines():
+            mm = _re.match(r"第(\d)球[：:]\s*(.*)", line)
+            if mm:
+                nums[int(mm.group(1))] = [int(x) for x in _re.findall(r"\d+", mm.group(2))]
+        if not tgt:
+            continue
+        if tgt in pmap and nums:
+            real = pmap[tgt]
+            hits = sum(1 for b in range(1, 8)
+                       if b in nums and int(real[b - 1]) in nums[b])
+            out.append({"预测期号": tgt, "命中球位": f"{hits}/7",
+                        "命中率": f"{hits/7*100:.0f}%",
+                        "生成时间": str(r.get("updated_at") or "")[:19],
+                        "状态": "已开奖·已核对"})
+        else:
+            out.append({"预测期号": tgt, "命中球位": "—", "命中率": "—",
+                        "生成时间": str(r.get("updated_at") or "")[:19],
+                        "状态": "待开奖"})
+    return out
+
+
 def render_pipeline_bt(df_data):
     st.title("📊 全源管线回测报告")
     st.caption("管线：融合（深度1-3）∪ 频率 − 10不中 − 分球冷号(5个) − 按球位上限截断。"
@@ -15687,6 +15732,19 @@ def render_pipeline_bt(df_data):
                      "覆盖率": f"{cov*100:.0f}%",
                      "超额": f"{(hit/n-cov)*100:+.1f}pp"})
     st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    with st.expander("📒 预测台账（自动核对已开奖的预测）", expanded=False):
+        _led = _pred_ledger_rows()
+        if _led:
+            st.dataframe(pd.DataFrame(_led), use_container_width=True,
+                         hide_index=True, height=240)
+            _done = [x for x in _led if "已核对" in x["状态"]]
+            if _done:
+                _avg = sum(int(x["命中球位"].split("/")[0]) for x in _done) / len(_done)
+                st.caption(f"共 {len(_done)} 条已核对预测，平均命中 {_avg:.2f}/7 个球位")
+        else:
+            st.caption("还没有预测记录。在上面生成号码并点「📨 存入看板」后，"
+                       "开奖会自动出现在这里并核对命中。")
+
     _tot_h = sum(x[1] for x in _PIPE_BT_1000)
     _tot_n = sum(x[2] for x in _PIPE_BT_1000)
     st.markdown(f"**总体命中：{_tot_h}/{_tot_n} = {_tot_h/_tot_n*100:.1f}%**"
