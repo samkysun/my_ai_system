@@ -15619,6 +15619,9 @@ def render_pipeline_bt(df_data):
                 _n2 += 1
             _rows.append(_row)
         _dfp = pd.DataFrame(_rows)
+        _pri = ["球位", "实际", "命中", "剩余号码（建议）", "个数"]
+        _dfp = _dfp[[c for c in _pri if c in _dfp.columns]
+                    + [c for c in _dfp.columns if c not in _pri]]
         try:
             st.dataframe(_dfp.style.map(
                 lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
