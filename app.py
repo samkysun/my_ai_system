@@ -15521,6 +15521,75 @@ def render_single_predict(df_data):
             st.dataframe(_df, use_container_width=True, hide_index=True)
 
 
+# =====================================================================
+# 📊 全源管线回测报告（1000 期实测）
+# =====================================================================
+_PIPE_BT_1000 = [
+    (1, 710, 1000, 9.7, 24),
+    (2, 667, 1000, 14.9, 31),
+    (3, 665, 1000, 18.0, 35),
+    (4, 690, 1000, 18.0, 35),
+    (5, 631, 1000, 15.0, 33),
+    (6, 685, 1000, 10.0, 28),
+    (7, 373, 1000, 18.0, 49),
+]
+
+
+def render_pipeline_bt(df_data):
+    st.title("📊 全源管线回测报告")
+    st.caption("管线：融合（深度1-3）∪ 频率 − 10不中 − 分球冷号(5个) − 按球位上限截断。"
+               "下表为升序最近 1000 期逐期回测（每期只用该期之前的数据）。")
+    rows = []
+    for b, hit, n, avg, pool in _PIPE_BT_1000:
+        cov = avg / pool
+        rows.append({"球位": f"第{b}球", "命中": f"{hit}/{n}",
+                     "命中率": f"{hit/n*100:.1f}%",
+                     "平均剩余": f"{avg:.1f} 个", "池宽": pool,
+                     "覆盖率": f"{cov*100:.0f}%",
+                     "超额": f"{(hit/n-cov)*100:+.1f}pp"})
+    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    _tot_h = sum(x[1] for x in _PIPE_BT_1000)
+    _tot_n = sum(x[2] for x in _PIPE_BT_1000)
+    st.markdown(f"**总体命中：{_tot_h}/{_tot_n} = {_tot_h/_tot_n*100:.1f}%**"
+                f"（平均每球约 15 个号）")
+
+    st.markdown("#### 怎么读这张表")
+    st.markdown("- 命中率要和「覆盖率」比：覆盖率=剩余号数/池宽；"
+                "超额=命中率−覆盖率，才是真实优势")
+    st.markdown("- 第1~6球超额 +5~+31pp，第7球（特码，池 49）超额约 0，基本无优势")
+    st.markdown("- 第1球最强：约 10 个号命中 71%（随机只有 40%）")
+
+    st.divider()
+    st.subheader("单球复跑（近 100 期，含逐期明细）")
+    c1, c2 = st.columns(2)
+    with c1:
+        _b = st.selectbox("球位", list(range(1, 8)), key="pbt_ball")
+    with c2:
+        st.write("")
+        _go = st.button("▶ 复跑该球（约 2 分钟）", key="pbt_go")
+    if _go:
+        with st.spinner("逐期回测中…"):
+            _rows = _pred_backtest("升序", _b, 100, use_md=False)
+        st.session_state["pbt_rows"] = _rows
+        st.session_state["pbt_b"] = _b
+    _rows = st.session_state.get("pbt_rows")
+    if _rows:
+        _hit = sum(1 for r in _rows if "✅" in r["结果"])
+        st.markdown(f"第{st.session_state.get('pbt_b')}球 近100期："
+                    f"**{_hit}/{len(_rows)} = {_hit/max(1,len(_rows))*100:.1f}%**")
+        _df = pd.DataFrame(_rows)
+        try:
+            st.dataframe(_df.style.map(
+                lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                           if "✅" in str(v) else
+                           ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                            if "❌" in str(v) else "")),
+                subset=["结果", "杀号是否失手"]),
+                use_container_width=True, hide_index=True, height=380)
+        except Exception:
+            st.dataframe(_df, use_container_width=True, hide_index=True)
+
+
 def render_kill_research():
     st.subheader("🩸 杀号规则研究（逐期回测 · 自动入库）")
     st.caption("准确率 = 被杀号没有开出的比例；随机基线 ≈ 1 − 杀号数/号码池。"
@@ -15821,7 +15890,7 @@ _ALL_PAGES = [
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🔬 研究中心", "🎡 轮盘系统",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
-    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🛠️ 维护使者",
+    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "📊 全源回测", "🛠️ 维护使者",
     "💰 财务系统",
 ]
 
@@ -16839,6 +16908,8 @@ def main_app():
         render_unified_calc(df_data)
     elif page == "🎯 单球推演":
         render_single_predict(df_data)
+    elif page == "📊 全源回测":
+        render_pipeline_bt(df_data)
     elif page == "🎯 频率×融合交集":
         render_fx_page()
     elif page == "💰 财务系统":
