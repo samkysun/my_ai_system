@@ -3016,7 +3016,9 @@ def _clear_data_caches(reason=""):
     · 其余页面的计算结果、下拉选择、TTL 缓存一律保留
     """
     for _nm in ("load_real_data", "_load_excel_cached", "_load_attr_map",
-                "_periods_of_file", "_kill_dataset", "_kill_zshifts"):
+                "_periods_of_file", "_kill_dataset", "_kill_zshifts",
+                "_uni_rows_data", "_kr_data", "_uni_compute",
+                "_uni_multi_detail", "_kr_registry_load"):
         try:
             _fn = globals().get(_nm)
             if _fn is not None and hasattr(_fn, "clear"):
@@ -3036,6 +3038,10 @@ def _clear_data_caches(reason=""):
         "_lab_q_", "lab_q_", "deep_linkage_", "all_balls_",
         "auto_stats", "auto_text", "auto_doc",
         "synced_df", "_board_cache", "kp_auto",
+        "pipe_", "pipe4_", "tk_cur_", "tk_rows", "tk_stat", "tk_label",
+        "sp_res", "sp_sig", "sp_bt_rows", "sp_bt_label",
+        "pbt_rows", "pbt_b", "kr_rows", "kr_stat", "kr_label",
+        "kr_rows2", "kr_stat2", "kr_label2", "maint_",
     )
     for k in list(st.session_state.keys()):
         ks = str(k)
