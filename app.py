@@ -7661,7 +7661,8 @@ def render_admin_panel():
                                     if not _pick:
                                         st.error("至少要保留 1 个页面，已拒绝保存"
                                                  "（避免把权限清空）")
-                                    elif save_user_pages(client, _u, _pick):
+                                    elif save_user_pages(client, _u, _pick,
+                                                         by=st.session_state.get("username", "")):
                                         st.success(f"已保存 {_u} 的页面权限")
                                     else:
                                         st.error("保存失败（原权限未被删除）")
@@ -7670,9 +7671,39 @@ def render_admin_panel():
                                              key=f"perm_reset_{_u}",
                                              disabled=not st.session_state.get(
                                                  "perm_unlock", False)):
-                                    save_user_pages(client, _u, _ALL_PAGES)
+                                    save_user_pages(client, _u, _ALL_PAGES,
+                                                    by=st.session_state.get("username", ""))
                                     st.success(f"{_u} 已恢复全部页面")
                 else: st.warning("暂无其他注册用户。")
+
+                with st.expander("🕘 权限变更记录（可恢复）", expanded=False):
+                    _log_u = st.selectbox("查看哪个会员的记录", all_users,
+                                          key="perm_log_user")
+                    _logs = load_perm_logs(client, _log_u, limit=20)
+                    if not _logs:
+                        st.caption("暂无变更记录")
+                    else:
+                        _ldf = pd.DataFrame([
+                            {"时间": x.get("ts"), "操作人": x.get("by"),
+                             "页面数": len(x.get("pages") or []),
+                             "页面": "、".join(x.get("pages") or [])}
+                            for x in _logs])
+                        st.dataframe(_ldf, use_container_width=True,
+                                     hide_index=True, height=220)
+                        _picks = [f"{x.get('ts')}（{len(x.get('pages') or [])}页）"
+                                  for x in _logs]
+                        _sel_l = st.selectbox("选择要恢复的时间点", _picks,
+                                              key="perm_log_pick")
+                        if st.button("♻️ 恢复到该次授权", key="perm_log_restore",
+                                     disabled=not st.session_state.get("perm_unlock", False)):
+                            _idx = _picks.index(_sel_l)
+                            _pages_r = _logs[_idx].get("pages") or []
+                            if save_user_pages(client, _log_u, _pages_r,
+                                               by=st.session_state.get("username", "")):
+                                st.success(f"已把 {_log_u} 恢复到 {_logs[_idx].get('ts')} 的授权")
+                                st.rerun()
+                            else:
+                                st.error("恢复失败，请重试")
 
                 st.divider()
                 st.markdown("### 💰 财务系统角色分配")
@@ -15850,17 +15881,52 @@ def _board_put_safe(client, source, title, content):
     return True
 
 
-def save_user_pages(client, username, pages):
-    """写入会员页面权限；失败返回 False（原权限不会被删）"""
+def save_user_pages(client, username, pages, by=""):
+    """写入会员页面权限；失败返回 False（原权限不会被删）。
+    每次成功写入都会追加一条审计日志（source=__perms_log__），可追溯、可恢复。"""
     try:
         import json as _j
         pages = list(pages or [])
         if not pages:
             return False
-        return _board_put_safe(client, "__perms__", username,
-                               _j.dumps(pages, ensure_ascii=False))
+        ok = _board_put_safe(client, "__perms__", username,
+                             _j.dumps(pages, ensure_ascii=False))
+        if ok:
+            try:
+                _ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                _board_put_safe(client, "__perms_log__", f"{username}|{_ts}",
+                                _j.dumps({"user": username, "by": by or "管理员",
+                                          "pages": pages, "ts": _ts},
+                                         ensure_ascii=False))
+            except Exception:
+                pass
+        return ok
     except Exception:
         return False
+
+
+def load_perm_logs(client, username=None, limit=30):
+    """读取权限变更日志（按时间倒序）"""
+    if not client:
+        return []
+    try:
+        q = (client.table("ai_board").select("title,content,updated_at")
+             .eq("source", "__perms_log__"))
+        rows = q.execute().data or []
+        out = []
+        import json as _j
+        for r in rows:
+            try:
+                obj = _j.loads(r.get("content") or "{}")
+            except Exception:
+                continue
+            if username and obj.get("user") != username:
+                continue
+            out.append(obj)
+        out.sort(key=lambda z: z.get("ts", ""), reverse=True)
+        return out[:limit]
+    except Exception:
+        return []
 
 
 
@@ -16681,14 +16747,17 @@ def main_app():
         if is_admin:
             menu_options.extend([x for x in _ALL_PAGES
                                  if x != "📊 主控台" and x not in _TAB_PAGES])
-        elif _allowed:
+        elif _allowed is not None:
             menu_options.extend([x for x in _ALL_PAGES
                                  if x != "📊 主控台"
                                  and x not in _TAB_PAGES
                                  and x in _allowed])
         else:
-            # 未分配权限：只能看主控台
-            pass
+            # 没有任何权限记录：按页面说明“没保存过的会员默认看全部”，
+            # 避免记录缺失/读取失败时被误锁成只能看主控台
+            menu_options.extend([x for x in _ALL_PAGES
+                                 if x != "📊 主控台"
+                                 and x not in _TAB_PAGES])
         if is_admin: menu_options.append("⚙️ 后台管理")
 
         page = st.radio("导航菜单", menu_options)
