@@ -14069,7 +14069,8 @@ def _uni_pattern_kills(data_use, ball, pool, kr=0, ka=0):
 @st.cache_data(show_spinner=False, ttl=900)
 def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
                  per_ball_n=0, use_n10=True, pattern_kill=0,
-                 cold_kill=0, budget=0, second_kill="none", seg_kill=0):
+                 cold_kill=0, budget=0, second_kill="none", seg_kill=0,
+                 use_md=True):
     rows, data = _uni_rows_data(side)
     periods = [p for p, _ in data]
     if base_period not in periods:
@@ -14148,8 +14149,12 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
         C = {"C3": C3, "C2": C2, "U": U, "FN": F,
              "F12": F, "F123": F, "F1234": F}.get(basis, C2)
         N = set(n10.get(b) or []) if use_n10 else set()
-        # 多维：每次都必须算（当期杀号结果），再按所选方式决定是否参与剔除
-        _cnt, _rules_kill, _md2 = _uni_multi_detail(side, base_period, target, b, pool)
+        # 多维：use_md=False 时跳过（回测加速用）
+        if use_md:
+            _cnt, _rules_kill, _md2 = _uni_multi_detail(side, base_period, target, b, pool)
+        else:
+            _cnt, _rules_kill = Counter(), set()
+            _md2 = {"n": 0, "max": 0, "attrs": {}, "thr": {}}
         _totc = Counter()
         _dcnt = Counter()
         if hard_thresh == "RULES":
@@ -15337,6 +15342,158 @@ def _kr_watch_run(n=300):
     return rows, now, ok
 
 
+# =====================================================================
+# 🎯 单球推演：选方向/球位/期数 → 完整推演报告 + 逐期回测（高亮）
+# =====================================================================
+def _pred_report_text(res, side, ball):
+    d = res["balls"][ball]
+    lo, hi = d["pool"]
+    W = _KR_BALL_W.get(ball, 300)
+    cnt = Counter(int(x[1][ball - 1]) for x in _kr_data(side)[-W:])
+    L = []
+    L.append(f"单球推演｜{side}｜{res['target']} 期（基准 {res['base']}）｜第{ball}球")
+    L.append("")
+    L.append(f"1. 融合候选：{'、'.join(f'{x:02d}' for x in d['C'])}")
+    L.append(f"2. 10不中（不出）：{'、'.join(f'{x:02d}' for x in d['N']) or '无'}")
+    L.append(f"3. 冷号杀（近{W}期最少5个）："
+             + ("、".join(f"{x:02d}（{cnt.get(x, 0)}次）" for x in d.get("cold", [])) or "无"))
+    L.append(f"4. 多维必杀：{'、'.join(f'{x:02d}' for x in d.get('MD', [])) or '无'}"
+             f"（触发行 {(d.get('md') or {}).get('n', 0)} 条，最长 "
+             f"{(d.get('md') or {}).get('max', 0)} 行）")
+    L.append(f"5. 最终剩余（{len(d['rem'])} 个）：{'、'.join(f'{x:02d}' for x in d['rem'])}")
+    if d.get("d_super"):
+        L.append("   特别危险（≥80分）：" + "、".join(f"{x:02d}" for x in d["d_super"]))
+    if d.get("d_risk"):
+        L.append("   危险（60-79分）：" + "、".join(f"{x:02d}" for x in d["d_risk"]))
+    sc = sorted(((x, d["score"][x]) for x in d["rem"]), key=lambda z: -z[1])[:5]
+    L.append("   剩余号相对分：" + "、".join(f"{x:02d}={v:.1f}" for x, v in sc))
+    L.append("")
+    L.append("说明：分数为相对信号分（0-100），不是开奖概率；单号真实概率≈1/池宽。")
+    return "\n".join(L)
+
+
+def _pred_backtest(side, ball, n, use_md=False):
+    """逐期回测：每期只用该期之前数据，预测后与实际对比"""
+    data = _uni_rows_data(side)[1]
+    if len(data) < 320:
+        return []
+    rows = []
+    start = max(320, len(data) - int(n))
+    for i in range(start, len(data)):
+        base = data[i - 1][0]
+        target = data[i][0]
+        try:
+            r = _uni_compute(side, base, [ball], hard_thresh="RULES",
+                             basis="F1234", per_ball_n="AUTO",
+                             cold_kill="PB", use_md=use_md)
+        except Exception:
+            continue
+        if r.get("error"):
+            continue
+        d = r["balls"][ball]
+        a = int(data[i][1][ball - 1])
+        rows.append({"期号": target,
+                     "最终剩余": "、".join(f"{x:02d}" for x in d["rem"]) or "无",
+                     "个数": len(d["rem"]),
+                     "实际": f"{a:02d}",
+                     "结果": "✅ 命中" if a in d["rem"] else "❌ 未中",
+                     "杀号是否失手": "❌ 失手" if a in set(d.get("cold") or []) else "✅ 正常"})
+    return rows
+
+
+def render_single_predict(df_data):
+    st.title("🎯 单球推演")
+    st.caption("选方向、球位、基准期 → 给出融合/10不中/冷号/多维的完整推演，"
+               "并可按期回测、正确高亮、保存报告。")
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        side = st.radio("方向", ["升序", "按序"], horizontal=True, key="sp_side")
+    data = _uni_rows_data(side)[1]
+    periods = [p for p, _ in data]
+    with c2:
+        ball = st.selectbox("球位", list(range(1, 8)), key="sp_ball")
+    with c3:
+        base = st.selectbox("基准期", list(reversed(periods[-800:])), index=0,
+                            key="sp_base")
+    with c4:
+        st.write("")
+        go = st.button("🚀 生成推演", type="primary", use_container_width=True,
+                       key="sp_go")
+    if go:
+        with st.spinner("计算中…"):
+            try:
+                res = _uni_compute(side, base, [ball], hard_thresh="RULES",
+                                   basis="F1234", per_ball_n="AUTO",
+                                   cold_kill="PB")
+            except Exception as e:
+                res = {"error": f"{type(e).__name__}: {e}"}
+        st.session_state["sp_res"] = res
+        st.session_state["sp_sig"] = f"{side}|{ball}|{base}"
+    res = st.session_state.get("sp_res")
+    if res and st.session_state.get("sp_sig") == f"{side}|{ball}|{base}":
+        if res.get("error"):
+            st.error(res["error"])
+        else:
+            st.markdown(f"### {res['target']} 期（基准 {res['base']}）· 第{ball}球")
+            d = res["balls"][ball]
+            m1, m2, m3 = st.columns(3)
+            m1.metric("最终剩余", f"{len(d['rem'])} 个")
+            m2.metric("被杀号", f"{len(d.get('cold', []))} 个")
+            m3.metric("特别危险", f"{len(d.get('d_super', []))} 个")
+            txt = _pred_report_text(res, side, ball)
+            st.text_area("完整推演（可复制）", txt, height=300,
+                         key=f"sp_txt_{abs(hash(st.session_state.get('sp_sig')))}")
+            cc1, cc2 = st.columns(2)
+            with cc1:
+                st.download_button("💾 保存报告", txt.encode("utf-8-sig"),
+                                   file_name=f"单球推演_{side}_{res['target']}_{ball}球.txt",
+                                   mime="text/plain", key="sp_dl")
+            with cc2:
+                if st.button("📨 存入看板", key="sp_push"):
+                    try:
+                        _board_add("预测报告",
+                                   f"单球推演｜{side} {res['target']}期 第{ball}球",
+                                   txt, target=res["target"], base=res["base"],
+                                   prefix=False)
+                        st.success("已存入看板（来源：预测报告）")
+                    except Exception as e:
+                        st.error(f"保存失败：{e}")
+
+    st.divider()
+    st.subheader("📉 逐期回测")
+    b1, b2, b3 = st.columns(3)
+    with b1:
+        _n = st.selectbox("回测期数", [30, 50, 100, 200], index=1, key="sp_n")
+    with b2:
+        _md = st.checkbox("含多维（更准但慢很多）", value=False, key="sp_md")
+    with b3:
+        st.write("")
+        _bg = st.button("▶ 开始回测", use_container_width=True, key="sp_bt")
+    if _bg:
+        with st.spinner("逐期回测中…"):
+            _rows = _pred_backtest(side, ball, _n, use_md=_md)
+        st.session_state["sp_bt_rows"] = _rows
+        st.session_state["sp_bt_label"] = f"{side}·第{ball}球·近{_n}期" + ("·含多维" if _md else "")
+    _rows = st.session_state.get("sp_bt_rows")
+    if _rows:
+        _hit = sum(1 for r in _rows if "✅" in r["结果"])
+        _n2 = len(_rows)
+        st.markdown(f"**{st.session_state.get('sp_bt_label','')}**　"
+                    f"命中 **{_hit}/{_n2} = {_hit/max(1,_n2)*100:.1f}%**　"
+                    f"平均剩余 {sum(r['个数'] for r in _rows)/max(1,_n2):.1f} 个")
+        _df = pd.DataFrame(_rows)
+        try:
+            st.dataframe(_df.style.map(
+                lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                           if "✅" in str(v) else
+                           ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                            if "❌" in str(v) else "")),
+                subset=["结果", "杀号是否失手"]),
+                use_container_width=True, hide_index=True, height=420)
+        except Exception:
+            st.dataframe(_df, use_container_width=True, hide_index=True)
+
+
 def render_kill_research():
     st.subheader("🩸 杀号规则研究（逐期回测 · 自动入库）")
     st.caption("准确率 = 被杀号没有开出的比例；随机基线 ≈ 1 − 杀号数/号码池。"
@@ -15637,7 +15794,7 @@ _ALL_PAGES = [
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🔬 研究中心", "🎡 轮盘系统",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
-    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🛠️ 维护使者",
+    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🛠️ 维护使者",
     "💰 财务系统",
 ]
 
@@ -16582,6 +16739,8 @@ def main_app():
         render_maintenance(df_data)
     elif page == "🎯 全源综合":
         render_unified_calc(df_data)
+    elif page == "🎯 单球推演":
+        render_single_predict(df_data)
     elif page == "🎯 频率×融合交集":
         render_fx_page()
     elif page == "💰 财务系统":
