@@ -7018,6 +7018,62 @@ def _console_kill_panel():
         pass
 
 
+def _augment_df_with_csv(df):
+    """若 总数据.xlsx 比 升序全套.csv 旧，则把 CSV 里更新的期数补到 df 顶部。
+    只填 期数 / 1~7球 / 年份 三处，其余列留空（页面只用这几列）。"""
+    try:
+        if df is None or not hasattr(df, "iloc") or len(df) == 0:
+            return df
+        import pandas as _pd
+        cols = list(df.columns)
+        if len(cols) < 27:
+            return df
+
+        def _norm(x):
+            t = str(x).strip()
+            if t.endswith(".0"):
+                t = t[:-2]
+            return t
+
+        old = []
+        for x in df.iloc[:, 18].tolist():
+            t = _norm(x)
+            if t and t not in ("nan", "NaT"):
+                old.append(t)
+        old_set = set(old)
+        old_max = max([int(t) for t in old if t.isdigit()] or [0])
+
+        rows = load_excel_data("升序全套.csv", None) or []
+        new_rows = []
+        for r in rows[2:]:
+            try:
+                p0 = f"{_norm(r[213])}{_norm(r[0])}{_norm(r[1])}{_norm(r[2])}"
+                if not p0.isdigit():
+                    continue
+                if int(p0) in old_set or int(p0) <= old_max:
+                    continue
+                ns = [int(_norm(r[3 + i * 30])) * 10 + int(_norm(r[4 + i * 30]))
+                      for i in range(7)]
+            except Exception:
+                continue
+            if not all(1 <= v <= 49 for v in ns):
+                continue
+            row = {c: None for c in cols}
+            row[cols[18]] = float(p0)
+            for i in range(7):
+                row[cols[19 + i]] = float(ns[i])
+            row[cols[26]] = float(p0[:4])
+            new_rows.append((p0, row))
+        if not new_rows:
+            return df
+        new_rows.sort(key=lambda z: -int(z[0]))
+        add = _pd.DataFrame([r for _, r in new_rows], columns=cols)
+        out = _pd.concat([add, df], ignore_index=True)
+        return out
+    except Exception:
+        return df
+
+
 def render_console(df_data):
     st.title("💻智能数据分析总控台")
     try:
@@ -17216,6 +17272,10 @@ def main_app():
         st.rerun()
 
     df_data = load_real_data(_cloud_sha_cached("总数据.xlsx"))
+    try:
+        df_data = _augment_df_with_csv(df_data)
+    except Exception:
+        pass
     try:
         _auto_ensure_index(df_data)
         if st.session_state.get("_auto_idx_msg"):
