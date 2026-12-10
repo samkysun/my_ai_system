@@ -15567,46 +15567,78 @@ def render_pipeline_bt(df_data):
     st.title("📊 全源管线回测报告")
     st.caption("管线：融合（深度1-3）∪ 频率 − 10不中 − 分球冷号(5个) − 按球位上限截断。"
                "下表为升序最近 1000 期逐期回测（每期只用该期之前的数据）。")
-    # ===== 本期预测号码（与回测同口径）=====
+    # ===== 选期号码 / 回测（与回测同口径）=====
     try:
         _d = _uni_rows_data("升序")[1]
-        _base = _d[-1][0]
+    except Exception:
+        _d = []
+    _periods = [p for p, _ in _d]
+    _recent = list(reversed(_periods[-300:]))
+    c0, c1 = st.columns([2, 1])
+    with c0:
+        _base = st.selectbox(
+            "选择期号（选最新期=预测下一期；选历史期=回测该期）",
+            _recent, index=0, key="pipe_base")
+    with c1:
+        st.write("")
+        _go2 = st.button("🚀 生成该期号码", type="primary", key="pipe_go2")
+    _target = ""
+    try:
         _target = str(int(_base) + 1)
     except Exception:
-        _base, _target = "", ""
-    st.markdown(f"### 🎯 本期预测号码：{_target} 期（基准 {_base}）")
+        pass
     _ck = f"pipe_{_base}"
-    if st.button("🔄 计算/刷新本期号码", type="primary", key="pipe_calc") or _ck in st.session_state:
+    st.markdown(f"### 🎯 {_target} 期号码（基准 {_base}）")
+    if _go2 or _ck in st.session_state:
         if _ck not in st.session_state:
-            with st.spinner("计算中…"):
+            with st.spinner("计算中（约 30 秒，之后缓存）…"):
                 st.session_state[_ck] = _uni_compute(
                     "升序", _base, list(range(1, 8)), hard_thresh="RULES",
                     basis="FG", per_ball_n="AUTO", cold_kill="PB")
         _res = st.session_state[_ck]
+        _real = {}
+        if _target in _periods:
+            _idx = _periods.index(_target)
+            _real = {b: int(_d[_idx][1][b - 1]) for b in range(1, 8)}
         _rows = []
+        _hits = 0
+        _n2 = 0
         for _b in range(1, 8):
             _dd = _res["balls"][_b]
-            _rows.append({
-                "球位": f"第{_b}球",
-                "剩余号码（建议）": "、".join(f"{x:02d}" for x in _dd["rem"]),
-                "个数": len(_dd["rem"]),
-                "特别危险": "、".join(f"{x:02d}" for x in _dd.get("d_super", [])) or "—",
-                "被杀号": "、".join(f"{x:02d}" for x in _dd.get("cold", [])),
-                "10不中": "、".join(f"{x:02d}" for x in _dd.get("N", [])),
-            })
-        st.dataframe(pd.DataFrame(_rows), use_container_width=True, hide_index=True)
-        _txt = [f"全源管线预测｜升序｜{_target} 期（基准 {_base}）", ""]
+            _row = {"球位": f"第{_b}球",
+                    "剩余号码（建议）": "、".join(f"{x:02d}" for x in _dd["rem"]),
+                    "个数": len(_dd["rem"]),
+                    "特别危险": "、".join(f"{x:02d}" for x in _dd.get("d_super", [])) or "—",
+                    "被杀号": "、".join(f"{x:02d}" for x in _dd.get("cold", [])),
+                    "10不中": "、".join(f"{x:02d}" for x in _dd.get("N", []))}
+            if _real:
+                _a = _real[_b]
+                _row["实际"] = f"{_a:02d}"
+                _row["命中"] = "✅ 中" if _a in _dd["rem"] else "❌ 未中"
+                _hits += (_a in _dd["rem"])
+                _n2 += 1
+            _rows.append(_row)
+        _dfp = pd.DataFrame(_rows)
+        try:
+            st.dataframe(_dfp.style.map(
+                lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                           if "✅" in str(v) else
+                           ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                            if "❌" in str(v) else "")),
+                subset=["命中"] if "命中" in _dfp.columns else []),
+                use_container_width=True, hide_index=True)
+        except Exception:
+            st.dataframe(_dfp, use_container_width=True, hide_index=True)
+        if _n2:
+            st.caption(f"该期命中 {_hits}/{_n2} 个球位"
+                       f"（{_hits/_n2*100:.0f}%）")
+        _txt = [f"全源管线｜升序｜{_target} 期（基准 {_base}）", ""]
         for _b in range(1, 8):
             _dd = _res["balls"][_b]
-            _txt.append(f"第{_b}球（池 {_dd['pool'][0]}~{_dd['pool'][1]}）："
-                        + "、".join(f"{x:02d}" for x in _dd["rem"]))
-            _txt.append(f"  特别危险："
-                        + ("、".join(f"{x:02d}" for x in _dd.get("d_super", [])) or "无")
-                        + f"｜被杀号："
-                        + ("、".join(f"{x:02d}" for x in _dd.get("cold", [])) or "无"))
+            _txt.append(f"第{_b}球：" + "、".join(f"{x:02d}" for x in _dd["rem"]))
         _txt = "\n".join(_txt)
-        st.download_button("💾 保存本期号码", _txt.encode("utf-8-sig"),
-                           file_name=f"全源管线预测_{_target}.txt",
+        st.download_button("💾 保存号码", _txt.encode("utf-8-sig"),
+                           file_name=f"全源管线_{_target}.txt",
                            mime="text/plain", key="pipe_dl")
         if st.button("📨 存入看板", key="pipe_push"):
             try:
@@ -15616,7 +15648,7 @@ def render_pipeline_bt(df_data):
             except Exception as _e:
                 st.error(f"保存失败：{_e}")
     else:
-        st.caption("点上面的按钮生成本期号码（约 30 秒，之后会缓存）")
+        st.caption("选好期号后点「🚀 生成该期号码」；选历史期会自动显示实际开奖并标中/未中。")
 
     st.markdown("### ✂️ 精简版：每球前 4 个（命中率见下表实测）")
     if _base:
