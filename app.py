@@ -15631,9 +15631,13 @@ def render_pipeline_bt(df_data):
             _rows4 = []
             for _b in range(1, 8):
                 _dd = _r4["balls"][_b]
+                _k4 = {1: "38.3%（1000期）", 2: "19.4%（1000期）",
+                       3: "15.2%", 4: "18.8%", 5: "18.2%",
+                       6: "34.0%", 7: "7.6%"}.get(_b, "—")
                 _rows4.append({"球位": f"第{_b}球",
                                "推荐 4 码": "、".join(f"{x:02d}" for x in _dd["rem"]),
-                               "特别危险": "、".join(f"{x:02d}" for x in _dd.get("d_super", [])) or "—"})
+                               "特别危险": "、".join(f"{x:02d}" for x in _dd.get("d_super", [])) or "—",
+                               "实测4码命中率": _k4})
             st.dataframe(pd.DataFrame(_rows4), use_container_width=True, hide_index=True)
             st.caption("实测命中率（500期）：第1球 39.4%、第6球 34.0%、第2~5球 15~19%、第7球 7.6%；"
                        "随机基线：第1球 16.7%、第6球 14.3%、第7球 8.2%")
