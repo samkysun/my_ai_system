@@ -12664,11 +12664,7 @@ def _fin_put(source, title, content):
     if not c:
         return False
     try:
-        c.table(_BOARD_TABLE).upsert(
-            {"source": source, "title": title, "content": content,
-             "updated_at": datetime.now().isoformat(timespec="seconds")},
-            on_conflict="source,title").execute()
-        return True
+        return _board_put_safe(c, source, title, content)
     except Exception:
         return False
 
@@ -15800,16 +15796,21 @@ _ALL_PAGES = [
 
 
 def load_user_pages(client, username):
-    """返回该会员被允许的页面列表；无记录返回 None（表示默认全部）"""
+    """返回该会员被允许的页面列表；无记录返回 None（表示默认全部）
+    修复：按 updated_at 倒序取最新一条，避免历史重复行把权限读成旧值。"""
     if not client:
         return None
     try:
-        res = (client.table("ai_board").select("content")
+        res = (client.table("ai_board").select("content,updated_at")
                .eq("source", "__perms__").eq("title", username)
-               .execute().data)
-        if res:
-            import json as _j
-            obj = _j.loads(res[0].get("content") or "[]")
+               .order("updated_at", desc=True)
+               .execute().data) or []
+        import json as _j
+        for _r in res:
+            try:
+                obj = _j.loads(_r.get("content") or "[]")
+            except Exception:
+                continue
             if isinstance(obj, list) and obj:
                 return [x for x in obj if x in _ALL_PAGES]
     except Exception:
@@ -15817,19 +15818,47 @@ def load_user_pages(client, username):
     return None
 
 
+def _board_put_safe(client, source, title, content):
+    """安全写入 ai_board：先插入新行，再删除同 source/title 的旧行。
+    不依赖数据库唯一约束（缺约束时 upsert 会插重复行，导致读取到旧值）。"""
+    import json as _j
+    rows = []
+    try:
+        rows = (client.table("ai_board").select("id")
+                .eq("source", source).eq("title", title)
+                .execute().data) or []
+    except Exception:
+        rows = []
+    ins = client.table("ai_board").insert({
+        "source": source, "title": title, "content": content,
+        "updated_at": datetime.now().isoformat(timespec="seconds")
+    }).execute()
+    new_id = None
+    try:
+        _d = getattr(ins, "data", None) or []
+        if _d:
+            new_id = _d[0].get("id")
+    except Exception:
+        new_id = None
+    for r in rows:
+        _id = r.get("id")
+        if _id and _id != new_id:
+            try:
+                client.table("ai_board").delete().eq("id", _id).execute()
+            except Exception:
+                pass
+    return True
+
+
 def save_user_pages(client, username, pages):
-    """原子写入：upsert，不会因为中途失败把已有权限删掉"""
+    """写入会员页面权限；失败返回 False（原权限不会被删）"""
     try:
         import json as _j
         pages = list(pages or [])
         if not pages:
             return False
-        client.table("ai_board").upsert({
-            "source": "__perms__", "title": username,
-            "content": _j.dumps(pages, ensure_ascii=False),
-            "updated_at": datetime.now().isoformat(timespec="seconds")
-        }, on_conflict="source,title").execute()
-        return True
+        return _board_put_safe(client, "__perms__", username,
+                               _j.dumps(pages, ensure_ascii=False))
     except Exception:
         return False
 
