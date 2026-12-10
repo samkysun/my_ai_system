@@ -15791,6 +15791,33 @@ def _render_topk_section():
         n = st.selectbox("回测期数", [50, 100, 200], index=1, key="tk_n")
     with c4:
         kmax = st.selectbox("最大 K", [4, 5, 6, 8], index=2, key="tk_k")
+    # 本期号码（前K）
+    _dcur = _uni_rows_data(side)[1]
+    _last_base = _dcur[-1][0] if _dcur else ""
+    _tgt = ""
+    try:
+        _tgt = str(int(_last_base) + 1)
+    except Exception:
+        pass
+    _ck = f"tk_cur_{side}_{ball}_{_last_base}"
+    if st.button(f"📌 显示本期（{_tgt}期）前K号码", key="tk_cur_btn") or _ck in st.session_state:
+        if _ck not in st.session_state:
+            with st.spinner("计算本期…"):
+                st.session_state[_ck] = _uni_compute(
+                    side, _last_base, [ball], hard_thresh="RULES",
+                    basis="FG", per_ball_n=0, cold_kill="PB", use_md=False)
+        _rr = st.session_state[_ck]
+        _dd = _rr["balls"][ball]
+        _sc = _dd.get("score") or {}
+        _order = sorted(_dd["rem"], key=lambda x: (-_sc.get(x, 0), x))
+        _top = [{"排名": i + 1, "号码": f"{x:02d}", "信号分": round(_sc.get(x, 0), 1),
+                 "标记": ("★前4" if i < 4 else "")}
+                for i, x in enumerate(_order[:8])]
+        st.markdown(f"**{side} · 第{ball}球 · {_tgt} 期（基准 {_last_base}）**")
+        st.dataframe(pd.DataFrame(_top), use_container_width=True, hide_index=True)
+        st.caption(f"候选共 {len(_order)} 个；按信号分排序，前 4 个为推荐。"
+                   "命中率参考下方回测结果。")
+
     if st.button("▶ 跑前K命中率", type="primary", key="tk_go"):
         with st.spinner(f"逐期回测中（{n} 期，约 {int(n)*1.2} 秒）…"):
             rows, stt = _topk_bt(side, ball, n, kmax)
