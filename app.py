@@ -15730,6 +15730,108 @@ def _perm_dup_clean(client, dups):
     return removed, ""
 
 
+def _topk_bt(side, ball, n, kmax=6):
+    """逐期回测：候选集按信号分排序，统计前 K 个的命中率"""
+    data = _uni_rows_data(side)[1]
+    if len(data) < 320:
+        return [], {}
+    start = max(320, len(data) - int(n))
+    hits = {k: 0 for k in range(1, int(kmax) + 1)}
+    tot = 0
+    sizes = []
+    rows = []
+    for i in range(start, len(data)):
+        base = data[i - 1][0]
+        try:
+            r = _uni_compute(side, base, [ball], hard_thresh="RULES",
+                             basis="FG", per_ball_n=0, cold_kill="PB",
+                             use_md=False)
+        except Exception:
+            continue
+        if r.get("error"):
+            continue
+        d = r["balls"][ball]
+        rem = list(d["rem"])
+        if not rem:
+            continue
+        sc = d.get("score") or {}
+        order = sorted(rem, key=lambda x: (-sc.get(x, 0), x))
+        a = int(data[i][1][ball - 1])
+        tot += 1
+        sizes.append(len(rem))
+        best_k = None
+        for k in range(1, int(kmax) + 1):
+            if a in order[:k]:
+                hits[k] += 1
+                if best_k is None:
+                    best_k = k
+        rows.append({"期号": data[i][0],
+                     "推荐（前6）": "、".join(f"{x:02d}" for x in order[:6]),
+                     "实际": f"{a:02d}",
+                     "最小命中K": best_k if best_k else ">6"})
+    return rows, {"hits": hits, "tot": tot,
+                  "avg": (sum(sizes) / len(sizes)) if sizes else 0}
+
+
+def _render_topk_section():
+    st.divider()
+    st.subheader("✂️ 精简码数研究（前 K 个的命中率）")
+    st.caption("在完整候选集里按信号分排序，统计取前 1~6 个时的命中率；"
+               "随机基线 = K ÷ 号码池宽度。")
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        side = st.radio("方向", ["升序", "按序"], horizontal=True, key="tk_side")
+    with c2:
+        ball = st.selectbox("球位", list(range(1, 8)), key="tk_ball")
+    with c3:
+        n = st.selectbox("回测期数", [50, 100, 200], index=1, key="tk_n")
+    with c4:
+        kmax = st.selectbox("最大 K", [4, 5, 6, 8], index=2, key="tk_k")
+    if st.button("▶ 跑前K命中率", type="primary", key="tk_go"):
+        with st.spinner(f"逐期回测中（{n} 期，约 {int(n)*1.2} 秒）…"):
+            rows, stt = _topk_bt(side, ball, n, kmax)
+        st.session_state["tk_rows"] = rows
+        st.session_state["tk_stat"] = stt
+        st.session_state["tk_label"] = f"{side}·第{ball}球·近{n}期"
+    rows = st.session_state.get("tk_rows")
+    if rows and st.session_state.get("tk_stat"):
+        stt = st.session_state["tk_stat"]
+        tot = stt["tot"] or 1
+        pool = _KR_POOL.get(ball, (1, 49))
+        pw = pool[1] - pool[0] + 1
+        _tbl = []
+        for k in sorted(stt["hits"]):
+            h = stt["hits"][k]
+            _tbl.append({"取前 K 个": k,
+                         "命中": h,
+                         "命中率": f"{h/tot*100:.1f}%",
+                         "随机基线": f"{min(100, k/pw*100):.1f}%",
+                         "超额": f"{(h/tot - k/pw)*100:+.1f}pp"})
+        _df = pd.DataFrame(_tbl)
+        st.markdown(f"**{st.session_state.get('tk_label','')}**　"
+                    f"平均候选 {stt['avg']:.1f} 个｜池宽 {pw}")
+        try:
+            st.dataframe(_df.style.map(
+                lambda v: "background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                if "pp" in str(v) and not str(v).startswith("-") and str(v) != "+0.0pp"
+                else ""), use_container_width=True, hide_index=True)
+        except Exception:
+            st.dataframe(_df, use_container_width=True, hide_index=True)
+        best = max(stt["hits"].items(), key=lambda z: (z[1], -z[0]))
+        st.info(f"建议：取前 **{best[0]}** 个（{best[1]/tot*100:.1f}%），"
+                f"再往上加号命中率提升变缓。")
+        with st.expander("查看逐期明细"):
+            _d2 = pd.DataFrame(rows)
+            try:
+                st.dataframe(_d2.style.map(
+                    lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                               if str(v) not in ("", ">6", "None") else ""),
+                    subset=["最小命中K"]),
+                    use_container_width=True, hide_index=True, height=320)
+            except Exception:
+                st.dataframe(_d2, use_container_width=True, hide_index=True)
+
+
 def render_kill_research():
     st.subheader("🩸 杀号规则研究（逐期回测 · 自动入库）")
     st.caption("准确率 = 被杀号没有开出的比例；随机基线 ≈ 1 − 杀号数/号码池。"
@@ -15835,6 +15937,8 @@ def render_kill_research():
                 if c in _adf:
                     _adf[c] = (_adf[c] * 100).round(1).astype(str) + "%"
             st.dataframe(_adf, use_container_width=True, hide_index=True, height=260)
+
+    _render_topk_section()
 
     _names = [r["name"] for r in _rules]
     if not _names:
