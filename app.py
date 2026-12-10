@@ -15769,9 +15769,11 @@ def _topk_bt(side, ball, n, kmax=6):
                 hits[k] += 1
                 if best_k is None:
                     best_k = k
+        _hit4 = a in order[:4]
         rows.append({"期号": data[i][0],
-                     "推荐（前6）": "、".join(f"{x:02d}" for x in order[:6]),
+                     "前4码": "、".join(f"{x:02d}" for x in order[:4]),
                      "实际": f"{a:02d}",
+                     "前4命中": "✅ 中" if _hit4 else "❌ 未中",
                      "最小命中K": best_k if best_k else ">6"})
     return rows, {"hits": hits, "tot": tot,
                   "avg": (sum(sizes) / len(sizes)) if sizes else 0}
@@ -15851,16 +15853,18 @@ def _render_topk_section():
         best = max(stt["hits"].items(), key=lambda z: (z[1], -z[0]))
         st.info(f"建议：取前 **{best[0]}** 个（{best[1]/tot*100:.1f}%），"
                 f"再往上加号命中率提升变缓。")
-        with st.expander("查看逐期明细"):
-            _d2 = pd.DataFrame(rows)
-            try:
-                st.dataframe(_d2.style.map(
-                    lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
-                               if str(v) not in ("", ">6", "None") else ""),
-                    subset=["最小命中K"]),
-                    use_container_width=True, hide_index=True, height=320)
-            except Exception:
-                st.dataframe(_d2, use_container_width=True, hide_index=True)
+        st.markdown("#### 逐期回测明细（前4码）")
+        _d2 = pd.DataFrame(rows)
+        try:
+            st.dataframe(_d2.style.map(
+                lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                           if "✅" in str(v) else
+                           ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                            if "❌" in str(v) else "")),
+                subset=["前4命中"]),
+                use_container_width=True, hide_index=True, height=420)
+        except Exception:
+            st.dataframe(_d2, use_container_width=True, hide_index=True)
 
 
 def render_kill_research():
