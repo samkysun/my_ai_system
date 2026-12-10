@@ -13845,6 +13845,7 @@ def render_finance_page():
 # =====================================================================
 # 🎯 全源综合计算：选 升序/按序 + 期数 + 球位，一次把六个来源算完
 # =====================================================================
+@st.cache_data(show_spinner=False, ttl=900)
 def _uni_rows_data(side):
     fn = "升序全套.csv" if side == "升序" else "按序全套.csv"
     rows = load_excel_data(fn, None) or []
@@ -13879,6 +13880,7 @@ def _uni_kill_remaining(side, base_period, ball, pool):
     return set(range(pool[0], pool[1] + 1)) - killed
 
 
+@st.cache_data(show_spinner=False, ttl=900)
 def _uni_multi_detail(side, base_period, target, ball, pool):
     """多维（升序/按序）一次算完：返回 (每号被杀次数, 按死规则必杀的号)"""
     rows = load_excel_data("升序全套.csv" if side == "升序" else "按序全套.csv", None) or []
@@ -14017,6 +14019,7 @@ def _uni_pattern_kills(data_use, ball, pool, kr=0, ka=0):
     return killed
 
 
+@st.cache_data(show_spinner=False, ttl=900)
 def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
                  per_ball_n=0, use_n10=True, pattern_kill=0,
                  cold_kill=0, budget=0, second_kill="none", seg_kill=0):
@@ -14896,6 +14899,7 @@ _KR_POOL = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43),
 _KR_BALL_W = {1: 300, 2: 800, 3: 800, 4: 300, 5: 800, 6: 300, 7: 800}
 
 
+@st.cache_data(show_spinner=False, ttl=900)
 def _kr_data(side):
     fn = "升序全套.csv" if side == "升序" else "按序全套.csv"
     rows = load_excel_data(fn, None) or []
@@ -15165,6 +15169,7 @@ def _kr_grid():
     return g
 
 
+@st.cache_data(show_spinner=False, ttl=120)
 def _kr_registry_load():
     import json as _j
     try:
@@ -15181,6 +15186,10 @@ def _kr_registry_save(obj):
     try:
         _gh_write_text("kill_rules.json", _j.dumps(obj, ensure_ascii=False, indent=1),
                        "研究中心：更新杀号规则成绩")
+        try:
+            _kr_registry_load.clear()
+        except Exception:
+            pass
         return True
     except Exception:
         return False
