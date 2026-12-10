@@ -4016,13 +4016,11 @@ def render_multi_analysis(df_data):
 
     with row1_col1:
         try:
-        _console_kill_panel()
-    except Exception as _e:
-        st.caption(f"杀号面板暂时不可用：{_e}")
-
-    unique_periods = list(set([p for p in df_data.iloc[:, 18].apply(clean_period).tolist() if p != ""]))
-        try: unique_periods.sort(key=lambda x: float(x) if x.replace('.','',1).isdigit() else 0, reverse=True)
-        except: unique_periods.sort(reverse=True)
+            unique_periods = list(set([p for p in df_data.iloc[:, 18].apply(clean_period).tolist() if p != ""]))
+            try: unique_periods.sort(key=lambda x: float(x) if x.replace('.','',1).isdigit() else 0, reverse=True)
+            except: unique_periods.sort(reverse=True)
+        except Exception:
+            unique_periods = []
 
         # 核心新增：自动推算最新一期的下一期（如122期），并插到下拉框顶端
         if unique_periods:
@@ -7003,6 +7001,10 @@ def _console_kill_panel():
 
 def render_console(df_data):
     st.title("💻智能数据分析总控台")
+    try:
+        _console_kill_panel()
+    except Exception as _e:
+        st.caption(f"杀号面板暂时不可用：{_e}")
     if df_data is None or isinstance(df_data, str):
         st.error("数据读取失败：" + str(EXCEL_FILE)
                  + ("" if df_data is None else "　原因：" + str(df_data)[:200]))
