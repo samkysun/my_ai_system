@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-10T12:11:39",
+ "updated": "2026-12-10T14:12:15",
  "records": [
   {
    "id": "4308bf215b54",
@@ -687,6 +687,27 @@
    "seal": "",
    "payer_seal": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"170\" height=\"170\"\n viewBox=\"0 0 200 200\">\n  <circle cx=\"100\" cy=\"100\" r=\"95\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"5\"/>\n  <circle cx=\"100\" cy=\"100\" r=\"86\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.6\"\n          stroke-dasharray=\"4 3\"/>\n  <text x=\"100\" y=\"48\" text-anchor=\"middle\" font-size=\"15\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\" letter-spacing=\"4\">电子签章</text>\n  <text x=\"100\" y=\"100\" text-anchor=\"middle\" font-size=\"30\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">lu666</text>\n  <text x=\"100\" y=\"128\" text-anchor=\"middle\" font-size=\"14\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">报销人</text>\n  <text x=\"100\" y=\"150\" text-anchor=\"middle\" font-size=\"12\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">2026-12-10</text>\n  <text x=\"100\" y=\"170\" text-anchor=\"middle\" font-size=\"10\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">NO.73C38178 </text>\n</svg>",
    "_updated": "2026-12-10T09:15:56+00:00"
+  },
+  {
+   "id": "7342e6429b86",
+   "kind": "支出",
+   "date": "2026-12-10",
+   "place": "井都新明公㝢",
+   "item": "清洁费",
+   "category": "其他",
+   "amount": 892.0,
+   "created_by": "lu666",
+   "created_by_name": "lu666",
+   "payer": "lu666",
+   "approver": "lu666",
+   "note": "清洗4套房",
+   "status": "待核销",
+   "settle_month": "2026-12",
+   "created_at": "2026-12-10T14:12:13",
+   "settled_at": "",
+   "seal": "",
+   "payer_seal": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"170\" height=\"170\"\n viewBox=\"0 0 200 200\">\n  <circle cx=\"100\" cy=\"100\" r=\"95\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"5\"/>\n  <circle cx=\"100\" cy=\"100\" r=\"86\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.6\"\n          stroke-dasharray=\"4 3\"/>\n  <text x=\"100\" y=\"48\" text-anchor=\"middle\" font-size=\"15\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\" letter-spacing=\"4\">电子签章</text>\n  <text x=\"100\" y=\"100\" text-anchor=\"middle\" font-size=\"30\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">lu666</text>\n  <text x=\"100\" y=\"128\" text-anchor=\"middle\" font-size=\"14\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">报销人</text>\n  <text x=\"100\" y=\"150\" text-anchor=\"middle\" font-size=\"12\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">2026-12-10</text>\n  <text x=\"100\" y=\"170\" text-anchor=\"middle\" font-size=\"10\" fill=\"#c0392b\"\n        font-family=\"'Microsoft YaHei',SimHei,sans-serif\">NO.73C38178 </text>\n</svg>",
+   "_updated": "2026-12-10T14:12:14+00:00"
   }
  ]
 }
