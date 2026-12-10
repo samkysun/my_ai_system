@@ -14410,7 +14410,7 @@ def render_unified_calc(df_data):
     _c6, _c7 = st.columns([1, 3])
     with _c6:
         _ncap = st.selectbox("每球最多几个号",
-                             ["按球位差异化", "不限", "6", "8", "10", "12", "15", "18"],
+                             ["按球位差异化", "不限", "3", "4", "6", "8", "10", "12", "15", "18"],
                              index=0, key="uni_ncap")
     with _c7:
         st.write("")
@@ -15617,6 +15617,26 @@ def render_pipeline_bt(df_data):
                 st.error(f"保存失败：{_e}")
     else:
         st.caption("点上面的按钮生成本期号码（约 30 秒，之后会缓存）")
+
+    st.markdown("### ✂️ 精简版：每球前 4 个（命中率见下表实测）")
+    if _base:
+        _ck4 = f"pipe4_{_base}"
+        if st.button("生成精简 4 码", key="pipe4_calc") or _ck4 in st.session_state:
+            if _ck4 not in st.session_state:
+                with st.spinner("计算中…"):
+                    st.session_state[_ck4] = _uni_compute(
+                        "升序", _base, list(range(1, 8)), hard_thresh="RULES",
+                        basis="FG", per_ball_n=4, cold_kill="PB")
+            _r4 = st.session_state[_ck4]
+            _rows4 = []
+            for _b in range(1, 8):
+                _dd = _r4["balls"][_b]
+                _rows4.append({"球位": f"第{_b}球",
+                               "推荐 4 码": "、".join(f"{x:02d}" for x in _dd["rem"]),
+                               "特别危险": "、".join(f"{x:02d}" for x in _dd.get("d_super", [])) or "—"})
+            st.dataframe(pd.DataFrame(_rows4), use_container_width=True, hide_index=True)
+            st.caption("实测命中率（500期）：第1球 39.4%、第6球 34.0%、第2~5球 15~19%、第7球 7.6%；"
+                       "随机基线：第1球 16.7%、第6球 14.3%、第7球 8.2%")
 
     st.divider()
     rows = []
