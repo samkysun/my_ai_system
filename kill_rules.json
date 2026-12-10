@@ -16,7 +16,7 @@
    "lift_latest": 0.1647,
    "acc_latest": 1.0,
    "n_latest": 3,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常"
   },
   {
@@ -34,7 +34,7 @@
    "lift_latest": 0.1002,
    "acc_latest": 0.9636,
    "n_latest": 1976,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常"
   },
   {
@@ -52,7 +52,7 @@
    "lift_latest": 0.0976,
    "acc_latest": 0.973,
    "n_latest": 1410,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常"
   },
   {
@@ -76,7 +76,7 @@
    "lift_latest": 0.0949,
    "acc_latest": 0.9395,
    "n_latest": 2100,
-   "checked_at": "2026-12-09 17:34"
+   "checked_at": "2026-12-10 06:18"
   },
   {
    "name": "冷号W100k5",
@@ -96,7 +96,7 @@
    "lift_latest": 0.092,
    "acc_latest": 0.9367,
    "n_latest": 2100,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常"
   },
   {
@@ -117,7 +117,7 @@
    "lift_latest": 0.0973,
    "acc_latest": 0.9419,
    "n_latest": 2100,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常"
   },
   {
@@ -138,7 +138,7 @@
    "lift_latest": 0.1001,
    "acc_latest": 0.9448,
    "n_latest": 2100,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常"
   },
   {
@@ -159,7 +159,7 @@
    "lift_latest": 0.1092,
    "acc_latest": 0.9538,
    "n_latest": 2100,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常"
   },
   {
@@ -180,7 +180,7 @@
    "lift_latest": 0.09,
    "acc_latest": 0.9597,
    "n_latest": 1737,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常"
   },
   {
@@ -200,7 +200,7 @@
    "lift_latest": 0.1115,
    "acc_latest": 0.9562,
    "n_latest": 2100,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常"
   },
   {
@@ -221,7 +221,7 @@
    "lift_latest": 0.1001,
    "acc_latest": 0.9448,
    "n_latest": 2100,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常"
   },
   {
@@ -254,7 +254,7 @@
    "lift_latest": 0.1149,
    "acc_latest": 0.9595,
    "n_latest": 2100,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常",
    "archived_at": "2026-12-09 17:43",
    "archive_reason": "被更强规则支配（低频W100≤1）"
@@ -280,7 +280,7 @@
    "lift_latest": 0.0973,
    "acc_latest": 0.9419,
    "n_latest": 2100,
-   "checked_at": "2026-12-09 17:34"
+   "checked_at": "2026-12-10 06:18"
   },
   {
    "name": "段冷W200",
@@ -299,7 +299,7 @@
    "lift_latest": 0.0949,
    "acc_latest": 0.9693,
    "n_latest": 1500,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常"
   },
   {
@@ -319,7 +319,7 @@
    "lift_latest": 0.0949,
    "acc_latest": 0.9698,
    "n_latest": 1456,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常"
   },
   {
@@ -340,7 +340,7 @@
    "lift_latest": 0.0854,
    "acc_latest": 0.969,
    "n_latest": 2100,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常",
    "archived_at": "2026-12-09 17:43",
    "archive_reason": "被更强规则支配（段冷W50）"
@@ -362,7 +362,7 @@
    "lift_latest": 0.0832,
    "acc_latest": 0.9585,
    "n_latest": 1348,
-   "checked_at": "2026-12-09 17:34",
+   "checked_at": "2026-12-10 06:18",
    "status": "正常"
   },
   {
@@ -386,7 +386,7 @@
    "lift_latest": 0.0815,
    "acc_latest": 0.9262,
    "n_latest": 2100,
-   "checked_at": "2026-12-09 17:34"
+   "checked_at": "2026-12-10 06:18"
   }
  ],
  "updated": "2026-12-09 17:44",
@@ -642,7 +642,7 @@
    "reason": "杀号太少，增益低"
   }
  ],
- "checked": "2026-12-09 17:34",
+ "checked": "2026-12-10 06:18",
  "archived": [
   {
    "name": "低频W100≤0",
