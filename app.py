@@ -14201,7 +14201,8 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
         C2 = (F & G) | (F & K) | (G & K)
         U = F | G | K
         C = {"C3": C3, "C2": C2, "U": U, "FN": F,
-             "F12": F, "F123": F, "F1234": F}.get(basis, C2)
+             "F12": F, "F123": F, "F1234": F,
+             "FG": (F | G)}.get(basis, C2)
         N = set(n10.get(b) or []) if use_n10 else set()
         # 多维：use_md=False 时跳过（回测加速用）
         if use_md:
@@ -15566,6 +15567,58 @@ def render_pipeline_bt(df_data):
     st.title("📊 全源管线回测报告")
     st.caption("管线：融合（深度1-3）∪ 频率 − 10不中 − 分球冷号(5个) − 按球位上限截断。"
                "下表为升序最近 1000 期逐期回测（每期只用该期之前的数据）。")
+    # ===== 本期预测号码（与回测同口径）=====
+    try:
+        _d = _uni_rows_data("升序")[1]
+        _base = _d[-1][0]
+        _target = str(int(_base) + 1)
+    except Exception:
+        _base, _target = "", ""
+    st.markdown(f"### 🎯 本期预测号码：{_target} 期（基准 {_base}）")
+    _ck = f"pipe_{_base}"
+    if st.button("🔄 计算/刷新本期号码", type="primary", key="pipe_calc") or _ck in st.session_state:
+        if _ck not in st.session_state:
+            with st.spinner("计算中…"):
+                st.session_state[_ck] = _uni_compute(
+                    "升序", _base, list(range(1, 8)), hard_thresh="RULES",
+                    basis="FG", per_ball_n="AUTO", cold_kill="PB")
+        _res = st.session_state[_ck]
+        _rows = []
+        for _b in range(1, 8):
+            _dd = _res["balls"][_b]
+            _rows.append({
+                "球位": f"第{_b}球",
+                "剩余号码（建议）": "、".join(f"{x:02d}" for x in _dd["rem"]),
+                "个数": len(_dd["rem"]),
+                "特别危险": "、".join(f"{x:02d}" for x in _dd.get("d_super", [])) or "—",
+                "被杀号": "、".join(f"{x:02d}" for x in _dd.get("cold", [])),
+                "10不中": "、".join(f"{x:02d}" for x in _dd.get("N", [])),
+            })
+        st.dataframe(pd.DataFrame(_rows), use_container_width=True, hide_index=True)
+        _txt = [f"全源管线预测｜升序｜{_target} 期（基准 {_base}）", ""]
+        for _b in range(1, 8):
+            _dd = _res["balls"][_b]
+            _txt.append(f"第{_b}球（池 {_dd['pool'][0]}~{_dd['pool'][1]}）："
+                        + "、".join(f"{x:02d}" for x in _dd["rem"]))
+            _txt.append(f"  特别危险："
+                        + ("、".join(f"{x:02d}" for x in _dd.get("d_super", [])) or "无")
+                        + f"｜被杀号："
+                        + ("、".join(f"{x:02d}" for x in _dd.get("cold", [])) or "无"))
+        _txt = "\n".join(_txt)
+        st.download_button("💾 保存本期号码", _txt.encode("utf-8-sig"),
+                           file_name=f"全源管线预测_{_target}.txt",
+                           mime="text/plain", key="pipe_dl")
+        if st.button("📨 存入看板", key="pipe_push"):
+            try:
+                _board_add("全源预测", f"全源管线｜升序 {_target}期", _txt,
+                           target=_target, base=_base, prefix=False)
+                st.success("已存入看板（来源：全源预测）")
+            except Exception as _e:
+                st.error(f"保存失败：{_e}")
+    else:
+        st.caption("点上面的按钮生成本期号码（约 30 秒，之后会缓存）")
+
+    st.divider()
     rows = []
     for b, hit, n, avg, pool in _PIPE_BT_1000:
         cov = avg / pool
