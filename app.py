@@ -15634,7 +15634,8 @@ def render_pipeline_bt(df_data):
         pass
     _ck = f"pipe_{_base}"
     st.markdown(f"### 🎯 {_target} 期号码（基准 {_base}）")
-    if _go2 or _ck in st.session_state:
+    _is_latest = bool(_recent) and _base == _recent[0]
+    if _go2 or _ck in st.session_state or _is_latest:
         if _ck not in st.session_state:
             with st.spinner("计算中（约 30 秒，之后缓存）…"):
                 st.session_state[_ck] = _uni_compute(
