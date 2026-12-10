@@ -4044,12 +4044,21 @@ def render_multi_analysis(df_data):
             _next_m = str(next_p)
         except Exception:
             _next_m = ""
-        # 标题一律用所选期；若该期无数据（未开奖），引擎自动回退到上一期
-        _base_m = str(_sel_m)
-        selected_period = _base_m
+        # 基准期 = 对象期的上一期（数据里真实存在的期）；未开奖期用最新已开奖期
+        _drawn = [p for p in unique_periods if p != _next_m]
+        if _next_m and str(_sel_m) == _next_m:
+            _base_m = _drawn[0] if _drawn else ""
+            _mode_txt = "预测未开奖期"
+        else:
+            try:
+                _i = _drawn.index(str(_sel_m))
+                _base_m = (_drawn[_i + 1] if _i + 1 < len(_drawn) else str(_sel_m))
+            except ValueError:
+                _base_m = str(_sel_m)
+            _mode_txt = "回测该期"
+        selected_period = str(_sel_m)
         st.caption(f"对象期 **{_sel_m}**（基准 {_base_m}）"
-                   + ("　→ 预测未开奖期" if _next_m and str(_sel_m) == _next_m
-                      else "　→ 回测该期"))
+                   f"　→ {_mode_txt}（用基准期及之前的数据）")
     with row1_col2:
         selected_file_type = st.selectbox("选择分析文件", ["升序全套", "按序全套"])
     #======多维属性下拉框自定义代码起始=======
