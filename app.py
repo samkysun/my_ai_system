@@ -7676,6 +7676,33 @@ def render_admin_panel():
                                     st.success(f"{_u} 已恢复全部页面")
                 else: st.warning("暂无其他注册用户。")
 
+                with st.expander("🧹 权限表自检（重复行检查/安全清理）", expanded=False):
+                    st.caption("只检查「页面权限」和「财务·用户」两类；"
+                               "清理时每组只保留 updated_at 最新的一条，其余删除。")
+                    if st.button("🔍 检查重复行", key="perm_dup_scan"):
+                        _dups = _perm_dup_scan(client)
+                        st.session_state["perm_dups"] = _dups
+                    _dups = st.session_state.get("perm_dups") or []
+                    if _dups:
+                        st.dataframe(pd.DataFrame([
+                            {"类型": d["source"], "用户": d["title"],
+                             "重复条数": d["count"],
+                             "保留(最新)": f'{d["keep_time"]}',
+                             "将删除": len(d["drop_ids"])}
+                            for d in _dups]),
+                            use_container_width=True, hide_index=True)
+                        if st.button("🧹 安全清理（只留最新）", key="perm_dup_clean",
+                                     disabled=not st.session_state.get("perm_unlock", False)):
+                            _rm, _err = _perm_dup_clean(client, _dups)
+                            if _err:
+                                st.error(_err)
+                            else:
+                                st.success(f"已清理 {_rm} 条旧行；权限保留最新版本")
+                                st.session_state.pop("perm_dups", None)
+                                st.rerun()
+                    elif "perm_dups" in st.session_state:
+                        st.success("没有重复行，权限表是干净的")
+
                 with st.expander("🕘 权限变更记录（可恢复）", expanded=False):
                     _log_u = st.selectbox("查看哪个会员的记录", all_users,
                                           key="perm_log_user")
@@ -15588,6 +15615,46 @@ def render_pipeline_bt(df_data):
                 use_container_width=True, hide_index=True, height=380)
         except Exception:
             st.dataframe(_df, use_container_width=True, hide_index=True)
+
+
+def _perm_dup_scan(client):
+    """只读扫描：权限/财务用户表的重复行"""
+    if not client:
+        return []
+    try:
+        rows = (client.table("ai_board").select("id,source,title,updated_at")
+                .in_("source", ["__perms__", "财务·用户"])
+                .execute().data) or []
+    except Exception:
+        return []
+    groups = {}
+    for r in rows:
+        groups.setdefault((r.get("source"), r.get("title")), []).append(r)
+    out = []
+    for (src, title), arr in groups.items():
+        if len(arr) > 1:
+            arr.sort(key=lambda z: z.get("updated_at") or "", reverse=True)
+            out.append({"source": src, "title": title, "count": len(arr),
+                        "keep_id": arr[0].get("id"),
+                        "keep_time": arr[0].get("updated_at"),
+                        "drop_ids": [x.get("id") for x in arr[1:]]})
+    out.sort(key=lambda z: -z["count"])
+    return out
+
+
+def _perm_dup_clean(client, dups):
+    """安全清理：每组只保留 updated_at 最新的那条"""
+    if not client:
+        return 0, "无数据库连接"
+    removed = 0
+    for d in dups:
+        for _id in d.get("drop_ids") or []:
+            try:
+                client.table("ai_board").delete().eq("id", _id).execute()
+                removed += 1
+            except Exception:
+                pass
+    return removed, ""
 
 
 def render_kill_research():
