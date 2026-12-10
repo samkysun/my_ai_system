@@ -3025,6 +3025,10 @@ def _clear_data_caches(reason=""):
                 _fn.clear()          # @st.cache_data 包装过的才有 .clear()
         except Exception:
             pass
+    try:
+        st.cache_data.clear()   # 全量清空：任何页面的 @st.cache_data 都不会留旧数据
+    except Exception:
+        pass
     for k in [k for k in list(st.session_state.keys())
               if str(k).startswith("_dx_cache::")]:
         try:
@@ -17203,9 +17207,13 @@ def main_app():
         if st.session_state.pop("_force_refresh", False):
             _clear_data_caches("已手动刷新：所有页面缓存已清空")
         _data_changed = _check_data_fresh()
-        _cloud_head_check()
+        _data_changed = _cloud_head_check() or _data_changed
     except Exception:
         _data_changed = False
+    if _data_changed:
+        st.session_state["_data_refresh_msg"] = (
+            f"数据已自动更新（{datetime.now():%H:%M:%S}），所有页面已同步")
+        st.rerun()
 
     df_data = load_real_data(_cloud_sha_cached("总数据.xlsx"))
     try:
