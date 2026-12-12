@@ -3039,7 +3039,7 @@ def _clear_data_caches(reason=""):
     # 注意：calc_data_* / calc_result_preview / predicted_nums_* 是主控台首页
     # 直接以属性方式访问的会话变量，删了会让首页 AttributeError，故不在此清除。
     _derived_prefix = (
-        "_lab_q_", "lab_q_", "deep_linkage_", "all_balls_",
+        "_lab_", "lab_", "deep_linkage_", "all_balls_",
         "auto_stats", "auto_text", "auto_doc",
         "synced_df", "_board_cache", "kp_auto",
         "pipe_", "pipe4_", "tk_cur_", "tk_rows", "tk_stat", "tk_label",
