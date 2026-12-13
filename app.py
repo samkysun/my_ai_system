@@ -14628,8 +14628,33 @@ def render_unified_calc(df_data):
                 "实际": f"{d['actual']:02d}" if d["actual"] else "—",
                 "测中": _hit,
             })
+        # 交叉精号（可选，取全源剩余 ∩ 交叉票数前10）
+        try:
+            if st.session_state.get("uni_cross_on"):
+                import fusion_cross as _fcm
+                _z2, _za2, _am2 = _fc_loaders()
+                _dd2 = _uni_rows_data(_R["side"])[1]
+                _pl2 = [p0 for p0, _ in _dd2]
+                _ix2 = _pl2.index(_R["base"]) if _R["base"] in _pl2 else -1
+                if _ix2 >= 0:
+                    for _row in _tbl:
+                        _bb = int(str(_row["球位"]).replace("第", "").replace("球", ""))
+                        _lo2, _hi2 = _R["balls"][_bb]["pool"]
+                        _det2, _v2, _k2 = _fcm.cross_one(
+                            _dd2, _ix2, _bb, list(_fcm.CFG), _fcm.CFG,
+                            1, _lo2, _hi2, _z2, _za2, _am2)
+                        _corder = sorted(range(_lo2, _hi2 + 1),
+                                         key=lambda x: (-_v2.get(x, 0), x))
+                        _inter = [x for x in _R["balls"][_bb]["rem"]
+                                  if x in set(_corder[:10])]
+                        _row["交叉精号(∩前10)"] = ("、".join(f"{x:02d}" for x in _inter)
+                                                or "—")
+        except Exception:
+            pass
+        st.checkbox("同时给出「交叉精号」（全源剩余 ∩ 交叉前10，约 +10 秒）",
+                    value=False, key="uni_cross_on")
         _df = pd.DataFrame(_tbl)
-        _pri = ["球位", "最终剩余", "测中", "实际"]
+        _pri = ["球位", "最终剩余", "交叉精号(∩前10)", "测中", "实际"]
         _df = _df[_pri + [c for c in _df.columns if c not in _pri]]
         try:
             st.dataframe(_df.style.map(
