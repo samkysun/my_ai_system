@@ -10846,6 +10846,13 @@ def _fx_freq_picks(data, W, topn):
     return sorted(pool, key=lambda v: (-cnt.get(v, 0), v))[:int(topn)], cnt
 
 
+
+# ============================================================
+# 【锁定·勿改】属性融合的取值口径与计算方式由用户锁定。
+#   任何修改必须先获得用户明确任务，改完执行：
+#       python fusion_lock.py --write
+#   否则 system_tests.py 的锁定校验会失败。
+# ============================================================
 def _fx_fuse_picks(data, b, depth, topm, mats, per_attr_k=3, ranges=None):
     """属性融合：每个属性用最近 depth 期的属性序列去历史里找同样的序列，
     看它下一期开出什么号；每个属性贡献前 per_attr_k 个号，按被推荐次数投票。"""
