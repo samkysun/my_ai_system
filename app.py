@@ -15867,8 +15867,10 @@ def render_fusion_cross(df_data):
     _lock = fc.locked_numbers(votes, kills, ball, lo, hi)
     st.success("本期锁定：" + ("、".join(f"{x:02d}" for x in _lock) or "（无满足条件的号）")
                + f"　共 {len(_lock)} 个")
-    st.caption("规则：1球取5、6球取6、其余取7~8；要求推荐票≥10、排除票≤阈值。"
-               "历史命中：1球前5 33%、6球前6 23%（120期实测）。")
+    st.caption("规则：推荐票≥10 且 排除票≤2（1球/2球/5球/6球）或≤3（其余），"
+               "最多取 4/4/6/6/5/3/6 个。实测（120期）："
+               "1球取4个命中20.8%、压缩到1~2个时命中26.7%；"
+               "6球取3个命中10.8%、1~2个时10.3%。")
 
     st.divider()
     st.subheader("📊 回测：交叉投票到底有多准")
