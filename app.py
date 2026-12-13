@@ -3002,7 +3002,7 @@ def _data_sig():
 
 # 刷新时要保留的 session 键（登录态、权限、看板、指纹）
 _KEEP_SESSION = {
-    "logged_in", "username", "_data_sig", "_perm_cache", "_last_cache_clear",
+    "logged_in", "username", "_data_sig", "_data_version", "_perm_cache", "_last_cache_clear",
     "ai_board", "_data_refresh_msg", "reset_version", "_force_refresh",
     "_cloud_head", "_cloud_head_ts",
 }
@@ -3066,14 +3066,36 @@ def _clear_data_caches(reason=""):
         st.session_state["_data_refresh_msg"] = reason
 
 
+def _data_version_now():
+    """当前数据版本 = _index.csv 最新期号；取不到则返回空"""
+    try:
+        rows = load_excel_data("_index.csv", None) or []
+        for r in rows[1:4]:
+            if not r:
+                continue
+            v = str(r[0]).strip()
+            if v.endswith(".0"):
+                v = v[:-2]
+            if v.isdigit():
+                return v
+    except Exception:
+        pass
+    return ""
+
+
 def _check_data_fresh():
-    """每次 rerun 检查数据文件指纹，变了就自动清缓存（新数据立刻生效）"""
+    """每次 rerun 检查两件事：文件指纹 + 最新期号版本，任一变化就清全站缓存"""
     sig = _data_sig()
-    old = st.session_state.get("_data_sig")
+    old_sig = st.session_state.get("_data_sig")
     st.session_state["_data_sig"] = sig
-    if old is None or old == sig:
+    _dv = _data_version_now()
+    old_dv = st.session_state.get("_data_version")
+    st.session_state["_data_version"] = _dv
+    if old_sig is None and old_dv is None:
         return False
-    _clear_data_caches(f"检测到数据文件已更新（{datetime.now():%H:%M:%S}），已自动刷新")
+    if old_sig == sig and old_dv == _dv:
+        return False
+    _clear_data_caches(f"数据已更新到 {_dv or '最新'}（{datetime.now():%H:%M:%S}），全站已同步")
     return True
 
 
