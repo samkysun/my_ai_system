@@ -471,6 +471,22 @@ def _load_zodiac(loader):
         for r in rows[1:]:
             if r and len(r) >= 8 and str(r[0]).strip():
                 out.append([str(r[0]).strip()] + [str(x).strip() for x in r[1:8]])
+    # 自愈：生肖以 升序全套.csv 的生肖列为准（数据系统是唯一真相）
+    try:
+        csv_rows = _as_rows(loader["load_excel_data"]("升序全套.csv", None))
+        fixed = {}
+        for r in (csv_rows or [])[1:]:
+            if len(r) < 200 or not str(r[3]).strip():
+                continue
+            k = f"{r[213]}{r[0]}{r[1]}{r[2]}"
+            if k.isdigit():
+                fixed[k] = [str(r[3 + (b - 1) * 30 + 3]).strip() for b in range(1, 8)]
+        if fixed:
+            merged = {str(x[0]).strip(): x[1:8] for x in out}
+            merged.update(fixed)
+            out = [[k] + merged[k] for k in merged]
+    except Exception:
+        pass
     st.session_state["_lab_zod2"] = out
     return out
 
@@ -4346,7 +4362,8 @@ def _exp_attr_fusion(loader):
         _uni_multi[_a0] = sorted({x for x in _sq if x})
 
     if st.button("▶ 回测这套推荐", key="lab_q_run"):
-        start = max(300, _i1)
+        # 回测区间按“被预测的期”解释：i 用上一期的属性推 i+1
+        start = max(300, _i1 - 1)
         end_i = min(n - 1, _i2)
         tabs2 = {k: _dd(_C) for k in dims}
         ok = tot = 0
