@@ -131,8 +131,8 @@ def attr_accuracy(data, ball, attrs, kmap, d, lo, hi, zodiac, zattrs, amap, n=10
 
 
 # 分区锁定规则（按球位给不同个数，实测：1球前5命中33%、6球前6命中23%）
-LOCK = {1: (5, 2), 2: (6, 2), 3: (8, 3), 4: (8, 3),
-        5: (7, 3), 6: (6, 2), 7: (8, 3)}
+LOCK = {1: (4, 2), 2: (4, 2), 3: (6, 3), 4: (6, 3),
+        5: (5, 2), 6: (3, 2), 7: (6, 3)}
 
 
 def locked_numbers(votes, kills, ball, lo, hi, vmin=10):
