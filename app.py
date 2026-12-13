@@ -14641,6 +14641,54 @@ def render_unified_calc(df_data):
         except Exception:
             st.dataframe(_df, use_container_width=True, hide_index=True)
 
+        # ===== 属性交叉参照（推荐票 × 排除票）=====
+        with st.expander("🧮 属性交叉参照（推荐票 / 排除票，仅供参考）", expanded=True):
+            try:
+                import fusion_cross as _fc
+                _zod2, _za2, _am2 = _fc_loaders()
+                _d2 = _uni_rows_data(_R["side"])[1]
+                _per2 = [p0 for p0, _ in _d2]
+                _idx2 = _per2.index(_R["base"]) if _R["base"] in _per2 else -1
+                if _idx2 < 0:
+                    st.caption("基准期不在数据里，无法交叉")
+                else:
+                    _ck2 = f"fc_ref_{_R['side']}_{_R['base']}"
+                    if _ck2 not in st.session_state:
+                        with st.spinner("交叉计算中（约 10 秒）…"):
+                            _ref = {}
+                            for _b in _rank:
+                                _lo2, _hi2 = _R["balls"][_b]["pool"]
+                                _det2, _v2, _k2 = _fc.cross_one(
+                                    _d2, _idx2, _b, list(_fc.CFG), _fc.CFG,
+                                    1, _lo2, _hi2, _zod2, _za2, _am2)
+                                _ref[_b] = (_v2, _k2, _det2)
+                            st.session_state[_ck2] = _ref
+                    _ref = st.session_state[_ck2]
+                    _rows2 = []
+                    for _b in _rank:
+                        _v2, _k2, _det2 = _ref[_b]
+                        _tv = [f"{x:02d}({_v2[x]})" for x, _ in _v2.most_common(5)]
+                        _tk = [f"{x:02d}({_k2[x]})" for x, _ in _k2.most_common(5)]
+                        _keep2 = [x for x in range(_R["balls"][_b]["pool"][0],
+                                                   _R["balls"][_b]["pool"][1] + 1)
+                                  if _v2.get(x, 0) >= 13 and _k2.get(x, 0) <= 3]
+                        _keep2 = sorted(_keep2, key=lambda x: (-_v2.get(x, 0),
+                                                              _k2.get(x, 0), x))
+                        _rows2.append({
+                            "球位": f"第{_b}球",
+                            "推荐票前5": "、".join(_tv) or "—",
+                            "排除票前5": "、".join(_tk) or "—",
+                            "交叉强号（票≥13 且 排除≤3）":
+                                "、".join(f"{x:02d}" for x in _keep2[:8]) or "—",
+                            "强号数": len(_keep2),
+                        })
+                    st.dataframe(pd.DataFrame(_rows2), use_container_width=True,
+                                 hide_index=True)
+                    st.caption("说明：推荐票=被多少个属性推荐；排除票=被多少个属性排除。"
+                               "交叉强号只是参照，不改变上面的最终剩余。")
+            except Exception as _e_fc:
+                st.caption(f"交叉参照不可用：{type(_e_fc).__name__}: {_e_fc}")
+
         if _R.get("real"):
             _ph = sum(1 for b in _pick if _R["balls"][b]["hit"])
             _pn = sum(1 for b in _pick if _R["balls"][b]["hit"] is not None)
