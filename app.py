@@ -15965,6 +15965,30 @@ def render_fusion_cross(df_data):
         st.success("锁定：" + "、".join(_lock2)
                    + f"　（推荐清单共 {_k18} 个属性）")
 
+        if st.button("🧩 综合判断（叠加全源分、多维必杀、近500期频率）",
+                     key="fc_list_blend"):
+            _rh = mod_uni = None
+            try:
+                _rh = _uni_compute("升序", base, [ball], hard_thresh="RULES",
+                                   basis="FG", per_ball_n=0, cold_kill="PB")
+            except Exception:
+                _rh = None
+            _sc2 = ((_rh or {}).get("balls", {}).get(ball, {}) or {}).get("score") or {}
+            _hard2 = set(((_rh or {}).get("balls", {}).get(ball, {}) or {}).get("hard") or [])
+            _freq2 = Counter(int(r[1][ball - 1]) for r in data[-500:])
+            _brows = []
+            for _r3 in _df2.head(12).to_dict("records"):
+                _x3 = int(_r3["号码"])
+                _brows.append({"号码": _r3["号码"], "抵消": _r3["抵消后"],
+                               "全源分": round(_sc2.get(_x3, 0), 1),
+                               "多维必杀": "是" if _x3 in _hard2 else "否",
+                               "近500期次数": _freq2.get(_x3, 0)})
+            st.dataframe(pd.DataFrame(_brows), use_container_width=True,
+                         hide_index=True)
+            _best2 = sorted(_brows, key=lambda z: -(z["全源分"]))[:3]
+            st.info("全源分最高：" + "、".join(
+                f"{b['号码']}({b['全源分']})" for b in _best2))
+
         with st.expander("🔍 单个号码为什么排这么前/后", expanded=False):
             _pick_x = st.selectbox("看哪个号码",
                                    [int(x) for x in _df2["号码"].tolist()],
