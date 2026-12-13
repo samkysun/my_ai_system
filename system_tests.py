@@ -278,6 +278,18 @@ _has_upg = getattr(app, "render_upgrade_tab", None) is not None
 check("app 已接入 AI 助手", _has_chat, "render_ai_chat 为 None（模块缺失或导入失败）")
 check("app 已接入自动升级", _has_upg, "render_upgrade_tab 为 None（模块缺失或导入失败）")
 
+# ---------------------------------------------------------------- 锁定校验
+# 属性融合的取值口径与计算方式已锁定：源码指纹必须与 fusion_lock.json 一致。
+# 需要调整时必须由用户明确下达任务，然后 python fusion_lock.py --write 重签基线。
+try:
+    import fusion_lock as _fl
+    _ok, _msg = _fl.verify()
+    check("属性融合代码未被擅自改动（锁定校验）", bool(_ok),
+          f"{_msg}（如属用户明确要求的改动，请执行 python fusion_lock.py --write）")
+except Exception as _e:
+    check("属性融合代码未被擅自改动（锁定校验）", False,
+          f"{type(_e).__name__}: {_e}")
+
 # ================================================================ 汇总
 print("\n" + "=" * 64)
 if _FAILED:
