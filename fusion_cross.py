@@ -159,3 +159,24 @@ def lock_top(votes, kills, ball, lo, hi, n=2, use_range=True):
     cand = [x for x in range(a, b + 1)]
     cand.sort(key=lambda x: (-votes.get(x, 0), kills.get(x, 0), x))
     return cand[:int(n)]
+
+
+# 分球位规则（150 期实测最优）：(杀次数上限, 取前N)；None 表示不过滤杀次数
+BALL_RULE = {1: (None, 6), 2: (4, 6), 3: (4, 6), 4: (None, 6),
+             5: (None, 6), 6: (None, 6), 7: (None, 6)}
+
+# 实测命中率（150 期，全源候选 + 属性融合排序）
+RULE_HIT = {1: 0.553, 2: 0.280, 3: 0.207, 4: 0.293, 5: 0.293, 6: 0.473}
+
+
+def rule_pick(votes, kills, ball, lo, hi, n=None):
+    """按分球位规则取号：可选先过滤杀次数，再按票数取前 N"""
+    kmax, k = BALL_RULE.get(int(ball), (None, 6))
+    n = int(n or k)
+    a, b = BALL_RANGE.get(int(ball), (lo, hi))
+    a, b = max(a, lo), min(b, hi)
+    cand = [x for x in range(a, b + 1)]
+    if kmax is not None:
+        cand = [x for x in cand if kills.get(x, 0) <= kmax]
+    cand.sort(key=lambda x: (-votes.get(x, 0), kills.get(x, 0), x))
+    return cand[:n]
