@@ -15900,6 +15900,66 @@ def render_fusion_cross(df_data):
     st.caption("说明：锁 1~2 个号属于高精度低命中用法——第1球锁1个约8.7%、锁2个约13.7%（300期实测）；"
                "第6球分别是4.2%、9.2%。")
 
+    st.divider()
+    st.subheader("✍️ 自定义清单 → 推荐 / 杀 / 抵消 表")
+    st.caption("把每个属性的推荐值按「属性：值1、值2」粘进来；系统逐号统计"
+               "被推荐几次、被杀几次、抵消后净推荐几次。")
+    _txt_def = st.session_state.get("fc_list_txt", """生肖：虎、猪、兔、鼠、蛇、龙、鸡、牛
+尾数：0尾、1尾、2尾、3尾、4尾、5尾、6尾、7尾
+3模：3余0、3余1
+数字合：01合、02合、03合、04合、05合、06合、07合、08合
+四宝：书、棋、琴
+物象：君王、家臣、恶人
+方位：东、北、南
+数字五行：土、木、水、火
+尾五行：土、木、水、火
+生肖五行：土、木、水、火
+颜色肖：红色、绿色
+阴阳天地：阳地、阳天、阴地
+福禄寿：寿肖、禄肖
+大小肖：中肖、大肖
+波色：红波、绿波
+波单双：红波单数、红波双数、绿波单数、绿波双数、蓝波单数
+门数：2门、3门、4门
+段数：2段、3段、4段、5段、6段""")
+    _txt = st.text_area("推荐清单（每行一个属性）", value=_txt_def, height=240,
+                        key="fc_list_area")
+    if st.button("📊 计算抵消表", key="fc_list_go"):
+        st.session_state["fc_list_txt"] = _txt
+        _vals = {}
+        for _ln in _txt.splitlines():
+            _ln = _ln.strip()
+            if not _ln or ("：" not in _ln and ":" not in _ln):
+                continue
+            _a, _v = re.split(r"[：:]", _ln, maxsplit=1)
+            _a = _a.strip()
+            _items = [x.strip() for x in re.split(r"[、,，/\s]+", _v) if x.strip()]
+            if _a and _items:
+                _vals[_a] = _items
+        _z2, _za2, _am2 = _fc_loaders()
+        _zrow2 = _z2.get(base) or []
+        _bn2 = list(data[idx][1]) if idx < len(data) else []
+        _rec = {}
+        for _x in range(lo, hi + 1):
+            _c = 0
+            for _a, _v in _vals.items():
+                if fc.num_attr(_x, _a, _zrow2, _bn2, _z2, _am2) in _v:
+                    _c += 1
+            _rec[_x] = _c
+        _k18 = len(_vals)
+        _rows = []
+        for _x in range(lo, hi + 1):
+            _r = _rec[_x]
+            _rows.append({"号码": f"{_x:02d}", "推荐次数": _r,
+                          "杀次数": _k18 - _r, "抵消后": _r - (_k18 - _r)})
+        _df2 = pd.DataFrame(_rows).sort_values(
+            ["抵消后", "推荐次数", "号码"], ascending=[False, False, True])
+        st.dataframe(_df2, use_container_width=True, hide_index=True, height=420)
+        _topn2 = st.number_input("按抵消排名锁前几个", 1, 12, 2, 1, key="fc_list_n")
+        _lock2 = _df2.head(int(_topn2))["号码"].tolist()
+        st.success("锁定：" + "、".join(_lock2)
+                   + f"　（推荐清单共 {_k18} 个属性）")
+
     st.markdown("#### 🔒 分区锁定（按球位规则取号）")
     _lock = fc.locked_numbers(votes, kills, ball, lo, hi)
     st.success("本期锁定：" + ("、".join(f"{x:02d}" for x in _lock) or "（无满足条件的号）")
