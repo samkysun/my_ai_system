@@ -15930,7 +15930,7 @@ def render_fusion_cross(df_data):
         st.caption("可以看到：每个球位第 1 球与第 6 球的推荐值明显不同，"
                    "不存在“各球位清单一样”的情况。")
 
-st.divider()
+    st.divider()
     st.subheader("✍️ 自定义清单 → 推荐 / 杀 / 抵消 表")
     st.caption("把每个属性的推荐值按「属性：值1、值2」粘进来；系统逐号统计"
                "被推荐几次、被杀几次、抵消后净推荐几次。")
