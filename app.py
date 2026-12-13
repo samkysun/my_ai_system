@@ -15823,12 +15823,20 @@ def render_fusion_cross(df_data):
         n_attr = st.selectbox("参与交叉的属性", ["全部 18 个", "最近最准的前 10 个"],
                               key="fc_aset")
     with c4:
-        base = st.selectbox("基准期", list(reversed(periods[-200:])), index=0,
-                            key="fc_base")
+        _opts = [str(int(periods[-1]) + 1)] + list(reversed(periods[-200:]))
+        _obj = st.selectbox("对象期（预测未开奖 / 回测已开奖）", _opts,
+                            index=0, key="fc_obj")
     if side != "升序":
         data = _uni_rows_data("按序")[1]
         periods = [p for p, _ in data]
-    idx = periods.index(base)
+    # 对象期 → 基准期（用上一期及之前的数据）
+    if _obj in periods:
+        _i_obj = periods.index(_obj)
+        idx = max(0, _i_obj - 1)
+    else:
+        idx = len(periods) - 1
+    base = periods[idx]
+    target = _obj
     lo, hi = _fc_pool(ball)
 
     zod, zattrs, amap = _fc_loaders()
@@ -15843,12 +15851,14 @@ def render_fusion_cross(df_data):
 
     detail, votes, kills = fc.cross_one(data, idx, ball, attrs, cfg, 1, lo, hi,
                                         zod, zattrs, amap)
-    target = str(int(base) + 1)
     _real = None
-    if idx + 1 < len(data):
-        _real = int(data[idx + 1][1][ball - 1])
+    if target in periods:
+        _i2 = periods.index(target)
+        if _i2 < len(data):
+            _real = int(data[_i2][1][ball - 1])
 
-    st.markdown(f"### {target} 期 · 第{ball}球（池 {lo}~{hi}）")
+    st.markdown(f"### 对象期 {target}（基准 {base}）· 第{ball}球（池 {lo}~{hi}）")
+    st.caption("预测模式：对象期=下一期；回测模式：对象期=已开奖期，基准取它上一期")
     rows = []
     for x in range(lo, hi + 1):
         rows.append({"号码": f"{x:02d}", "推荐票": votes.get(x, 0),
