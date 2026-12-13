@@ -1,0 +1,117 @@
+# -*- coding: utf-8 -*-
+"""属性交叉筛选（只读计算，不改变属性融合口径）
+
+思想：
+  · 每个属性按自己的“推荐个数”给出推荐值 → 映射成号码
+  · 统计每个号码被多少个属性推荐（推荐票数）／被多少个属性排除（排除票数）
+  · 推荐票数越高越优先；排除票数越高越先杀
+  · 支持“只用最近最准的 N 个属性”（默认 10 个）模拟“每期约 10 个属性算对”
+"""
+import math
+from collections import Counter
+
+ZOD = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "猴", "鸡", "狗", "猪", "猪"]
+
+# 用户锁定的属性与推荐个数（来自属性融合页设置）
+CFG = {
+    "生肖": 8, "尾数": 8, "3模": 2, "数字合": 8, "四宝": 3, "物象": 3,
+    "方位": 3, "数字五行": 4, "尾五行": 4, "生肖五行": 4, "颜色肖": 2,
+    "阴阳天地": 3, "福禄寿": 2, "大小肖": 2, "波色": 2, "波单双": 5,
+    "门数": 3, "段数": 5,
+}
+FINAL_N = 20
+TOP_ATTRS = 10
+
+
+def _universe(attr, lo, hi, zodiac, zattrs, amap):
+    vals = set()
+    for x in range(lo, hi + 1):
+        v = amap.get(x, {}).get(attr)
+        if v:
+            vals.add(v)
+    return sorted(vals) or ["?"]
+
+
+def num_attr(x, attr, zrow, base_nums, zodiac, amap):
+    """号码 x 在该属性下的取值（生肖按基准期生肖偏移推算）"""
+    if attr == "生肖":
+        z0 = (zrow or [""])[0]
+        if z0 in ZOD and base_nums:
+            off = (ZOD.index(z0) + (base_nums[0] - 1)) % 12
+            return ZOD[(off - (int(x) - 1)) % 12]
+        return amap.get(int(x), {}).get("生肖", "")
+    if attr == "尾数":
+        return str(int(x) % 10)
+    if attr == "3模":
+        return str(int(x) % 3)
+    return amap.get(int(x), {}).get(attr, "")
+
+
+def attr_seq(data, ball, attr, zodiac, zattrs, amap):
+    return [_attr_val(data[i], ball, attr, zodiac, zattrs, amap)
+            for i in range(len(data))]
+
+
+def _attr_val(rec, ball, attr, zodiac, zattrs, amap):
+    import lab_page
+    return lab_page._attr_of(rec, ball, attr, zodiac, zattrs, amap)
+
+
+def attr_picks(data, idx, ball, attr, k, d, lo, hi, zodiac, zattrs, amap):
+    """按属性融合同一算法，给出该属性的前 k 个推荐值"""
+    seq = attr_seq(data, ball, attr, zodiac, zattrs, amap)
+    n = idx + 1
+    win = tuple(seq[n - d:n])
+    if not all(win):
+        return []
+    cnt = Counter()
+    for i in range(d, n):
+        if tuple(seq[i - d:i]) == win:
+            v = seq[i]
+            if v:
+                cnt[v] += 1
+    if not cnt:
+        return []
+    uni = _universe(attr, lo, hi, zodiac, zattrs, amap)
+    tot = sum(cnt.values())
+    sc = {v: math.log((cnt.get(v, 0) + 0.5) / (tot + 0.5 * len(uni))) for v in uni}
+    return [v for v, _ in sorted(sc.items(), key=lambda z: -z[1])[:int(k)]]
+
+
+def cross_one(data, idx, ball, attrs, kmap, d, lo, hi, zodiac, zattrs, amap):
+    """返回 {attr: {"vals":[...], "nums":set}}, 以及 votes/kills"""
+    zrow = zodiac.get(data[idx][0]) or []
+    base_nums = list(data[idx][1])
+    detail, votes, kills = {}, Counter(), Counter()
+    for a in attrs:
+        vals = attr_picks(data, idx, ball, a, kmap.get(a, 3), d, lo, hi,
+                          zodiac, zattrs, amap)
+        nums = set()
+        for x in range(lo, hi + 1):
+            if num_attr(x, a, zrow, base_nums, zodiac, amap) in vals:
+                nums.add(x)
+        detail[a] = {"vals": vals, "nums": nums}
+        for x in nums:
+            votes[x] += 1
+        for x in range(lo, hi + 1):
+            if x not in nums:
+                kills[x] += 1
+    return detail, votes, kills
+
+
+def attr_accuracy(data, ball, attrs, kmap, d, lo, hi, zodiac, zattrs, amap, n=100):
+    """近 n 期每个属性的推荐是否命中（用于挑“最准的 10 个属性”）"""
+    start = max(300, len(data) - n)
+    hit = {a: 0 for a in attrs}
+    tot = 0
+    for i in range(start, len(data) - 1):
+        tot += 1
+        for a in attrs:
+            vals = attr_picks(data, i, ball, a, kmap.get(a, 3), d, lo, hi,
+                              zodiac, zattrs, amap)
+            zrow = zodiac.get(data[i][0]) or []
+            v = num_attr(int(data[i + 1][1][ball - 1]), a, zrow,
+                         list(data[i][1]), zodiac, amap)
+            if v in vals:
+                hit[a] += 1
+    return {a: hit[a] / max(1, tot) for a in attrs}, tot
