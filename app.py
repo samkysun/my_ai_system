@@ -15967,16 +15967,19 @@ def render_fusion_cross(df_data):
 门数：2门、3门、4门
 段数：2段、3段、4段、5段、6段""")
     if _BL and st.button(f"📥 载入当前球位（第{ball}球）的自动清单",
-                         key="fc_load_cur"):
+                         key=f"fc_load_cur_{ball}"):
         _lines = []
         for _a in fc.CFG:
             _vv = _BL.get(int(ball), {}).get(_a) or []
             _lines.append(f"{_a}：" + "、".join(_vv))
-        st.session_state["fc_list_txt"] = "\n".join(_lines)
+        _newtxt = "\n".join(_lines)
+        st.session_state["fc_list_txt"] = _newtxt
+        st.session_state["fc_list_area"] = _newtxt   # 同时更新控件值，否则控件仍显示旧内容
         st.rerun()
     _txt = st.text_area("推荐清单（每行一个属性）", value=_txt_def, height=240,
                         key="fc_list_area")
-    if st.button("📊 计算抵消表", key="fc_list_go"):
+    st.caption(f"当前文本框对应：对象期 {target}（基准 {base}）· 第{ball}球")
+    if st.button("📊 计算抵消表", key=f"fc_list_go_{ball}"):
         st.session_state["fc_list_txt"] = _txt
         _vals = {}
         for _ln in _txt.splitlines():
