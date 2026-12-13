@@ -17746,6 +17746,20 @@ def main_app():
     except Exception:
         pass
 
+    # 口径/数据修复后的强制刷新：换构建号即清掉属性融合页的派生缓存
+    _BUILD_TAG = "20261214-zodiac-align-1"
+    if st.session_state.get("_build_tag") != _BUILD_TAG:
+        for _k in list(st.session_state.keys()):
+            _ks = str(_k)
+            if (_ks.startswith("lab_q_") or _ks.startswith("_lab_")
+                    or _ks in ("lab_q_seq_cache", "lab_q_tab_cache",
+                               "lab_q_allprobs", "lab_q_auto7", "lab_q_auto7_bt")):
+                try:
+                    st.session_state.pop(_k, None)
+                except Exception:
+                    pass
+        st.session_state["_build_tag"] = _BUILD_TAG
+
     # 数据文件指纹变化 → 自动清所有层级的缓存（新数据录入后无需任何操作）
     try:
         if st.session_state.pop("_force_refresh", False):
