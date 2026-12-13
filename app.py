@@ -14645,8 +14645,9 @@ def render_unified_calc(df_data):
                             1, _lo2, _hi2, _z2, _za2, _am2)
                         _corder = sorted(range(_lo2, _hi2 + 1),
                                          key=lambda x: (-_v2.get(x, 0), x))
+                        _ra, _rb = _fcm.BALL_RANGE.get(_bb, (_lo2, _hi2))
                         _inter = [x for x in _R["balls"][_bb]["rem"]
-                                  if x in set(_corder[:10])]
+                                  if (_ra <= x <= _rb) and x in set(_corder[:10])]
                         _row["交叉精号(∩前10)"] = ("、".join(f"{x:02d}" for x in _inter)
                                                 or "—")
         except Exception:
@@ -15887,6 +15888,17 @@ def render_fusion_cross(df_data):
         m1, m2 = st.columns(2)
         m1.metric("是否在保留集", "✅ 在" if _real in sel else "❌ 不在")
         m2.metric(f"是否在前{int(final_n)}", "✅ 测中" if _real in sel[:int(final_n)] else "❌ 未中")
+
+    st.markdown("#### 🎯 锁 1~2 个号（区间过滤后按票数）")
+    _use_rng = st.checkbox("启用球位有效区间（第1球 1~20，其余按历史95%）",
+                           value=True, key="fc_use_rng")
+    _n_lock = st.radio("锁定个数", [1, 2], horizontal=True, key="fc_nlock")
+    _lk = fc.lock_top(votes, kills, ball, lo, hi, _n_lock, _use_rng)
+    _p = fc.LOCK_HIT.get(int(ball), {}).get(int(_n_lock))
+    st.success("锁定：" + "、".join(f"{x:02d}" for x in _lk)
+               + (f"　（同类形态历史命中约 {_p*100:.1f}%）" if _p else ""))
+    st.caption("说明：锁 1~2 个号属于高精度低命中用法——第1球锁1个约8.7%、锁2个约13.7%（300期实测）；"
+               "第6球分别是4.2%、9.2%。")
 
     st.markdown("#### 🔒 分区锁定（按球位规则取号）")
     _lock = fc.locked_numbers(votes, kills, ball, lo, hi)
