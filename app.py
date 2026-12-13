@@ -15712,6 +15712,163 @@ def _pred_ledger_rows(limit=30):
     return out
 
 
+# =====================================================================
+#  🧮 属性交叉：各属性推荐 → 号码投票 → 推荐/排除两张榜 → 交叉筛选
+# =====================================================================
+def _fc_loaders():
+    import lab_page
+    loader = {"load_excel_data": load_excel_data}
+    zod = {r[0]: r[1:8] for r in lab_page._load_zodiac(loader)}
+    return zod, lab_page._load_zodiac_attrs(loader), lab_page._load_attr(loader)
+
+
+def _fc_pool(ball):
+    return _KR_POOL.get(int(ball), (1, 49))
+
+
+def render_fusion_cross(df_data):
+    import fusion_cross as fc
+    st.title("🧮 属性交叉（推荐票 × 排除票）")
+    st.caption("每个属性各自推荐几个值 → 映射成号码 → 统计每个号码被多少属性推荐、"
+               "被多少属性排除；推荐票越高越优先，排除票越高越先杀。"
+               "属性口径与推荐个数沿用属性融合的锁定设置。")
+
+    data = _uni_rows_data("升序")[1]
+    periods = [p for p, _ in data]
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        side = st.radio("方向", ["升序", "按序"], horizontal=True, key="fc_side")
+    with c2:
+        ball = st.selectbox("球位", list(range(1, 8)), key="fc_ball")
+    with c3:
+        n_attr = st.selectbox("参与交叉的属性", ["全部 18 个", "最近最准的前 10 个"],
+                              key="fc_aset")
+    with c4:
+        base = st.selectbox("基准期", list(reversed(periods[-200:])), index=0,
+                            key="fc_base")
+    if side != "升序":
+        data = _uni_rows_data("按序")[1]
+        periods = [p for p, _ in data]
+    idx = periods.index(base)
+    lo, hi = _fc_pool(ball)
+
+    zod, zattrs, amap = _fc_loaders()
+    cfg = dict(fc.CFG)
+    attrs = list(cfg)
+    if n_attr.startswith("最近"):
+        acc, totn = fc.attr_accuracy(data, ball, attrs, cfg, 1, lo, hi,
+                                     zod, zattrs, amap, n=80)
+        attrs = [a for a, _ in sorted(acc.items(), key=lambda z: -z[1])[:fc.TOP_ATTRS]]
+        st.caption("近 80 期最准的 10 个属性：" + "、".join(
+            f"{a} {acc[a]*100:.0f}%" for a in attrs))
+
+    detail, votes, kills = fc.cross_one(data, idx, ball, attrs, cfg, 1, lo, hi,
+                                        zod, zattrs, amap)
+    target = str(int(base) + 1)
+    _real = None
+    if idx + 1 < len(data):
+        _real = int(data[idx + 1][1][ball - 1])
+
+    st.markdown(f"### {target} 期 · 第{ball}球（池 {lo}~{hi}）")
+    rows = []
+    for x in range(lo, hi + 1):
+        rows.append({"号码": f"{x:02d}", "推荐票": votes.get(x, 0),
+                     "排除票": kills.get(x, 0),
+                     "占属性比": f"{votes.get(x,0)/max(1,len(attrs))*100:.0f}%"})
+    _df = pd.DataFrame(rows)
+    cc1, cc2 = st.columns(2)
+    with cc1:
+        st.markdown("#### 🟢 推荐票排行（交集最多）")
+        st.dataframe(_df.sort_values(["推荐票", "号码"], ascending=[False, True]).head(15),
+                     use_container_width=True, hide_index=True, height=300)
+    with cc2:
+        st.markdown("#### 🔴 排除票排行（杀得最多）")
+        st.dataframe(_df.sort_values(["排除票", "号码"], ascending=[False, True]).head(15),
+                     use_container_width=True, hide_index=True, height=300)
+
+    st.markdown("#### ⚖️ 交叉筛选")
+    q1, q2, q3 = st.columns(3)
+    with q1:
+        keep_min = st.slider("保留：推荐票 ≥", 0, max(1, len(attrs)), max(1, len(attrs) // 3),
+                             key="fc_keep")
+    with q2:
+        kill_max = st.slider("排除：排除票 ≤", 0, max(1, len(attrs)), max(1, len(attrs) // 4),
+                             key="fc_kill")
+    with q3:
+        final_n = st.number_input("最终取几个号", 1, 20, 10, 1, key="fc_n")
+    sel = [x for x in range(lo, hi + 1)
+           if votes.get(x, 0) >= keep_min and kills.get(x, 0) <= kill_max]
+    sel = sorted(sel, key=lambda x: (-votes.get(x, 0), kills.get(x, 0), x))
+    if not sel:
+        sel = [x for x, _ in votes.most_common(int(final_n))]
+    st.success("保留号码（按票数排序）：" + "、".join(f"{x:02d}" for x in sel)
+               + f"　共 {len(sel)} 个")
+    st.markdown("#### 🎯 最终推荐：" + "、".join(f"{x:02d}" for x in sel[:int(final_n)]))
+    if _real is not None:
+        st.markdown(f"#### 实际：{target} 期开 **{_real:02d}**")
+        m1, m2 = st.columns(2)
+        m1.metric("是否在保留集", "✅ 在" if _real in sel else "❌ 不在")
+        m2.metric(f"是否在前{int(final_n)}", "✅ 测中" if _real in sel[:int(final_n)] else "❌ 未中")
+
+    st.divider()
+    st.subheader("📊 回测：交叉投票到底有多准")
+    bt_n = st.selectbox("回测期数", [30, 60, 100], index=0, key="fc_btn")
+    if st.button("▶ 跑回测", key="fc_run"):
+        with st.spinner("回测中…"):
+            import math as _m
+            from collections import Counter as _C
+            import lab_page as _lp
+            _seq = {a: [_lp._attr_of(data[i], ball, a, zod, zattrs, amap)
+                        for i in range(len(data))] for a in attrs}
+            _uni = {a: fc._universe(a, lo, hi, zod, zattrs, amap) for a in attrs}
+
+            def _picks(a, i, k):
+                sq = _seq[a]
+                win = tuple(sq[i:i + 1])
+                cnt = _C()
+                for j in range(1, i + 1):
+                    if tuple(sq[j - 1:j]) == win and sq[j]:
+                        cnt[sq[j]] += 1
+                if not cnt:
+                    return []
+                tt = sum(cnt.values())
+                sc = {v: _m.log((cnt.get(v, 0) + 0.5) / (tt + 0.5 * len(_uni[a])))
+                      for v in _uni[a]}
+                return [v for v, _ in sorted(sc.items(), key=lambda z: -z[1])[:k]]
+
+            hits = {k: 0 for k in (3, 5, 8, 10, 15, 20)}
+            dist, tot = _C(), 0
+            start = max(300, len(data) - int(bt_n) - 1)
+            for i in range(start, len(data) - 1):
+                act = int(data[i + 1][1][ball - 1])
+                zrow = zod.get(data[i][0]) or []
+                v = _C()
+                ok = 0
+                for a in attrs:
+                    vals = _picks(a, i, cfg.get(a, 3))
+                    nums = {x for x in range(lo, hi + 1)
+                            if fc.num_attr(x, a, zrow, list(data[i][1]), zod, amap) in vals}
+                    for x in nums:
+                        v[x] += 1
+                    if act in nums:
+                        ok += 1
+                dist[ok] += 1
+                order = [x for x, _ in v.most_common()]
+                for k in hits:
+                    if act in order[:k]:
+                        hits[k] += 1
+                tot += 1
+        st.markdown(f"**样本 {tot} 期**｜平均算对属性 "
+                    f"{sum(k*v for k,v in dist.items())/max(1,tot):.1f} 个")
+        st.write("每期算对属性个数分布：", dict(sorted(dist.items())))
+        _rows = [{"取前 K": k, "命中": f"{hits[k]}/{tot}",
+                  "命中率": f"{hits[k]/max(1,tot)*100:.1f}%",
+                  "随机基线": f"{min(100, k/(hi-lo+1)*100):.1f}%",
+                  "超额": f"{(hits[k]/max(1,tot) - k/(hi-lo+1))*100:+.1f}pp"}
+                 for k in sorted(hits)]
+        st.dataframe(pd.DataFrame(_rows), use_container_width=True, hide_index=True)
+
+
 def render_pipeline_bt(df_data):
     st.title("📊 全源管线回测报告")
     st.caption("管线：融合（深度1-3）∪ 频率 − 10不中 − 分球冷号(5个) − 按球位上限截断。"
@@ -16428,7 +16585,7 @@ _ALL_PAGES = [
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🔬 研究中心", "🎡 轮盘系统",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
-    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "📊 全源回测", "🛠️ 维护使者",
+    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🧮 属性交叉", "📊 全源回测", "🛠️ 维护使者",
     "💰 财务系统",
 ]
 
@@ -17454,6 +17611,8 @@ def main_app():
         render_unified_calc(df_data)
     elif page == "🎯 单球推演":
         render_single_predict(df_data)
+    elif page == "🧮 属性交叉":
+        render_fusion_cross(df_data)
     elif page == "📊 全源回测":
         render_pipeline_bt(df_data)
     elif page == "🎯 频率×融合交集":
