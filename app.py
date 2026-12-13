@@ -15903,7 +15903,9 @@ def render_fusion_cross(df_data):
     st.divider()
     st.subheader("📋 各球位推荐清单（属性融合口径，自动生成）")
     st.caption("每个球位的属性序列不同，所以推荐值也不同——下面按球位分别列出。")
-    if st.button("🔁 生成 6 个球位的清单（约 5 秒）", key="fc_gen_lists"):
+    _gen_key = f"fc_ball_lists_{side}_{base}"
+    st.caption(f"当前基准期：**{base}**（换期号后会重新生成）")
+    if st.button("🔁 生成 6 个球位的清单（约 5 秒）", key=f"fc_gen_{side}_{base}"):
         _z3, _za3, _am3 = _fc_loaders()
         _all = {}
         for _bb in range(1, 8):
@@ -15916,8 +15918,8 @@ def render_fusion_cross(df_data):
                     _vals = []
                 _lst[_a] = _vals
             _all[_bb] = _lst
-        st.session_state["fc_ball_lists"] = _all
-    _BL = st.session_state.get("fc_ball_lists")
+        st.session_state[_gen_key] = _all
+    _BL = st.session_state.get(_gen_key)
     if _BL:
         _rowsL = []
         for _a in fc.CFG:
