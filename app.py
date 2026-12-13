@@ -15983,11 +15983,23 @@ def render_fusion_cross(df_data):
                                "全源分": round(_sc2.get(_x3, 0), 1),
                                "多维必杀": "是" if _x3 in _hard2 else "否",
                                "近500期次数": _freq2.get(_x3, 0)})
+            _w1 = st.slider("抵消权重", 0.0, 1.0, 1.0, 0.1, key="fc_w1")
+            _w2 = st.slider("全源分权重", 0.0, 1.0, 0.0, 0.1, key="fc_w2")
+            _w3 = st.slider("历史频率权重", 0.0, 1.0, 0.0, 0.1, key="fc_w3")
+            _mx_off = max((abs(b["抵消"]) for b in _brows), default=1) or 1
+            _mx_sc = max((b["全源分"] for b in _brows), default=1) or 1
+            _mx_fr = max((b["近500期次数"] for b in _brows), default=1) or 1
+            for _b3 in _brows:
+                _b3["综合分"] = round(
+                    _w1 * _b3["抵消"] / _mx_off
+                    + _w2 * _b3["全源分"] / _mx_sc
+                    + _w3 * _b3["近500期次数"] / _mx_fr, 3)
+            _brows.sort(key=lambda z: -z["综合分"])
             st.dataframe(pd.DataFrame(_brows), use_container_width=True,
                          hide_index=True)
-            _best2 = sorted(_brows, key=lambda z: -(z["全源分"]))[:3]
-            st.info("全源分最高：" + "、".join(
-                f"{b['号码']}({b['全源分']})" for b in _best2))
+            st.info("按当前权重排序前三：" + "、".join(
+                f"{b['号码']}({b['综合分']})" for b in _brows[:3])
+                + "（把「抵消权重」设为1、其余0，就是纯粹按抵消排名）")
 
         if st.button("🩺 错算/漏算自检", key="fc_selfcheck"):
             _bad = []
