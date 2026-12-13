@@ -290,6 +290,26 @@ except Exception as _e:
     check("属性融合代码未被擅自改动（锁定校验）", False,
           f"{type(_e).__name__}: {_e}")
 
+# ---------------------------------------------------------------- 错算自检
+try:
+    import fusion_cross as _fc2
+    _zod = getattr(_fc2, "ZOD", [])
+    check("生肖表 12 个且不重复", len(_zod) == 12 and len(set(_zod)) == 12,
+          f"实际 {_zod}")
+    _cyc = all(
+        _fc2.num_attr(x, "生肖", ["马"], [1], {}, {}) ==
+        _fc2.num_attr(x + 12, "生肖", ["马"], [1], {}, {})
+        for x in range(1, 37))
+    check("生肖映射按 12 循环", _cyc)
+    _tw = all(_fc2.num_attr(x, "尾数", [], [], {}, {}) == str(x % 10)
+              for x in range(1, 50))
+    _tm = all(_fc2.num_attr(x, "3模", [], [], {}, {}) == str(x % 3)
+              for x in range(1, 50))
+    check("尾数=号码%10", _tw)
+    check("3模=号码%3", _tm)
+except Exception as _e2:
+    check("错算自检可执行", False, f"{type(_e2).__name__}: {_e2}")
+
 # ================================================================ 汇总
 print("\n" + "=" * 64)
 if _FAILED:
