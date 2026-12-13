@@ -15955,10 +15955,28 @@ def render_fusion_cross(df_data):
         _df2 = pd.DataFrame(_rows).sort_values(
             ["抵消后", "推荐次数", "号码"], ascending=[False, False, True])
         st.dataframe(_df2, use_container_width=True, hide_index=True, height=420)
+        _top3 = _df2.head(3).to_dict("records")
+        st.info("第一眼结论：最突出 **" + _top3[0]["号码"] +
+                f"**（推荐 {_top3[0]['推荐次数']} / 杀 {_top3[0]['杀次数']}）；"
+                "前三：" + "、".join(
+                    f"{r['号码']}({r['抵消后']:+d})" for r in _top3))
         _topn2 = st.number_input("按抵消排名锁前几个", 1, 12, 2, 1, key="fc_list_n")
         _lock2 = _df2.head(int(_topn2))["号码"].tolist()
         st.success("锁定：" + "、".join(_lock2)
                    + f"　（推荐清单共 {_k18} 个属性）")
+
+        with st.expander("🔍 单个号码为什么排这么前/后", expanded=False):
+            _pick_x = st.selectbox("看哪个号码",
+                                   [int(x) for x in _df2["号码"].tolist()],
+                                   key="fc_list_pick")
+            _det_rows = []
+            for _a, _v in _vals.items():
+                _got = fc.num_attr(_pick_x, _a, _zrow2, _bn2, _z2, _am2)
+                _det_rows.append({"属性": _a, "该号取值": _got,
+                                  "是否推荐": "✅ 推荐" if _got in _v else "❌ 杀",
+                                  "推荐值": "、".join(_v)})
+            st.dataframe(pd.DataFrame(_det_rows), use_container_width=True,
+                         hide_index=True, height=380)
 
     st.markdown("#### 🔒 分区锁定（按球位规则取号）")
     _lock = fc.locked_numbers(votes, kills, ball, lo, hi)
