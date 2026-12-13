@@ -15989,6 +15989,35 @@ def render_fusion_cross(df_data):
             st.info("全源分最高：" + "、".join(
                 f"{b['号码']}({b['全源分']})" for b in _best2))
 
+        if st.button("🩺 错算/漏算自检", key="fc_selfcheck"):
+            _bad = []
+            for _x in range(1, 50):
+                if fc.num_attr(_x, "生肖", _zrow2, _bn2, _z2, _am2) != _am2.get(_x, {}).get("生肖"):
+                    _bad.append(f"生肖 {_x}")
+                for _a in ("数字五行", "尾数", "数字合", "门数", "段数", "四宝",
+                           "物象", "方位", "生肖五行", "颜色肖", "阴阳天地",
+                           "福禄寿", "大小肖", "波色", "波单双", "3模", "尾五行"):
+                    if _a == "尾数":
+                        _want = str(_x % 10)
+                    elif _a == "3模":
+                        _want = str(_x % 3)
+                    else:
+                        _want = _am2.get(_x, {}).get(_a, "")
+                    if fc.num_attr(_x, _a, _zrow2, _bn2, _z2, _am2) != _want:
+                        _bad.append(f"{_a} {_x}")
+                    break
+            _bad2 = []
+            for _x in range(1, 50):
+                for _a in ("数字五行", "数字合", "门数", "段数", "四宝", "物象",
+                           "方位", "生肖五行", "颜色肖", "阴阳天地", "福禄寿",
+                           "大小肖", "波色", "波单双", "尾五行"):
+                    if fc.num_attr(_x, _a, _zrow2, _bn2, _z2, _am2) != _am2.get(_x, {}).get(_a, ""):
+                        _bad2.append(f"{_a}{_x}")
+            if _bad or _bad2:
+                st.error("发现问题：" + "、".join((_bad + _bad2)[:8]))
+            else:
+                st.success("✅ 自检通过：49 个号码 × 16 个属性全部与数据表一致，无错算漏算")
+
         with st.expander("🔍 单个号码为什么排这么前/后", expanded=False):
             _pick_x = st.selectbox("看哪个号码",
                                    [int(x) for x in _df2["号码"].tolist()],
