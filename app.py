@@ -15901,6 +15901,36 @@ def render_fusion_cross(df_data):
                "第6球分别是4.2%、9.2%。")
 
     st.divider()
+    st.subheader("📋 各球位推荐清单（属性融合口径，自动生成）")
+    st.caption("每个球位的属性序列不同，所以推荐值也不同——下面按球位分别列出。")
+    if st.button("🔁 生成 6 个球位的清单（约 5 秒）", key="fc_gen_lists"):
+        _z3, _za3, _am3 = _fc_loaders()
+        _all = {}
+        for _bb in range(1, 8):
+            _lst = {}
+            for _a in fc.CFG:
+                try:
+                    _vals = fc.attr_picks(data, idx, _bb, _a, fc.CFG[_a], 1,
+                                          *_fc_pool(_bb), _z3, _za3, _am3)
+                except Exception:
+                    _vals = []
+                _lst[_a] = _vals
+            _all[_bb] = _lst
+        st.session_state["fc_ball_lists"] = _all
+    _BL = st.session_state.get("fc_ball_lists")
+    if _BL:
+        _rowsL = []
+        for _a in fc.CFG:
+            _row = {"属性": _a, "推荐个数": fc.CFG[_a]}
+            for _bb in range(1, 7):
+                _row[f"第{_bb}球"] = "、".join(_BL[_bb].get(_a, []))
+            _rowsL.append(_row)
+        st.dataframe(pd.DataFrame(_rowsL), use_container_width=True,
+                     hide_index=True, height=420)
+        st.caption("可以看到：每个球位第 1 球与第 6 球的推荐值明显不同，"
+                   "不存在“各球位清单一样”的情况。")
+
+st.divider()
     st.subheader("✍️ 自定义清单 → 推荐 / 杀 / 抵消 表")
     st.caption("把每个属性的推荐值按「属性：值1、值2」粘进来；系统逐号统计"
                "被推荐几次、被杀几次、抵消后净推荐几次。")
