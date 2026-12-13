@@ -128,3 +128,17 @@ def attr_accuracy(data, ball, attrs, kmap, d, lo, hi, zodiac, zattrs, amap, n=10
             if v in vals:
                 hit[a] += 1
     return {a: hit[a] / max(1, tot) for a in attrs}, tot
+
+
+# 分区锁定规则（按球位给不同个数，实测：1球前5命中33%、6球前6命中23%）
+LOCK = {1: (5, 2), 2: (6, 2), 3: (8, 3), 4: (8, 3),
+        5: (7, 3), 6: (6, 2), 7: (8, 3)}
+
+
+def locked_numbers(votes, kills, ball, lo, hi, vmin=10):
+    """按分区锁定规则取号：票≥vmin 且 排除≤阈值，按票数降序取前 K"""
+    k, mk = LOCK.get(int(ball), (6, 3))
+    sel = [x for x in range(lo, hi + 1)
+           if votes.get(x, 0) >= vmin and kills.get(x, 0) <= mk]
+    sel = sorted(sel, key=lambda x: (-votes.get(x, 0), kills.get(x, 0), x))
+    return sel[:k]
