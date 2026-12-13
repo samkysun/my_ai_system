@@ -15938,7 +15938,7 @@ def render_fusion_cross(df_data):
         _rowsL = []
         for _a in fc.CFG:
             _row = {"属性": _a, "推荐个数": fc.CFG[_a]}
-            for _bb in range(1, 7):
+            for _bb in range(1, 8):
                 _row[f"第{_bb}球"] = "、".join(_BL[_bb].get(_a, []))
             _rowsL.append(_row)
         st.dataframe(pd.DataFrame(_rowsL), use_container_width=True,
