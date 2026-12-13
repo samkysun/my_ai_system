@@ -23,28 +23,39 @@ FINAL_N = 20
 TOP_ATTRS = 10
 
 
+def _am(amap):
+    """兼容 (时间戳, 字典) 旧缓存"""
+    if isinstance(amap, tuple) and len(amap) == 2 and isinstance(amap[1], dict):
+        return amap[1]
+    return amap if isinstance(amap, dict) else {}
+
+
 def _universe(attr, lo, hi, zodiac, zattrs, amap):
+    amap = _am(amap)
     vals = set()
     for x in range(lo, hi + 1):
-        v = amap.get(x, {}).get(attr)
+        v = (amap.get(x) or {}).get(attr) if hasattr(amap, "get") else None
         if v:
             vals.add(v)
     return sorted(vals) or ["?"]
 
 
 def num_attr(x, attr, zrow, base_nums, zodiac, amap):
+    amap = _am(amap)
     """号码 x 在该属性下的取值（生肖按基准期生肖偏移推算）"""
     if attr == "生肖":
         z0 = (zrow or [""])[0]
         if z0 in ZOD and base_nums:
             off = (ZOD.index(z0) + (base_nums[0] - 1)) % 12
             return ZOD[(off - (int(x) - 1)) % 12]
-        return amap.get(int(x), {}).get("生肖", "")
+        _a = amap.get(int(x)) or {} if hasattr(amap, "get") else {}
+        return _a.get("生肖", "")
     if attr == "尾数":
         return str(int(x) % 10)
     if attr == "3模":
         return str(int(x) % 3)
-    return amap.get(int(x), {}).get(attr, "")
+    _a = amap.get(int(x)) or {} if hasattr(amap, "get") else {}
+    return _a.get(attr, "")
 
 
 def attr_seq(data, ball, attr, zodiac, zattrs, amap):
@@ -59,6 +70,7 @@ def _attr_val(rec, ball, attr, zodiac, zattrs, amap):
 
 def attr_picks(data, idx, ball, attr, k, d, lo, hi, zodiac, zattrs, amap):
     """按属性融合同一算法，给出该属性的前 k 个推荐值"""
+    amap = _am(amap)
     seq = attr_seq(data, ball, attr, zodiac, zattrs, amap)
     n = idx + 1
     win = tuple(seq[n - d:n])
@@ -80,6 +92,7 @@ def attr_picks(data, idx, ball, attr, k, d, lo, hi, zodiac, zattrs, amap):
 
 def cross_one(data, idx, ball, attrs, kmap, d, lo, hi, zodiac, zattrs, amap):
     """返回 {attr: {"vals":[...], "nums":set}}, 以及 votes/kills"""
+    amap = _am(amap)
     zrow = zodiac.get(data[idx][0]) or []
     base_nums = list(data[idx][1])
     detail, votes, kills = {}, Counter(), Counter()
