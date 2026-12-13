@@ -3512,6 +3512,13 @@ def _fusion_data_for(loader, tbl):
     return data_de, zod_de, FUSION_RANGES_DE
 
 
+
+# ============================================================
+# 【锁定·勿改】属性融合的取值口径与计算方式由用户锁定。
+#   任何修改必须先获得用户明确任务，改完执行：
+#       python fusion_lock.py --write
+#   否则 system_tests.py 的锁定校验会失败。
+# ============================================================
 def _exp_attr_fusion(loader):
     import math as _m
     from collections import Counter as _C, defaultdict as _dd
