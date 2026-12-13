@@ -115,7 +115,9 @@ def _load_order(loader, order="升序"):
 def _load_attr(loader):
     """号码 -> 属性 对照表"""
     if "_lab_attr2" in st.session_state:
-        return st.session_state["_lab_attr2"]
+        _v0 = st.session_state["_lab_attr2"]
+        # 兼容旧缓存：(时间戳, 字典) 的写法
+        return _v0[1] if isinstance(_v0, tuple) and len(_v0) == 2 else _v0
     rows = _as_rows(loader["load_excel_data"]("_attr_map.csv", None))
     out = {}
     if rows:
@@ -126,7 +128,7 @@ def _load_attr(loader):
             out[int(float(r[0]))] = {hdr[i]: str(r[i]).strip()
                                      for i in range(1, min(len(hdr), len(r)))}
     import time as _t_a
-    st.session_state["_lab_attr2"] = (_t_a.time(), out)
+    st.session_state["_lab_attr2"] = out
     return out
 
 
