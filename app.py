@@ -14680,6 +14680,11 @@ def render_unified_calc(df_data):
                             "排除票前5": "、".join(_tk) or "—",
                             "交叉强号（票≥13 且 排除≤3）":
                                 "、".join(f"{x:02d}" for x in _keep2[:8]) or "—",
+                            "分区锁定": "、".join(
+                                f"{x:02d}" for x in _fc.locked_numbers(
+                                    _v2, _k2, _b,
+                                    _R["balls"][_b]["pool"][0],
+                                    _R["balls"][_b]["pool"][1])) or "—",
                             "强号数": len(_keep2),
                         })
                     st.dataframe(pd.DataFrame(_rows2), use_container_width=True,
@@ -15857,6 +15862,13 @@ def render_fusion_cross(df_data):
         m1, m2 = st.columns(2)
         m1.metric("是否在保留集", "✅ 在" if _real in sel else "❌ 不在")
         m2.metric(f"是否在前{int(final_n)}", "✅ 测中" if _real in sel[:int(final_n)] else "❌ 未中")
+
+    st.markdown("#### 🔒 分区锁定（按球位规则取号）")
+    _lock = fc.locked_numbers(votes, kills, ball, lo, hi)
+    st.success("本期锁定：" + ("、".join(f"{x:02d}" for x in _lock) or "（无满足条件的号）")
+               + f"　共 {len(_lock)} 个")
+    st.caption("规则：1球取5、6球取6、其余取7~8；要求推荐票≥10、排除票≤阈值。"
+               "历史命中：1球前5 33%、6球前6 23%（120期实测）。")
 
     st.divider()
     st.subheader("📊 回测：交叉投票到底有多准")
