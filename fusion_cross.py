@@ -142,3 +142,20 @@ def locked_numbers(votes, kills, ball, lo, hi, vmin=10):
            if votes.get(x, 0) >= vmin and kills.get(x, 0) <= mk]
     sel = sorted(sel, key=lambda x: (-votes.get(x, 0), kills.get(x, 0), x))
     return sel[:k]
+
+
+# 各球位有效区间（历史 95% 覆盖；第1球按用户要求收到 ≤20）
+BALL_RANGE = {1: (1, 20), 2: (3, 30), 3: (7, 37), 4: (11, 43),
+              5: (17, 47), 6: (25, 49), 7: (1, 49)}
+
+# 锁 1~2 个号的实测命中（300期，第1球，区间过滤后）
+LOCK_HIT = {1: {1: 0.087, 2: 0.137}, 6: {1: 0.042, 2: 0.092}}
+
+
+def lock_top(votes, kills, ball, lo, hi, n=2, use_range=True):
+    """按票数锁前 n 个号（可先按球位有效区间过滤）"""
+    a, b = (BALL_RANGE.get(int(ball), (lo, hi)) if use_range else (lo, hi))
+    a, b = max(a, lo), min(b, hi)
+    cand = [x for x in range(a, b + 1)]
+    cand.sort(key=lambda x: (-votes.get(x, 0), kills.get(x, 0), x))
+    return cand[:int(n)]
