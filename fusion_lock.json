@@ -1,0 +1,17 @@
+{
+ "funcs": {
+  "lab_page.py::_attr_of": "aee52edba96bb9f9",
+  "lab_page.py::_num_attr2": "e3b0c44298fc1c14",
+  "lab_page.py::_load_zodiac": "c295b37b8d2afdf5",
+  "lab_page.py::_load_zodiac_attrs": "5da9b2ddba573198",
+  "lab_page.py::_load_attr": "bf6bff569eff5696",
+  "lab_page.py::_load_index6": "ac0883cb0d41a366",
+  "lab_page.py::_fusion_hitrate": "80a40d99a5ac30f6",
+  "lab_page.py::_exp_attr_fusion": "f8621536311f6c44",
+  "app_dl.py::_fx_matrices": "d8b8f2abe6007861",
+  "app_dl.py::_fx_fuse_picks": "7fba0c77acaa992e",
+  "app_dl.py::_fx_freq_picks": "5025977a283e9647",
+  "app_dl.py::_fx_attr": "e3b0c44298fc1c14"
+ },
+ "digest": "17fc9e82a9f388f9"
+}
