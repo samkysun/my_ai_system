@@ -15944,6 +15944,8 @@ def render_fusion_cross(df_data):
 
     st.divider()
     st.subheader("✍️ 自定义清单 → 推荐 / 杀 / 抵消 表")
+    st.markdown(f"**对象期 {target}（基准 {base}）｜{side}｜第 {ball} 球**"
+                f"｜池 {lo}~{hi}")
     st.caption("把每个属性的推荐值按「属性：值1、值2」粘进来；系统逐号统计"
                "被推荐几次、被杀几次、抵消后净推荐几次。")
     _txt_def = st.session_state.get("fc_list_txt", """生肖：虎、猪、兔、鼠、蛇、龙、鸡、牛
@@ -15964,6 +15966,14 @@ def render_fusion_cross(df_data):
 波单双：红波单数、红波双数、绿波单数、绿波双数、蓝波单数
 门数：2门、3门、4门
 段数：2段、3段、4段、5段、6段""")
+    if _BL and st.button(f"📥 载入当前球位（第{ball}球）的自动清单",
+                         key="fc_load_cur"):
+        _lines = []
+        for _a in fc.CFG:
+            _vv = _BL.get(int(ball), {}).get(_a) or []
+            _lines.append(f"{_a}：" + "、".join(_vv))
+        st.session_state["fc_list_txt"] = "\n".join(_lines)
+        st.rerun()
     _txt = st.text_area("推荐清单（每行一个属性）", value=_txt_def, height=240,
                         key="fc_list_area")
     if st.button("📊 计算抵消表", key="fc_list_go"):
@@ -15996,6 +16006,7 @@ def render_fusion_cross(df_data):
                           "杀次数": _k18 - _r, "抵消后": _r - (_k18 - _r)})
         _df2 = pd.DataFrame(_rows).sort_values(
             ["抵消后", "推荐次数", "号码"], ascending=[False, False, True])
+        st.caption(f"以上为：对象期 {target}（基准 {base}）· 第{ball}球 · 共 {_k18} 个属性")
         st.dataframe(_df2, use_container_width=True, hide_index=True, height=420)
         _top3 = _df2.head(3).to_dict("records")
         st.info("第一眼结论：最突出 **" + _top3[0]["号码"] +
