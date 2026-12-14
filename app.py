@@ -15914,10 +15914,14 @@ def render_fusion_cross(df_data):
     st.subheader("📋 各球位推荐清单（属性融合页同口径）")
     st.caption("完全复刻属性融合页「多属性推荐叠加」：dims = 7球 × 18属性，"
                "tabs 用「目标属性」建表，再对每个属性打分取前 k。")
-    _ta = st.selectbox("目标属性（与属性融合页的 c2 下拉保持一致）",
-                       list(fc.CFG), index=0, key="fc_tattr")
-    _gen_key = f"fc_ball_lists_{side}_{base}_{_ta}"
-    if st.button("🔁 生成 7 个球位的清单（约 5 秒）", key=f"fc_gen_{side}_{base}_{_ta}"):
+    _ta_sel = st.multiselect("叠加属性（默认全选，与属性融合页 18 项全选一致）",
+                             list(fc.CFG), default=list(fc.CFG),
+                             key="fc_tattr_sel")
+    if not _ta_sel:
+        _ta_sel = list(fc.CFG)
+    _gen_key = f"fc_ball_lists_{side}_{base}_{len(_ta_sel)}"
+    if st.button("🔁 生成 7 个球位的清单（约 10 秒）",
+                 key=f"fc_gen_{side}_{base}_{len(_ta_sel)}"):
         import lab_page as _lpp
         _loader = {"load_excel_data": load_excel_data}
         _d6 = _lpp._load_index6(_loader)
@@ -15930,9 +15934,9 @@ def render_fusion_cross(df_data):
         with st.spinner("按属性融合口径生成…"):
             for _bb in range(1, 8):
                 try:
-                    _all[_bb] = fc.panel_lists(
+                    _all[_bb] = fc.panel_lists_v2(
                         _lpp, _d6, _z6, _za6, _am6, _idx6, _bb,
-                        list(fc.CFG), fc.CFG, _ta, 1)
+                        list(fc.CFG), fc.CFG, 1, dim_attrs=_ta_sel)
                 except Exception as _e6:
                     _all[_bb] = {a: [] for a in fc.CFG}
         st.session_state[_gen_key] = _all
