@@ -303,7 +303,7 @@ try:
     check("生肖映射按 12 循环", _cyc)
     _tw = all(_fc2.num_attr(x, "尾数", [], [], {}, {}) == str(x % 10)
               for x in range(1, 50))
-    _tm = all(_fc2.num_attr(x, "3模", [], [], {}, {}) == f"3余{x % 3}"
+    _tm = all(_fc2.num_attr(x, "3模", [], [], {}, {}) == f"3余{(x % 10) % 3}"
               for x in range(1, 50))
     check("尾数=号码%10", _tw)
     check("3模=号码%3", _tm)
