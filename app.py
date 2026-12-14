@@ -16049,6 +16049,53 @@ def render_fusion_cross(df_data):
                      hide_index=True, height=440)
 
     st.divider()
+    st.subheader("🎯 假设「k 套属性正确」→ 候选号（60 期实测）")
+    st.caption("原理：真正开出的号必须被每一个“算对”的属性推荐。"
+               "若至少有 k 个属性算对，则候选 = 被 ≥k 个属性推荐的号。"
+               "历史上每期算对的属性平均 13.7 个（多数在 11~16）。")
+    _kq = st.slider("假设至少几个属性算对（k）", 8, 18, 15, key="fc_quorum_k")
+    _QH = {
+        1: {8: (24.0, 100.0), 9: (23.9, 100.0), 10: (23.7, 98.3), 11: (23.0, 93.3),
+            12: (21.2, 90.0), 13: (17.5, 85.0), 14: (12.4, 73.3), 15: (6.0, 45.0),
+            16: (2.9, 26.7), 17: (1.4, 11.7), 18: (0.0, 0.0)},
+        6: {8: (28.0, 98.3), 9: (28.0, 98.3), 10: (27.4, 98.3), 11: (26.0, 98.3),
+            12: (22.7, 78.3), 13: (19.2, 71.7), 14: (12.0, 45.0), 15: (7.7, 25.0),
+            16: (3.7, 11.7), 17: (0.0, 0.0), 18: (0.0, 0.0)},
+    }
+    if st.button("📌 按 k 生成候选号", key=f"fc_quorum_go_{ball}"):
+        _zq, _zaq, _amq = _fc_loaders()
+        _zrowq = _zq.get(base) or []
+        _bnq = list(data[idx][1]) if idx < len(data) else []
+        _rq = []
+        import lab_page as _lpq
+        _loader2 = {"load_excel_data": load_excel_data}
+        _dq = _lpq._load_index6(_loader2)
+        _zq2 = {r[0]: r[1:8] for r in _lpq._load_zodiac(_loader2)}
+        _zaq2 = _lpq._load_zodiac_attrs(_loader2)
+        _amq2 = _lpq._load_attr_map(_loader2)
+        _perq = [p0 for p0, _ in _dq]
+        _iq = _perq.index(base) if base in _perq else len(_perq) - 1
+        _outq = fc.panel_lists_v2(_lpq, _dq, _zq2, _zaq2, _amq2, _iq, ball,
+                                  list(fc.CFG), fc.CFG, 1)
+        _vq = {}
+        for _a, _vals in _outq.items():
+            for _x in range(lo, hi + 1):
+                if fc.num_attr(_x, _a, _zrowq, _bnq, _zq, _amq) in _vals:
+                    _vq[_x] = _vq.get(_x, 0) + 1
+        _selq = sorted([x for x in range(lo, hi + 1) if _vq.get(x, 0) >= _kq],
+                       key=lambda x: (-_vq.get(x, 0), x))
+        st.success("候选号（票数≥%d）：" % _kq
+                   + ("、".join(f"{x:02d}" for x in _selq) or "（无）"))
+        _st = (_QH.get(int(ball)) or {}).get(int(_kq))
+        if _st:
+            st.caption(f"同类形态历史：平均 {_st[0]:.1f} 个号、命中 {_st[1]:.1f}%（60期）")
+        else:
+            st.caption("该球位暂无实测表（已测：第1球、第6球）")
+        st.dataframe(pd.DataFrame([{"号码": f"{x:02d}", "票数": _vq.get(x, 0)}
+                                   for x in _selq]) if _selq else pd.DataFrame(),
+                     use_container_width=True, hide_index=True)
+
+    st.divider()
     st.subheader("✍️ 自定义清单 → 推荐 / 杀 / 抵消 表")
     st.markdown(f"**对象期 {target}（基准 {base}）｜{side}｜第 {ball} 球**"
                 f"｜池 {lo}~{hi}")
