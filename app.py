@@ -15822,8 +15822,11 @@ _QUAD_STATS = [
 # =====================================================================
 #  🧪 算法回测：属性投票（可选动态剔除弱属性）→ 逐期结果
 # =====================================================================
-def render_algo_bt(df_data):
-    st.title("🧪 算法回测（属性投票 · 逐期可查）")
+def render_algo_bt(df_data, embedded=False):
+    if embedded:
+        st.subheader("🧪 属性投票算法（可回测 · 逐期可查）")
+    else:
+        st.title("🧪 算法回测（属性投票 · 逐期可查）")
     st.caption("算法：18 个属性各自推荐 → 号码按被推荐次数排序 → 取前 K。"
                "可选「动态剔除」：只看最近 20 期命中率达标的那几个属性。")
 
@@ -16948,6 +16951,7 @@ def render_kill_research():
             st.dataframe(_adf, use_container_width=True, hide_index=True, height=260)
 
     _render_cap_lookup()
+    render_algo_bt(None, embedded=True)
     _render_topk_section()
 
     _names = [r["name"] for r in _rules]
@@ -17144,7 +17148,7 @@ _ALL_PAGES = [
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🔬 研究中心", "🎡 轮盘系统",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
-    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🧮 属性交叉", "🎯 三关优化", "🧪 算法回测", "📊 全源回测", "🛠️ 维护使者",
+    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🧮 属性交叉", "🎯 三关优化", "📊 全源回测", "🛠️ 维护使者",
     "💰 财务系统",
 ]
 
@@ -18188,8 +18192,7 @@ def main_app():
         render_fusion_cross(df_data)
     elif page == "🎯 三关优化":
         render_parlay(df_data)
-    elif page == "🧪 算法回测":
-        render_algo_bt(df_data)
+
     elif page == "📊 全源回测":
         render_pipeline_bt(df_data)
     elif page == "🎯 频率×融合交集":
