@@ -15805,6 +15805,103 @@ def _fc_pool(ball):
     return _KR_POOL.get(int(ball), (1, 49))
 
 
+# =====================================================================
+#  🎯 三关优化：哪几个球位组合“同时中”概率最高 + 本期号码 + 期望值
+# =====================================================================
+_TRIPLE_STATS = [
+    ((1, 2, 6), 0.2480), ((1, 5, 6), 0.2260), ((1, 2, 3), 0.2140),
+    ((1, 3, 6), 0.1980), ((1, 2, 5), 0.1900), ((1, 2, 4), 0.1780),
+    ((1, 4, 6), 0.1680), ((1, 4, 5), 0.1660),
+]
+_QUAD_STATS = [
+    ((1, 2, 5, 6), 0.1280), ((1, 2, 3, 6), 0.1240),
+    ((1, 2, 3, 4), 0.1060), ((1, 4, 5, 6), 0.1040), ((1, 2, 4, 6), 0.0980),
+]
+
+
+def render_parlay(df_data):
+    st.title("🎯 三关优化（组合概率 + 本期号码 + 期望值）")
+    st.caption("500 期回测：每球取 10 码，统计哪几个球位“同时命中”的概率最高。")
+
+    st.subheader("① 单球 10 码命中率（500 期）")
+    st.dataframe(pd.DataFrame([
+        {"球位": "第1球", "命中率": "71.8%"}, {"球位": "第2球", "命中率": "45.2%"},
+        {"球位": "第3球", "命中率": "41.4%"}, {"球位": "第4球", "命中率": "40.2%"},
+        {"球位": "第5球", "命中率": "45.8%"}, {"球位": "第6球", "命中率": "67.4%"},
+    ]), use_container_width=True, hide_index=True)
+
+    st.subheader("② 三关组合（同时命中）排行")
+    st.dataframe(pd.DataFrame([
+        {"组合": f"第{a}·{b}·{c}球", "同时命中": f"{p0*100:.2f}%",
+         "655倍对应回报": f"{p0*655:.0f}% 注"}
+        for (a, b, c), p0 in _TRIPLE_STATS]),
+        use_container_width=True, hide_index=True)
+
+    st.subheader("③ 四关组合排行")
+    st.dataframe(pd.DataFrame([
+        {"组合": "第" + "·".join(map(str, q)) + "球", "同时命中": f"{p0*100:.2f}%"}
+        for q, p0 in _QUAD_STATS]),
+        use_container_width=True, hide_index=True)
+
+    st.divider()
+    st.subheader("④ 本期号码（按所选组合）")
+    c1, c2 = st.columns(2)
+    with c1:
+        _combo_lab = st.selectbox(
+            "选择组合", [f"第{a}·{b}·{c}球 → {p0*100:.2f}%"
+                      for (a, b, c), p0 in _TRIPLE_STATS], key="po_combo")
+    with c2:
+        _codes = st.number_input("每球取几个号", 4, 18, 10, 1, key="po_codes")
+    _idx = [i for i, _ in enumerate(_TRIPLE_STATS)][
+        [f"第{a}·{b}·{c}球 → {p0*100:.2f}%" for (a, b, c), p0 in _TRIPLE_STATS].index(_combo_lab)]
+    _tri = _TRIPLE_STATS[_idx][0]
+    _prob = _TRIPLE_STATS[_idx][1]
+
+    if st.button("🚀 生成本期号码", type="primary", key="po_go"):
+        _d = _uni_rows_data("升序")[1]
+        _base = _d[-1][0]
+        _ck = f"po_{_base}_{_tri}_{int(_codes)}"
+        if _ck not in st.session_state:
+            with st.spinner("计算中…"):
+                _res = _uni_compute("升序", _base, list(_tri), hard_thresh="RULES",
+                                    basis="FG", per_ball_n=int(_codes), cold_kill="PB")
+            st.session_state[_ck] = _res
+        _res = st.session_state[_ck]
+        _rows = []
+        for _b in _tri:
+            _dd = _res["balls"][_b]
+            _rows.append({"球位": f"第{_b}球",
+                          "号码": "、".join(f"{x:02d}" for x in _dd["rem"]),
+                          "个数": len(_dd["rem"])})
+        st.markdown(f"**预测 {_res['target']} 期（基准 {_base}）**")
+        st.dataframe(pd.DataFrame(_rows), use_container_width=True, hide_index=True)
+        st.info(f"该组合历史同时命中率 **{_prob*100:.2f}%**"
+                f"（约 {1/max(1e-9,_prob):.0f} 期中 1 次）")
+
+        st.markdown("#### ⑤ 期望值测算")
+        e1, e2, e3 = st.columns(3)
+        with e1:
+            _odds = st.number_input("赔率（倍）", 1.0, 100000.0, 655.0, 1.0,
+                                    key="po_odds")
+        with e2:
+            _model = st.radio("成本算法", ["按球位（3×码数）", "按组合（码数³）"],
+                              key="po_model")
+        with e3:
+            _unit = st.number_input("每注金额", 1.0, 10000.0, 1.0, 1.0, key="po_unit")
+        _k = int(_codes)
+        _cost = (3 * _k if _model.startswith("按球位") else _k ** 3) * _unit
+        _income = _prob * _odds * _unit
+        st.markdown(f"- 每期成本：**{_cost:.0f}** 元（{_model}）")
+        st.markdown(f"- 期望收入：**{_income:.1f}** 元（{_prob*100:.2f}% × {_odds:g} 倍）")
+        _ev = _income - _cost
+        if _ev > 0:
+            st.success(f"期望盈亏：**+{_ev:.1f}** 元/期（正期望，但需确认平台成本算法）")
+        else:
+            st.error(f"期望盈亏：**{_ev:.1f}** 元/期（负期望）")
+        st.caption("提示：若平台按组合计费（码数³），10 码×3 球 = 1000 注，"
+                   "655 倍也不足以覆盖；请以平台实际扣注为准。")
+
+
 def render_fusion_cross(df_data):
     import fusion_cross as fc
     st.title("🧮 属性交叉（推荐票 × 排除票）")
@@ -16892,7 +16989,7 @@ _ALL_PAGES = [
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🔬 研究中心", "🎡 轮盘系统",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
-    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🧮 属性交叉", "📊 全源回测", "🛠️ 维护使者",
+    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🧮 属性交叉", "🎯 三关优化", "📊 全源回测", "🛠️ 维护使者",
     "💰 财务系统",
 ]
 
@@ -17934,6 +18031,8 @@ def main_app():
         render_single_predict(df_data)
     elif page == "🧮 属性交叉":
         render_fusion_cross(df_data)
+    elif page == "🎯 三关优化":
+        render_parlay(df_data)
     elif page == "📊 全源回测":
         render_pipeline_bt(df_data)
     elif page == "🎯 频率×融合交集":
