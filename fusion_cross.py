@@ -231,3 +231,44 @@ def panel_lists(lab, data, zodiac, zattrs, amap, idx, tb, attrs, k_by_attr,
 
 def lab_page_attr(lab, data, i, ball, attr, zodiac, zattrs, amap):
     return lab._attr_of(data[i], ball, attr, zodiac, zattrs, amap)
+
+
+def panel_lists_v2(lab, data, zodiac, zattrs, amap, idx, tb, attrs, k_by_attr,
+                   d=1, balls=range(1, 8), dim_attrs=None):
+    """“全部叠加”口径：dims = 7球 × 选定属性（默认18个），
+    每个属性用【自己的值】在 126 个维度的历史窗口后面统计，再打分取前 k。"""
+    import math
+    _da = list(dim_attrs or CFG.keys())
+    dims = [(b, a) for b in balls for a in _da]
+    seqs = {kk: [lab_page_attr(lab, data, i, kk[0], kk[1], zodiac, zattrs, amap) or ""
+                 for i in range(len(data))] for kk in dims}
+    # 每个维度的“后继位置”只算一次
+    FOLLOW = {}
+    for kk in dims:
+        s0 = seqs[kk]
+        if idx < 0 or idx >= len(s0):
+            FOLLOW[kk] = []
+            continue
+        pat = s0[idx]
+        FOLLOW[kk] = [j + 1 for j in range(0, idx) if s0[j] == pat]
+    out = {}
+    for a in attrs:
+        sa = seqs.get((tb, a))
+        if sa is None:
+            sa = [lab_page_attr(lab, data, i, tb, a, zodiac, zattrs, amap) or ""
+                  for i in range(len(data))]
+        uni = sorted({x for x in sa if x})
+        if not uni:
+            out[a] = []
+            continue
+        sc = {v: 0.0 for v in uni}
+        for kk in dims:
+            J = FOLLOW.get(kk) or []
+            if not J:
+                continue
+            c = Counter(sa[j] for j in J)
+            tt = sum(c.values())
+            for v in uni:
+                sc[v] += math.log((c.get(v, 0) + 0.5) / (tt + 0.5 * len(uni)))
+        out[a] = [v for v, _ in sorted(sc.items(), key=lambda z: -z[1])[:int(k_by_attr.get(a, 3))]]
+    return out
