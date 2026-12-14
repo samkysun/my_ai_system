@@ -15276,9 +15276,26 @@ def _kr_build(sp):
             return lambda h, b, po: _kr_seg(h, b, po, p["W"], p.get("kseg", 1))
         if t == "multi_cold":
             return lambda h, b, po: _kr_multi_cold(h, b, po, p.get("ks", 5))
+        if t == "cold_seg":
+            return lambda h, b, po: _kr_cold_seg(h, b, po)
     except Exception:
         return None
     return None
+
+
+def _kr_cold_seg(hist, b, pool):
+    """冷号（按球位 W）∩ 段冷（近50期最冷段）：高精度、少杀号"""
+    if len(hist) < 300:
+        return set()
+    from collections import Counter as _C
+    lo, hi = pool
+    c = _C(int(h[1][b - 1]) for h in hist[-_KR_BALL_W.get(int(b), 300):])
+    cold = set(sorted(range(lo, hi + 1), key=lambda x: (c.get(x, 0), x))[:5])
+    cs = _C(int(h[1][b - 1]) // 10 for h in hist[-50:])
+    segs = _C(x // 10 for x in range(lo, hi + 1))
+    tg = sorted(segs, key=lambda z: (cs.get(z, 0), z))[0]
+    seg = {x for x in range(lo, hi + 1) if x // 10 == tg}
+    return cold & seg
 
 
 def _kr_cold_attr(hist, b, pool, a, W, kc=1):
