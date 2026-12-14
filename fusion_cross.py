@@ -69,25 +69,31 @@ def _attr_val(rec, ball, attr, zodiac, zattrs, amap):
 
 
 def attr_picks(data, idx, ball, attr, k, d, lo, hi, zodiac, zattrs, amap):
-    """按属性融合同一算法，给出该属性的前 k 个推荐值"""
-    amap = _am(amap)
+    """与属性融合页完全一致的口径（_probs_all 的算法）：
+    窗口 = seq[idx-d+1 : idx+1]；在历史里找同窗口，统计其“下一期”的取值；
+    概率 = (次数+0.5)/(总次数+0.5*取值个数)；取概率最高的 k 个。"""
     seq = attr_seq(data, ball, attr, zodiac, zattrs, amap)
-    n = idx + 1
-    win = tuple(seq[n - d:n])
-    if not all(win):
+    n = len(seq)
+    if idx < 0 or idx >= n:
+        return []
+    d = max(1, int(d))
+    pat = tuple(seq[idx - d + 1: idx + 1])
+    if not all(pat):
         return []
     cnt = Counter()
-    for i in range(d, n):
-        if tuple(seq[i - d:i]) == win:
-            v = seq[i]
-            if v:
-                cnt[v] += 1
+    for j in range(d - 1, idx):
+        if tuple(seq[j - d + 1: j + 1]) == pat:
+            nx = seq[j + 1] if j + 1 < n else ""
+            if nx:
+                cnt[nx] += 1
     if not cnt:
         return []
-    uni = _universe(attr, lo, hi, zodiac, zattrs, amap)
     tot = sum(cnt.values())
-    sc = {v: math.log((cnt.get(v, 0) + 0.5) / (tot + 0.5 * len(uni))) for v in uni}
-    return [v for v, _ in sorted(sc.items(), key=lambda z: -z[1])[:int(k)]]
+    uni = sorted({x for x in seq if x})
+    if not uni:
+        return []
+    prob = {v: (cnt.get(v, 0) + 0.5) / (tot + 0.5 * len(uni)) for v in uni}
+    return [v for v, _ in sorted(prob.items(), key=lambda z: (-z[1], str(z[0])))[:int(k)]]
 
 
 def cross_one(data, idx, ball, attrs, kmap, d, lo, hi, zodiac, zattrs, amap):
@@ -180,3 +186,48 @@ def rule_pick(votes, kills, ball, lo, hi, n=None):
         cand = [x for x in cand if kills.get(x, 0) <= kmax]
     cand.sort(key=lambda x: (-votes.get(x, 0), kills.get(x, 0), x))
     return cand[:n]
+
+
+def panel_lists(lab, data, zodiac, zattrs, amap, idx, tb, attrs, k_by_attr,
+                tattr="生肖", d=1, balls=range(1, 8), dim_attrs=None):
+    """完全复刻属性融合页「多属性推荐叠加」的算法：
+    dims = 目标球位以外的全部(球位×属性)组合；tabs 用“目标属性 tattr”建表；
+    每个候选属性再用同一批 tabs 打分取前 k。"""
+    import math
+    periods = [p for p, _ in data]
+    _da = list(dim_attrs or CFG.keys())      # 参与建表的属性（默认全部18个）
+    dims = [(b, a) for b in balls for a in _da]
+    tseq = [lab_page_attr(lab, data, i, tb, tattr, zodiac, zattrs, amap) or ""
+            for i in range(len(data))]
+    seqs = {kk: [lab_page_attr(lab, data, i, kk[0], kk[1], zodiac, zattrs, amap) or ""
+                 for i in range(len(data))] for kk in dims}
+    tabs = {}
+    for kk in dims:
+        s0 = seqs[kk]
+        pat = tuple(s0[idx - d + 1: idx + 1])
+        c = Counter()
+        for j in range(d - 1, idx):
+            if tuple(s0[j - d + 1: j + 1]) == pat:
+                c[tseq[j + 1]] += 1
+        tabs[kk] = c
+    out = {}
+    for a in attrs:
+        uni = sorted({(lab_page_attr(lab, data, i, tb, a, zodiac, zattrs, amap) or "")
+                      for i in range(len(data))} - {""})
+        if not uni:
+            out[a] = []
+            continue
+        sc = {v: 0.0 for v in uni}
+        for kk in dims:
+            c = tabs[kk]
+            if not c:
+                continue
+            tt = sum(c.values())
+            for v in uni:
+                sc[v] += math.log((c.get(v, 0) + 0.5) / (tt + 0.5 * len(uni)))
+        out[a] = [v for v, _ in sorted(sc.items(), key=lambda z: -z[1])[:int(k_by_attr.get(a, 3))]]
+    return out
+
+
+def lab_page_attr(lab, data, i, ball, attr, zodiac, zattrs, amap):
+    return lab._attr_of(data[i], ball, attr, zodiac, zattrs, amap)
