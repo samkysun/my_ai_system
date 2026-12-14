@@ -53,7 +53,8 @@ def num_attr(x, attr, zrow, base_nums, zodiac, amap):
     if attr == "尾数":
         return str(int(x) % 10)
     if attr == "3模":
-        return f"3余{int(x) % 3}"
+        # 口径：按“尾数”取模（0尾→余0，1/4/7→余1，2/5/8→余2）
+        return f"3余{(int(x) % 10) % 3}"
     _a = amap.get(int(x)) or {} if hasattr(amap, "get") else {}
     return _a.get(attr, "")
 
