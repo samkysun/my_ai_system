@@ -15872,6 +15872,8 @@ def render_algo_bt(df_data, embedded=False):
         mode = st.selectbox("属性集合", ["全部18个", "动态：近20期≥50%",
                                      "动态：近20期≥60%", "动态：只留最强10个"],
                             key="ab_mode")
+    _wgt = st.checkbox("按属性近期命中率加权（实测：第6球有效，第1球会变差）",
+                       value=False, key="ab_weight")
 
     if not st.button("▶ 开始回测", type="primary", key="ab_go"):
         st.info("选好参数后点「开始回测」；每期只用该期之前的数据。")
@@ -15927,9 +15929,12 @@ def render_algo_bt(df_data, embedded=False):
                     reverse=True)[:10]
             votes = Counter()
             for a in keep:
+                _w = 1.0
+                if _wgt:
+                    _w = (sum(hist[a]) / len(hist[a])) if hist[a] else 0.7
                 for x in range(lo, hi + 1):
                     if _fc.num_attr(x, a, zr, bn, zod, am) in tops.get(a, []):
-                        votes[x] += 1
+                        votes[x] += _w
             order = sorted(range(lo, hi + 1), key=lambda x: (-votes.get(x, 0), x))
             take = order[:int(kk)]
             rows.append({"期号": per[i + 1],
@@ -16971,6 +16976,33 @@ _VOTE_BENCH = {
 }
 
 
+# =====================================================================
+#  ✅ 研究结论速查（可执行建议）
+# =====================================================================
+_RESEARCH_TIPS = [
+    ("选号主方法", "候选=融合(F123)∪频率 −10不中 −分球冷号；排序=融合票数",
+     "球1/球6 前6 约 52%（200期）"),
+    ("第1球", "取前 6~8，区间 1~20", "前6 37.5%、前8 46%"),
+    ("第6球", "取前 6，可开「按命中率加权」", "加权后前6 25%、前8 30%"),
+    ("第2~5球", "取前 8~10", "前10 约 26~38%"),
+    ("杀号主力", "分球冷号（5个）", "准确率 95%、+11.6pp"),
+    ("少杀高精度", "冷∩段（约3个）", "准确率 98.5%、+9.0pp"),
+    ("假设k套对", "k=15（假设错3套）", "球1 6个号 45%"),
+    ("开奖号位置", "平均13~15票、排名9~20名", "不会集中在榜首"),
+    ("不要做", "①属性取交集 ②只留高命中属性 ③硬性剔除弱属性",
+     "三者实测都更差"),
+    ("三关最优组合", "第1·2·6球，各10码", "同时命中 24.8%"),
+]
+
+
+def render_research_tips():
+    st.subheader("✅ 研究结论速查")
+    st.caption("把历史上验证过的、可直接执行的结论汇总在这里；新结论会持续追加。")
+    st.dataframe(pd.DataFrame([
+        {"项目": a, "怎么做": b, "实测效果": c} for a, b, c in _RESEARCH_TIPS]),
+        use_container_width=True, hide_index=True)
+
+
 def render_vote_bench():
     st.subheader("📌 开奖号票数与排名基准（60 期内测）")
     st.caption("属性融合 18 套：开出的那个号，通常能拿到多少票、排在多少名。"
@@ -17177,6 +17209,7 @@ def render_kill_research():
                     _adf[c] = (_adf[c] * 100).round(1).astype(str) + "%"
             st.dataframe(_adf, use_container_width=True, hide_index=True, height=260)
 
+    render_research_tips()
     render_vote_bench()
     render_rule_docs()
     _render_cap_lookup()
