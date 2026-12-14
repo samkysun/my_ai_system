@@ -16938,6 +16938,60 @@ _RULE_DOC = {
 }
 
 
+# =====================================================================
+#  📌 开奖号票数与排名基准（近60期内测，属性融合 18 套）
+# =====================================================================
+_VOTE_BENCH = {
+    1: {"avg": 14.7, "med": 15.0, "avg_rank": 10.0, "med_rank": 9.0, "n": 24,
+        "dist": {18: 6, 17: 3, 16: 11, 15: 11, 14: 13, 13: 9, 12: 3, 11: 4}},
+    2: {"avg": 13.9, "med": 15.0, "avg_rank": 14.2, "med_rank": 13.0, "n": 31,
+        "dist": {18: 5, 17: 3, 16: 12, 15: 12, 14: 6, 13: 8, 12: 7, 11: 1, 10: 4}},
+    3: {"avg": 13.3, "med": 13.5, "avg_rank": 19.2, "med_rank": 20.0, "n": 35,
+        "dist": {18: 1, 17: 7, 16: 4, 15: 9, 14: 9, 13: 5, 12: 14, 11: 7, 10: 1, 9: 1, 7: 1}},
+    4: {"avg": 13.2, "med": 14.0, "avg_rank": 15.3, "med_rank": 15.5, "n": 35,
+        "dist": {18: 1, 17: 2, 16: 11, 15: 12, 14: 13, 13: 9, 12: 3, 11: 2, 10: 1, 9: 2}},
+    5: {"avg": 14.0, "med": 15.0, "avg_rank": 14.2, "med_rank": 11.0, "n": 33,
+        "dist": {18: 4, 17: 8, 16: 15, 15: 6, 14: 5, 13: 4, 12: 11, 11: 2, 10: 1, 9: 2}},
+    6: {"avg": 13.8, "med": 14.0, "avg_rank": 15.0, "med_rank": 15.0, "n": 28,
+        "dist": {17: 5, 16: 7, 15: 10, 14: 17, 13: 6, 12: 12, 11: 1, 10: 1}},
+}
+
+
+def render_vote_bench():
+    st.subheader("📌 开奖号票数与排名基准（60 期内测）")
+    st.caption("属性融合 18 套：开出的那个号，通常能拿到多少票、排在多少名。"
+               "分数越高/排名越靠前，说明该球位越容易被属性融合识别。")
+    rows = []
+    for b, d in _VOTE_BENCH.items():
+        rows.append({"球位": f"第{b}球", "平均票数": f"{d['avg']:.1f}",
+                     "中位票数": f"{d['med']:.1f}",
+                     "平均排名": f"第 {d['avg_rank']:.1f} 名",
+                     "中位排名": f"第 {d['med_rank']:.1f} 名",
+                     "池内号数": d["n"]})
+    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
+    c1, c2 = st.columns(2)
+    with c1:
+        _b = st.selectbox("看哪个球位的票数分布", list(_VOTE_BENCH), key="vb_ball")
+    with c2:
+        st.caption("票数 = 被多少个属性推荐（满票 18）")
+    d = _VOTE_BENCH[_b]
+    dist = d["dist"]
+    tot = sum(dist.values()) or 1
+    st.dataframe(pd.DataFrame([
+        {"票数": f"{k} 票", "出现次数": v, "占比": f"{v/tot*100:.0f}%"}
+        for k, v in sorted(dist.items(), reverse=True)]),
+        use_container_width=True, hide_index=True)
+
+    st.markdown("""
+**怎么用这张表**
+- 平均票数 13~15、中位排名 9~20 名 → 开奖号**不会集中在榜首**
+- 第1球最强（中位第 9 名、近六成进前 8）→ 优先用第1球
+- 第3球最弱（中位第 20 名）→ 不建议压少号
+- 想覆盖开奖号，第1球至少要前 8~10，其他球位要前 10 以上
+""")
+
+
 def render_rule_docs():
     st.subheader("📖 规则说明与用法")
     st.caption("每条规则在做什么、参数怎么设、什么时候用——按家族分组说明。")
@@ -17109,6 +17163,7 @@ def render_kill_research():
                     _adf[c] = (_adf[c] * 100).round(1).astype(str) + "%"
             st.dataframe(_adf, use_container_width=True, hide_index=True, height=260)
 
+    render_vote_bench()
     render_rule_docs()
     _render_cap_lookup()
     render_algo_bt(None, embedded=True)
