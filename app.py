@@ -15911,27 +15911,30 @@ def render_fusion_cross(df_data):
                "第6球分别是4.2%、9.2%。")
 
     st.divider()
-    st.subheader("📋 各球位推荐清单（单球位近似口径）")
-    st.warning("⚠️ 口径差异提醒：本区块按「单个球位」的属性序列计算；"
-               "属性融合页默认是「7 个球位一起投票」。两者数字可能不同，"
-               "**以属性融合页的结果为准**；需要完全一致时，请把属性融合页的清单"
-               "复制到下方「自定义清单」里，系统只按你贴的清单计算，不会自己改数。")
-    st.caption("每个球位的属性序列不同，所以推荐值也不同——下面按球位分别列出。")
-    _gen_key = f"fc_ball_lists_{side}_{base}"
-    st.caption(f"当前基准期：**{base}**（换期号后会重新生成）")
-    if st.button("🔁 生成 6 个球位的清单（约 5 秒）", key=f"fc_gen_{side}_{base}"):
-        _z3, _za3, _am3 = _fc_loaders()
+    st.subheader("📋 各球位推荐清单（属性融合页同口径）")
+    st.caption("完全复刻属性融合页「多属性推荐叠加」：dims = 7球 × 18属性，"
+               "tabs 用「目标属性」建表，再对每个属性打分取前 k。")
+    _ta = st.selectbox("目标属性（与属性融合页的 c2 下拉保持一致）",
+                       list(fc.CFG), index=0, key="fc_tattr")
+    _gen_key = f"fc_ball_lists_{side}_{base}_{_ta}"
+    if st.button("🔁 生成 7 个球位的清单（约 5 秒）", key=f"fc_gen_{side}_{base}_{_ta}"):
+        import lab_page as _lpp
+        _loader = {"load_excel_data": load_excel_data}
+        _d6 = _lpp._load_index6(_loader)
+        _z6 = {r[0]: r[1:8] for r in _lpp._load_zodiac(_loader)}
+        _za6 = _lpp._load_zodiac_attrs(_loader)
+        _am6 = _lpp._load_attr_map(_loader)
+        _per6 = [p0 for p0, _ in _d6]
+        _idx6 = _per6.index(base) if base in _per6 else len(_per6) - 1
         _all = {}
-        for _bb in range(1, 8):
-            _lst = {}
-            for _a in fc.CFG:
+        with st.spinner("按属性融合口径生成…"):
+            for _bb in range(1, 8):
                 try:
-                    _vals = fc.attr_picks(data, idx, _bb, _a, fc.CFG[_a], 1,
-                                          *_fc_pool(_bb), _z3, _za3, _am3)
-                except Exception:
-                    _vals = []
-                _lst[_a] = _vals
-            _all[_bb] = _lst
+                    _all[_bb] = fc.panel_lists(
+                        _lpp, _d6, _z6, _za6, _am6, _idx6, _bb,
+                        list(fc.CFG), fc.CFG, _ta, 1)
+                except Exception as _e6:
+                    _all[_bb] = {a: [] for a in fc.CFG}
         st.session_state[_gen_key] = _all
     _BL = st.session_state.get(_gen_key)
     if _BL:
@@ -15942,9 +15945,7 @@ def render_fusion_cross(df_data):
                 _row[f"第{_bb}球"] = "、".join(_BL[_bb].get(_a, []))
             _rowsL.append(_row)
         st.dataframe(pd.DataFrame(_rowsL), use_container_width=True,
-                     hide_index=True, height=420)
-        st.caption("可以看到：每个球位第 1 球与第 6 球的推荐值明显不同，"
-                   "不存在“各球位清单一样”的情况。")
+                     hide_index=True, height=440)
 
     st.divider()
     st.subheader("✍️ 自定义清单 → 推荐 / 杀 / 抵消 表")
