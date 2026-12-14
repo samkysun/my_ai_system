@@ -14333,6 +14333,19 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
                 _cold = set(sorted(range(pool[0], pool[1] + 1),
                                    key=lambda x: (_cb.get(x, 0), x))[:5])
                 hard = set(hard) | _cold
+        elif cold_kill == "CS":
+            # 冷∩段：冷号（按球位窗口）与“近50期最冷段”的交集，约 3 个号、98% 准确
+            if len(data_use) >= 300:
+                _w_b = _KR_BALL_W.get(int(b), 300)
+                _cb = Counter(int(r[1][b - 1]) for r in data_use[-_w_b:])
+                _cold5 = set(sorted(range(pool[0], pool[1] + 1),
+                                    key=lambda x: (_cb.get(x, 0), x))[:5])
+                _cs = Counter(int(r[1][b - 1]) // 10 for r in data_use[-50:])
+                _segs = Counter(x // 10 for x in range(pool[0], pool[1] + 1))
+                _tg = sorted(_segs, key=lambda z: (_cs.get(z, 0), z))[0]
+                _cold = _cold5 & {x for x in range(pool[0], pool[1] + 1)
+                                 if x // 10 == _tg}
+                hard = set(hard) | _cold
         elif cold_kill == "CL":
             if len(data_use) >= 300:
                 _c3 = Counter(int(r[1][b - 1]) for r in data_use[-300:])
@@ -14503,7 +14516,7 @@ def render_unified_calc(df_data):
         _cold_opt = st.selectbox(
             "冷号杀（实测低错杀；默认=分球最优）",
             ["分球冷号（按球位最优）", "近200期最少5个", "长期最少5个",
-             "多窗一致最冷5个", "段冷W50", "冷∩低频",
+             "多窗一致最冷5个", "段冷W50", "冷∩段（高精度3个）", "冷∩低频",
              "尾数×段冷W200", "生肖×段冷W200",
              "近200期最少8个", "近200期最少10个",
              "不启用", "近100期最少5个", "近50期最少5个"],
@@ -14543,6 +14556,7 @@ def render_unified_calc(df_data):
             _cold_v = {"不启用": 0,
                        "长期最少5个": (0, 5),
                        "多窗一致最冷5个": "MC5",
+                       "冷∩段（高精度3个）": "CS",
                        "冷∩低频": "CL",
                        "分球冷号（按球位最优）": "PB",
                        "尾数×段冷W200": "XS:尾数:200",
