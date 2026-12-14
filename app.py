@@ -15819,6 +15819,114 @@ _QUAD_STATS = [
 ]
 
 
+# =====================================================================
+#  🧪 算法回测：属性投票（可选动态剔除弱属性）→ 逐期结果
+# =====================================================================
+def render_algo_bt(df_data):
+    st.title("🧪 算法回测（属性投票 · 逐期可查）")
+    st.caption("算法：18 个属性各自推荐 → 号码按被推荐次数排序 → 取前 K。"
+               "可选「动态剔除」：只看最近 20 期命中率达标的那几个属性。")
+
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        ball = st.selectbox("球位", list(range(1, 7)), key="ab_ball")
+    with c2:
+        kk = st.selectbox("每球取几个号", [3, 4, 5, 6, 8, 10], index=3, key="ab_k")
+    with c3:
+        nn = st.selectbox("回测期数", [30, 60, 100], index=1, key="ab_n")
+    with c4:
+        mode = st.selectbox("属性集合", ["全部18个", "动态：近20期≥50%",
+                                     "动态：近20期≥60%", "动态：只留最强10个"],
+                            key="ab_mode")
+
+    if not st.button("▶ 开始回测", type="primary", key="ab_go"):
+        st.info("选好参数后点「开始回测」；每期只用该期之前的数据。")
+        return
+
+    import lab_page as _lp
+    import fusion_cross as _fc
+    loader = {"load_excel_data": load_excel_data}
+    data = _lp._load_index6(loader)
+    zod = {r[0]: r[1:8] for r in _lp._load_zodiac(loader)}
+    za = _lp._load_zodiac_attrs(loader)
+    am = _lp._load_attr_map(loader)
+    per = [p0 for p0, _ in data]
+    ATTRS = list(_fc.CFG)
+    lo, hi = _KR_POOL.get(int(ball), (1, 49))
+    seq = {a: [_lp._attr_of(data[i], ball, a, zod, za, am) or ""
+               for i in range(len(data))] for a in ATTRS}
+    from collections import Counter, deque
+    hist = {a: deque(maxlen=20) for a in ATTRS}
+    start = max(320, len(data) - int(nn) - 1)
+    rows = []
+    with st.spinner("逐期回测中…"):
+        for i in range(start, len(data) - 1):
+            actual = int(data[i + 1][1][ball - 1])
+            zr = zod.get(per[i]) or []
+            bn = list(data[i][1])
+            tops, hits = {}, {}
+            for a in ATTRS:
+                s0 = seq[a]
+                pat = s0[i]
+                if not pat:
+                    continue
+                cnt = Counter()
+                for j in range(0, i):
+                    if s0[j] == pat:
+                        cnt[s0[j + 1]] += 1
+                if not cnt:
+                    continue
+                uni = sorted({x for x in s0 if x})
+                tt = sum(cnt.values())
+                sc = {v: (cnt.get(v, 0) + 0.5) / (tt + 0.5 * len(uni)) for v in uni}
+                tops[a] = [v for v, _ in sorted(sc.items(), key=lambda z: -z[1])[:_fc.CFG[a]]]
+                hits[a] = _fc.num_attr(actual, a, zr, bn, zod, am) in tops[a]
+            if mode == "全部18个":
+                keep = ATTRS
+            elif mode.startswith("动态：近20期"):
+                thr = 0.5 if "≥50%" in mode else 0.6
+                keep = [a for a in ATTRS
+                        if (sum(hist[a]) / len(hist[a]) if hist[a] else 1.0) >= thr]
+            else:
+                keep = sorted(ATTRS, key=lambda a: (
+                    sum(hist[a]) / len(hist[a]) if hist[a] else 0.5),
+                    reverse=True)[:10]
+            votes = Counter()
+            for a in keep:
+                for x in range(lo, hi + 1):
+                    if _fc.num_attr(x, a, zr, bn, zod, am) in tops.get(a, []):
+                        votes[x] += 1
+            order = sorted(range(lo, hi + 1), key=lambda x: (-votes.get(x, 0), x))
+            take = order[:int(kk)]
+            rows.append({"期号": per[i + 1],
+                         "推荐": "、".join(f"{x:02d}" for x in take),
+                         "实际": f"{actual:02d}",
+                         "命中": "✅ 中" if actual in take else "❌ 未中",
+                         "用属性数": len(keep)})
+            for a in ATTRS:
+                hist[a].append(1 if hits.get(a) else 0)
+    n = len(rows)
+    hit = sum(1 for r in rows if "✅" in r["命中"])
+    m1, m2, m3 = st.columns(3)
+    m1.metric("命中率", f"{hit/max(1,n)*100:.1f}%", f"{hit}/{n}")
+    m2.metric("随机基线", f"{min(100, int(kk)/(hi-lo+1)*100):.1f}%")
+    m3.metric("平均用属性", f"{sum(r['用属性数'] for r in rows)/max(1,n):.1f} 个")
+    _df = pd.DataFrame(rows[::-1])
+    try:
+        st.dataframe(_df.style.map(
+            lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                       if "✅" in str(v) else
+                       ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                        if "❌" in str(v) else "")),
+            subset=["命中"]), use_container_width=True, hide_index=True, height=420)
+    except Exception:
+        st.dataframe(_df, use_container_width=True, hide_index=True)
+    st.download_button("💾 导出结果 CSV",
+                       _df.to_csv(index=False).encode("utf-8-sig"),
+                       file_name=f"算法回测_{ball}球_{n}期.csv", mime="text/csv",
+                       key="ab_dl")
+
+
 def render_parlay(df_data):
     st.title("🎯 三关优化（组合概率 + 本期号码 + 期望值）")
     st.caption("500 期回测：每球取 10 码，统计哪几个球位“同时命中”的概率最高。")
@@ -17036,7 +17144,7 @@ _ALL_PAGES = [
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🔬 研究中心", "🎡 轮盘系统",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
-    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🧮 属性交叉", "🎯 三关优化", "📊 全源回测", "🛠️ 维护使者",
+    "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🧮 属性交叉", "🎯 三关优化", "🧪 算法回测", "📊 全源回测", "🛠️ 维护使者",
     "💰 财务系统",
 ]
 
@@ -18080,6 +18188,8 @@ def main_app():
         render_fusion_cross(df_data)
     elif page == "🎯 三关优化":
         render_parlay(df_data)
+    elif page == "🧪 算法回测":
+        render_algo_bt(df_data)
     elif page == "📊 全源回测":
         render_pipeline_bt(df_data)
     elif page == "🎯 频率×融合交集":
