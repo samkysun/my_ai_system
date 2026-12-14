@@ -16124,6 +16124,50 @@ def render_fusion_cross(df_data):
         m1.metric("是否在保留集", "✅ 在" if _real in sel else "❌ 不在")
         m2.metric(f"是否在前{int(final_n)}", "✅ 测中" if _real in sel[:int(final_n)] else "❌ 未中")
 
+    st.markdown("#### 🔻 最高票减 N（全 6 球票数锁定）")
+    st.caption("每个球取「最高票数 − N」作为门槛，列出达到门槛的号码及票数。"
+               "注意：18 个属性覆盖面大，减 4~5 通常会留下 15~25 个号。")
+    _ncut = st.slider("N（从最高票往下减几个）", 0, 8, 4, key="fc_maxcut")
+    _vk = f"fc_maxcut_tbl_{side}_{base}"
+    if st.button("📊 生成 1~6 球票数表（约 10 秒）", key=f"fc_maxcut_go_{side}_{base}"):
+        import lab_page as _lpm
+        _lm = {"load_excel_data": load_excel_data}
+        _dm = _lpm._load_index6(_lm)
+        _zm = {r[0]: r[1:8] for r in _lpm._load_zodiac(_lm)}
+        _zam = _lpm._load_zodiac_attrs(_lm)
+        _amm = _lpm._load_attr_map(_lm)
+        _pm = [p0 for p0, _ in _dm]
+        _im = _pm.index(base) if base in _pm else len(_pm) - 1
+        _zrm = _zm.get(_pm[_im]) or []
+        _bnm = list(_dm[_im][1])
+        _tbl = []
+        with st.spinner("计算中…"):
+            for _b in range(1, 7):
+                _lo, _hi = fc.BALL_RANGE[_b]
+                _out = fc.panel_lists_v2(_lpm, _dm, _zm, _zam, _amm, _im, _b,
+                                          list(fc.CFG), fc.CFG, 1)
+                _v = {}
+                for _a, _vals in _out.items():
+                    for _x in range(_lo, _hi + 1):
+                        if fc.num_attr(_x, _a, _zrm, _bnm, _zm, _amm) in _vals:
+                            _v[_x] = _v.get(_x, 0) + 1
+                _tbl.append((_b, _lo, _hi, _v))
+        st.session_state[_vk] = _tbl
+    _tbl = st.session_state.get(_vk)
+    if _tbl:
+        _rows = []
+        for _b, _lo, _hi, _v in _tbl:
+            _mx = max(_v.values()) if _v else 0
+            _thr = _mx - int(_ncut)
+            _sel = [x for x in range(_lo, _hi + 1) if _v.get(x, 0) >= _thr]
+            _sel = sorted(_sel, key=lambda x: (-_v.get(x, 0), x))
+            _rows.append({
+                "球位": f"第{_b}球", "池": f"{_lo}~{_hi}",
+                "最高票": _mx, "门槛": f"≥{_thr}", "个数": len(_sel),
+                "锁定号码（票数）": "、".join(f"{x:02d}({_v.get(x, 0)})" for x in _sel) or "—",
+            })
+        st.dataframe(pd.DataFrame(_rows), use_container_width=True, hide_index=True)
+
     st.markdown("#### 🎯 锁 1~2 个号（区间过滤后按票数）")
     _use_rng = st.checkbox("启用球位有效区间（第1球 1~20，其余按历史95%）",
                            value=True, key="fc_use_rng")
