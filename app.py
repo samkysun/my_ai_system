@@ -14670,6 +14670,7 @@ def render_unified_calc(df_data):
                     value=False, key="uni_cross_on")
         _df = pd.DataFrame(_tbl)
         _pri = ["球位", "最终剩余", "交叉精号(∩前10)", "测中", "实际"]
+        _pri = [c for c in _pri if c in _df.columns]
         _df = _df[_pri + [c for c in _df.columns if c not in _pri]]
         try:
             st.dataframe(_df.style.map(
