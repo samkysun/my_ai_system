@@ -16643,9 +16643,38 @@ def render_pipeline_bt(df_data):
             _dd = _res["balls"][_b]
             _txt.append(f"第{_b}球：" + "、".join(f"{x:02d}" for x in _dd["rem"]))
         _txt = "\n".join(_txt)
-        st.download_button("💾 保存号码", _txt.encode("utf-8-sig"),
-                           file_name=f"全源管线_{_target}.txt",
-                           mime="text/plain", key="pipe_dl")
+        import html as _hm
+        _ph = ["<html><meta charset='utf-8'><title>全源管线</title>"
+               "<style>body{font-family:Microsoft YaHei,Arial;padding:16px}"
+               "table{border-collapse:collapse;width:100%}"
+               "th,td{border:1px solid #999;padding:6px 8px;font-size:13px}"
+               "th{background:#eef;text-align:left}</style>"
+               f"<h3>全源管线｜升序｜{_target} 期（基准 {_base}）</h3>", "<table>",
+               "<tr><th>球位</th><th>剩余号码（建议）</th><th>特别危险</th>"
+               "<th>被杀号</th><th>10不中</th></tr>"]
+        for _b in range(1, 8):
+            _dd = _res["balls"][_b]
+            _ph.append(
+                "<tr><td>第" + str(_b) + "球</td><td>"
+                + "、".join(f"{x:02d}" for x in _dd["rem"]) + "</td><td>"
+                + ("、".join(f"{x:02d}" for x in _dd.get("d_super", [])) or "—")
+                + "</td><td>"
+                + ("、".join(f"{x:02d}" for x in _dd.get("cold", [])) or "—")
+                + "</td><td>"
+                + ("、".join(f"{x:02d}" for x in _dd.get("N", [])) or "—")
+                + "</td></tr>")
+        _ph.append("</table><p style='margin-top:12px'>"
+                   "<button onclick='window.print()'>🖨 打印</button></p></html>")
+        _htmlp = "".join(_ph)
+        _cp1, _cp2 = st.columns(2)
+        with _cp1:
+            st.download_button("💾 保存号码", _txt.encode("utf-8-sig"),
+                               file_name=f"全源管线_{_target}.txt",
+                               mime="text/plain", key="pipe_dl")
+        with _cp2:
+            st.download_button("🖨 打印号码（HTML）", _htmlp.encode("utf-8"),
+                               file_name=f"全源管线_{_target}.html",
+                               mime="text/html", key="pipe_dl_html")
         if st.button("📨 存入看板", key="pipe_push"):
             try:
                 _board_add("全源预测", f"全源管线｜升序 {_target}期", _txt,
