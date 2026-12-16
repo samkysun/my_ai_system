@@ -16201,7 +16201,7 @@ def render_fusion_cross(df_data):
     except Exception:
         pass
 
-st.markdown("#### ⚖️ 交叉筛选")
+    st.markdown("#### ⚖️ 交叉筛选")
     q1, q2, q3 = st.columns(3)
     with q1:
         keep_min = st.slider("保留：推荐票 ≥", 0, max(1, len(attrs)), max(1, len(attrs) // 3),
