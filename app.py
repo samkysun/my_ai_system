@@ -16505,6 +16505,38 @@ def render_fusion_cross(df_data):
                "最多取 4/4/6/6/5/3/6 个。实测（120期）："
                "1球取4个命中20.8%、压缩到1~2个时命中26.7%；"
                "6球取3个命中10.8%、1~2个时10.3%。")
+    try:
+        import html as _hm2
+        _lh = ["<html><meta charset='utf-8'><title>属性交叉锁定</title>"
+               "<style>body{font-family:Microsoft YaHei,Arial;padding:16px}"
+               "table{border-collapse:collapse}"
+               "th,td{border:1px solid #999;padding:6px 10px;font-size:14px}"
+               "th{background:#eef;text-align:left}</style>"
+               f"<h3>属性交叉 · 分区锁定</h3>"
+               f"<p>对象期 {target}（基准 {base}）｜{side}｜第 {ball} 球｜池 {lo}~{hi}</p>",
+               "<table><tr><th>序号</th><th>号码</th><th>推荐票</th>"
+               "<th>排除票</th></tr>"]
+        for _i2, _x2 in enumerate(_lock, 1):
+            _lh.append(f"<tr><td>{_i2}</td><td>{_x2:02d}</td>"
+                       f"<td>{votes.get(_x2, 0)}</td><td>{kills.get(_x2, 0)}</td></tr>")
+        _lh.append("</table><p style='margin-top:12px'>"
+                   "<button onclick='window.print()'>🖨 打印</button></p></html>")
+        _lhtml = "".join(_lh)
+        _lc1, _lc2 = st.columns(2)
+        with _lc1:
+            st.download_button("💾 保存锁定（TXT）",
+                               ("属性交叉·分区锁定\n"
+                                f"对象期 {target}（基准 {base}）｜{side}｜第{ball}球\n"
+                                + "、".join(f"{x:02d}(票{votes.get(x,0)}/排{kills.get(x,0)})"
+                                          for x in _lock) + "\n").encode("utf-8-sig"),
+                               file_name=f"属性交叉锁定_{target}_{ball}球.txt",
+                               mime="text/plain", key="fc_lock_txt")
+        with _lc2:
+            st.download_button("🖨 打印锁定（HTML）", _lhtml.encode("utf-8"),
+                               file_name=f"属性交叉锁定_{target}_{ball}球.html",
+                               mime="text/html", key="fc_lock_html")
+    except Exception:
+        pass
 
     st.divider()
     st.subheader("📊 回测：交叉投票到底有多准")
