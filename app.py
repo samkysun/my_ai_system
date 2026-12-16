@@ -14846,6 +14846,25 @@ def render_unified_calc(df_data):
         _txt = "\n".join(_txt)
         st.text_area("完整结果（可复制）", _txt, height=320,
                      key=f"uni_txt_{abs(hash(_sig))}")
+        try:
+            import html as _htmlmod
+            _h_full = ("<html><meta charset='utf-8'><title>全源综合</title>"
+                       "<style>body{font-family:Consolas,Microsoft YaHei,monospace;"
+                       "padding:18px;white-space:pre-wrap;font-size:13px;line-height:1.6}"
+                       "@media print{body{padding:0}}</style>"
+                       "<div id='c'>" + _htmlmod.escape(_txt) + "</div>"
+                       "<p><button onclick='window.print()'>🖨 打印</button></p></html>")
+            _cf1, _cf2 = st.columns(2)
+            with _cf1:
+                st.download_button("💾 保存完整结果（TXT）", _txt.encode("utf-8-sig"),
+                                   file_name=f"全源综合_{_R['base']}_{_R['target']}.txt",
+                                   mime="text/plain", key="uni_full_txt")
+            with _cf2:
+                st.download_button("🖨 打印完整结果（HTML）", _h_full.encode("utf-8"),
+                                   file_name=f"全源综合_{_R['base']}_{_R['target']}.html",
+                                   mime="text/html", key="uni_full_html")
+        except Exception:
+            pass
         if st.button("🔎 复核多维（重新算一遍，对照是否一致）",
                      key="uni_recheck"):
             _bad2 = []
