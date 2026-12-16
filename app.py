@@ -14730,6 +14730,40 @@ def render_unified_calc(df_data):
                         })
                     st.dataframe(pd.DataFrame(_rows2), use_container_width=True,
                                  hide_index=True)
+                    _txt2 = [f"属性交叉参照｜{_R['side']}｜基准 {_R['base']} → 目标 {_R['target']}", ""]
+                    for _r2 in _rows2:
+                        _txt2.append(f"{_r2['球位']}｜推荐票前5：{_r2['推荐票前5']}"
+                                     f"｜排除票前5：{_r2['排除票前5']}"
+                                     f"｜交叉强号：{_r2['交叉强号（票≥13 且 排除≤3）']}"
+                                     f"｜分区锁定：{_r2['分区锁定']}")
+                    _txt2 = "\n".join(_txt2)
+                    _html = ("<html><meta charset='utf-8'><title>属性交叉参照</title>"
+                             "<style>body{font-family:Microsoft YaHei,Arial;padding:16px}"
+                             "table{border-collapse:collapse;width:100%}"
+                             "th,td{border:1px solid #999;padding:6px 8px;font-size:13px}"
+                             "th{background:#eef;text-align:left}</style>"
+                             "<h3>属性交叉参照（推荐票 / 排除票）</h3>"
+                             "<p>基准 " + str(_R['base']) + " → 目标 " + str(_R['target']) + "</p>"
+                             "<table><tr><th>球位</th><th>推荐票前5</th><th>排除票前5</th>"
+                             "<th>交叉强号（票≥13 且 排除≤3）</th><th>分区锁定</th></tr>"
+                             + "".join(
+                                 "<tr><td>" + str(x['球位']) + "</td><td>"
+                                 + str(x['推荐票前5']) + "</td><td>"
+                                 + str(x['排除票前5']) + "</td><td>"
+                                 + str(x['交叉强号（票≥13 且 排除≤3）']) + "</td><td>"
+                                 + str(x['分区锁定']) + "</td></tr>" for x in _rows2)
+                             + "</table><p style='margin-top:14px'>"
+                             "<button onclick='window.print()'>🖨 打印</button></p></html>")
+                    _c1p, _c2p = st.columns(2)
+                    with _c1p:
+                        st.download_button("💾 保存参照（TXT）", _txt2.encode("utf-8-sig"),
+                                           file_name=f"属性交叉参照_{_R['base']}_{_R['target']}.txt",
+                                           mime="text/plain", key="uni_cross_txt")
+                    with _c2p:
+                        st.download_button("🖨 打印版（HTML，打开后可点打印）",
+                                           _html.encode("utf-8"),
+                                           file_name=f"属性交叉参照_{_R['base']}_{_R['target']}.html",
+                                           mime="text/html", key="uni_cross_html")
                     st.caption("说明：推荐票=被多少个属性推荐；排除票=被多少个属性排除。"
                                "交叉强号只是参照，不改变上面的最终剩余。")
             except Exception as _e_fc:
