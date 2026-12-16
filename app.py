@@ -16173,7 +16173,35 @@ def render_fusion_cross(df_data):
         st.dataframe(_df.sort_values(["排除票", "号码"], ascending=[False, True]).head(15),
                      use_container_width=True, hide_index=True, height=300)
 
-    st.markdown("#### ⚖️ 交叉筛选")
+    try:
+        import html as _hm3
+        _top_u = _df.sort_values(["推荐票", "号码"], ascending=[False, True]).head(15)
+        _top_k = _df.sort_values(["排除票", "号码"], ascending=[False, True]).head(15)
+        _ch = ["<html><meta charset='utf-8'><title>属性交叉</title>"
+               "<style>body{font-family:Microsoft YaHei,Arial;padding:16px}"
+               "table{border-collapse:collapse;margin-bottom:14px}"
+               "th,td{border:1px solid #999;padding:5px 9px;font-size:13px}"
+               "th{background:#eef;text-align:left}</style>"
+               f"<h3>属性交叉（推荐票 × 排除票）</h3>"
+               f"<p>对象期 {target}（基准 {base}）｜{side}｜第 {ball} 球</p>",
+               "<h4>🟢 推荐票排行</h4><table><tr><th>号码</th><th>推荐票</th>"
+               "<th>排除票</th><th>占属性比</th></tr>"]
+        for _, _r in _top_u.iterrows():
+            _ch.append(f"<tr><td>{_r['号码']}</td><td>{_r['推荐票']}</td>"
+                       f"<td>{_r['排除票']}</td><td>{_r['占属性比']}</td></tr>")
+        _ch.append("</table><h4>🔴 排除票排行</h4><table><tr><th>号码</th>"
+                   "<th>推荐票</th><th>排除票</th><th>占属性比</th></tr>")
+        for _, _r in _top_k.iterrows():
+            _ch.append(f"<tr><td>{_r['号码']}</td><td>{_r['推荐票']}</td>"
+                       f"<td>{_r['排除票']}</td><td>{_r['占属性比']}</td></tr>")
+        _ch.append("</table><p><button onclick='window.print()'>🖨 打印</button></p></html>")
+        st.download_button("🖨 打印交叉表（HTML）", "".join(_ch).encode("utf-8"),
+                           file_name=f"属性交叉_{target}_{ball}球.html",
+                           mime="text/html", key="fc_cross_print")
+    except Exception:
+        pass
+
+st.markdown("#### ⚖️ 交叉筛选")
     q1, q2, q3 = st.columns(3)
     with q1:
         keep_min = st.slider("保留：推荐票 ≥", 0, max(1, len(attrs)), max(1, len(attrs) // 3),
