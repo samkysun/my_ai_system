@@ -7907,13 +7907,17 @@ def render_admin_panel():
 
     with tab2:
         st.markdown("### 📝 手动补录开奖数据 (云端同步)")
-        with st.form("manual_input_form", clear_on_submit=True):
+        with st.form("manual_input_form", clear_on_submit=False):
             st.info("💡 提示：保存后，数据将直接更新到 GitHub 云端的两个 Excel 源文件中，并插入第 3 行。")
             col_year, col_p1, col_p2, col_p3 = st.columns(4)
-            with col_year: year_val = st.text_input("年份 (AA列)", value="2026")
-            with col_p1: p1 = st.text_input("A列 (百位)", value="1")
-            with col_p2: p2 = st.text_input("B列 (十位)", value="1")
-            with col_p3: p3 = st.text_input("C列 (个位)", value="8")
+            with col_year:
+                year_val = st.text_input("年份 (AA列)", value="2026", key="man_year")
+            with col_p1:
+                p1 = st.text_input("A列 (百位)", value="1", key="man_p1")
+            with col_p2:
+                p2 = st.text_input("B列 (十位)", value="1", key="man_p2")
+            with col_p3:
+                p3 = st.text_input("C列 (个位)", value="8", key="man_p3")
 
             st.write("---")
             col_nums = st.columns(7)
@@ -7921,7 +7925,8 @@ def render_admin_panel():
             for i in range(7):
                 label = "特码 (第7球)" if i == 6 else f"平码{i+1}"
                 with col_nums[i]:
-                    n = st.number_input(label, min_value=1, max_value=49, value=i+1, key=f"manual_num_{i}")
+                    n = st.number_input(label, min_value=1, max_value=49, value=i+1,
+                                        key=f"manual_num_{i}")
                     nums.append(n)
 
             submit_btn = st.form_submit_button("💾保存并同步到云端两个文件", use_container_width=True, type="primary")
