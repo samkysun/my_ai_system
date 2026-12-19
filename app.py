@@ -3035,11 +3035,20 @@ def _clear_data_caches(reason=""):
             st.session_state.pop(k, None)
         except Exception:
             pass
+    # 属性融合页的“数据派生缓存”精确清理（不动界面选择项 lab_q_tbl 等）
+    for _k in ("lab_q_seq_cache", "lab_q_tab_cache", "lab_q_allprobs",
+               "lab_q_auto7", "lab_q_auto7_bt", "_lab_q_last",
+               "_lab_i7", "_lab_asc", "_lab_draw", "_lab_zod2", "_lab_zattr2",
+               "_lab_attr2", "_lab_amap"):
+        try:
+            st.session_state.pop(_k, None)
+        except Exception:
+            pass
     # 各页面自己算出来的「数据派生缓存」（缓存键里不含数据版本，必须一起清）
     # 注意：calc_data_* / calc_result_preview / predicted_nums_* 是主控台首页
     # 直接以属性方式访问的会话变量，删了会让首页 AttributeError，故不在此清除。
     _derived_prefix = (
-        "_lab_", "lab_", "deep_linkage_", "all_balls_",
+        "deep_linkage_", "all_balls_",
         "auto_stats", "auto_text", "auto_doc",
         "synced_df", "_board_cache", "kp_auto",
         "pipe_", "pipe4_", "tk_cur_", "tk_rows", "tk_stat", "tk_label",
@@ -15772,10 +15781,25 @@ def render_single_predict(df_data):
             st.text_area("完整推演（可复制）", txt, height=300,
                          key=f"sp_txt_{abs(hash(st.session_state.get('sp_sig')))}")
             cc1, cc2 = st.columns(2)
+            try:
+                import html as _hm4
+                _sh = ("<html><meta charset='utf-8'><title>单球推演</title>"
+                       "<style>body{font-family:Consolas,Microsoft YaHei,monospace;"
+                       "padding:18px;white-space:pre-wrap;font-size:13px;line-height:1.6}"
+                       "@media print{body{padding:0}}</style>"
+                       "<div>" + _hm4.escape(txt) + "</div>"
+                       "<p><button onclick='window.print()'>🖨 打印</button></p></html>")
+                _sp_txt = txt
+            except Exception:
+                _sh, _sp_txt = "", txt
             with cc1:
                 st.download_button("💾 保存报告", txt.encode("utf-8-sig"),
                                    file_name=f"单球推演_{side}_{res['target']}_{ball}球.txt",
                                    mime="text/plain", key="sp_dl")
+            if _sh:
+                st.download_button("🖨 打印推演（HTML）", _sh.encode("utf-8"),
+                                   file_name=f"单球推演_{side}_{res['target']}_{ball}球.html",
+                                   mime="text/html", key="sp_dl_html")
             with cc2:
                 if st.button("📨 存入看板", key="sp_push"):
                     try:
@@ -18488,15 +18512,14 @@ def main_app():
     # 口径/数据修复后的强制刷新：换构建号即清掉属性融合页的派生缓存
     _BUILD_TAG = "20261214-zodiac-align-1"
     if st.session_state.get("_build_tag") != _BUILD_TAG:
-        for _k in list(st.session_state.keys()):
-            _ks = str(_k)
-            if (_ks.startswith("lab_q_") or _ks.startswith("_lab_")
-                    or _ks in ("lab_q_seq_cache", "lab_q_tab_cache",
-                               "lab_q_allprobs", "lab_q_auto7", "lab_q_auto7_bt")):
-                try:
-                    st.session_state.pop(_k, None)
-                except Exception:
-                    pass
+        for _k in ("lab_q_seq_cache", "lab_q_tab_cache", "lab_q_allprobs",
+                   "lab_q_auto7", "lab_q_auto7_bt", "_lab_i7", "_lab_asc",
+                   "_lab_draw", "_lab_zod2", "_lab_zattr2", "_lab_attr2",
+                   "_lab_amap"):
+            try:
+                st.session_state.pop(_k, None)
+            except Exception:
+                pass
         st.session_state["_build_tag"] = _BUILD_TAG
 
     # 数据文件指纹变化 → 自动清所有层级的缓存（新数据录入后无需任何操作）
