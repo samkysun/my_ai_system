@@ -16475,6 +16475,40 @@ def render_fusion_cross(df_data):
         _lock2 = _df2.head(int(_topn2))["号码"].tolist()
         st.success("锁定：" + "、".join(_lock2)
                    + f"　（推荐清单共 {_k18} 个属性）")
+        try:
+            import html as _hm5
+            _th = ["<html><meta charset='utf-8'><title>属性抵消表</title>"
+                   "<style>body{font-family:Microsoft YaHei,Arial;padding:16px}"
+                   "table{border-collapse:collapse;width:100%}"
+                   "th,td{border:1px solid #999;padding:5px 9px;font-size:13px}"
+                   "th{background:#eef;text-align:left}"
+                   "@media print{body{padding:0}}</style>"
+                   f"<h3>属性融合 · 推荐/杀/抵消表</h3>"
+                   f"<p>对象期 {target}（基准 {base}）｜升序｜第{ball}球｜池 {lo}~{hi}"
+                   f"｜属性 {_k18} 个</p>"
+                   f"<p>最突出：{_top3[0]['号码']}（推荐 {_top3[0]['推荐次数']} / 杀 {_top3[0]['杀次数']}）；"
+                   + "前三：" + "、".join(
+                       f"{r['号码']}({r['抵消后']:+d})" for r in _top3) + "</p>"
+                   + "<p>锁定：" + "、".join(_lock2) + "</p>"
+                   "<table><tr><th>号码</th><th>推荐次数</th><th>杀次数</th><th>抵消后</th></tr>"]
+            for _r5 in _df2.to_dict("records"):
+                _th.append(f"<tr><td>{_r5['号码']}</td><td>{_r5['推荐次数']}</td>"
+                           f"<td>{_r5['杀次数']}</td><td>{_r5['抵消后']:+d}</td></tr>")
+            _th.append("</table><p style='margin-top:12px'>"
+                       "<button onclick='window.print()'>🖨 打印</button></p></html>")
+            _thtml = "".join(_th)
+            _tc1, _tc2 = st.columns(2)
+            with _tc1:
+                st.download_button("💾 保存抵消表（TXT）",
+                                   _df2.to_csv(index=False).encode("utf-8-sig"),
+                                   file_name=f"属性抵消表_{target}_{ball}球.csv",
+                                   mime="text/csv", key="fc_tally_csv")
+            with _tc2:
+                st.download_button("🖨 打印抵消表（HTML）", _thtml.encode("utf-8"),
+                                   file_name=f"属性抵消表_{target}_{ball}球.html",
+                                   mime="text/html", key="fc_tally_html")
+        except Exception:
+            pass
 
         if st.button("🧩 综合判断（叠加全源分、多维必杀、近500期频率）",
                      key="fc_list_blend"):
