@@ -16338,7 +16338,8 @@ def render_fusion_cross(df_data):
                 for _a9 in _ta_sel:
                     try:
                         _bmap[_a9] = fc.attr_picks(
-                            _d6, _idx6, _bb, _a9, int(fc.CFG[_a9]), 1,
+                            _d6, _idx6, _bb, _a9, int(fc.CFG[_a9]),
+                            int(st.session_state.get("lab_q_depth", 1)),
                             _lo9, _hi9, _z6, _za6, _am6)
                     except Exception:
                         _bmap[_a9] = []
