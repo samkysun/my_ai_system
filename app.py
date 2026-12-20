@@ -16234,13 +16234,28 @@ def render_multi_merge(df_data):
         _n_bt = len(_rows_bt)
         st.markdown(f"**第{_bt_ball}球 · 逐期回测 {_n_bt} 期：命中 {_hit}/{_n_bt}"
                     f" = {_hit/max(1,_n_bt)*100:.1f}%**")
-        _dfb = pd.DataFrame(_rows_bt)
+        # 当前基准期的下一期（预测行）置顶高亮
+        _now_row = None
+        for _r_now in rows:
+            if str(_r_now.get("球位")) == f"第{_bt_ball}球":
+                _now_row = {
+                    "期号": target,
+                    "候选（★=实际）": _r_now.get("最终候选（交集多→少）", ""),
+                    "候选数": _r_now.get("候选数", 0),
+                    "实际": "—",
+                    "结果": "⏳ 待开奖（当前基准期预测）",
+                }
+                break
+        _show_rows = ([_now_row] if _now_row else []) + _rows_bt
+        _dfb = pd.DataFrame(_show_rows)
         try:
             st.dataframe(_dfb.style.map(
-                lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
-                           if "✅" in str(v) else
-                           ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
-                            if "❌" in str(v) else "")),
+                lambda v: ("background-color:#fff3b0;color:#7a5b00;font-weight:bold"
+                           if "待开奖" in str(v) else
+                           ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                            if "✅" in str(v) else
+                            ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                             if "❌" in str(v) else ""))),
                 subset=["结果"]),
                 use_container_width=True, hide_index=True, height=420)
         except Exception:
