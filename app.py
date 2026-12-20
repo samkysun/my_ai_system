@@ -4278,11 +4278,16 @@ def render_multi_analysis(df_data):
             import pandas as _pdz
             _d = _pdz.DataFrame(st.session_state["all_balls_tbl"])
             st.dataframe(_d, use_container_width=True, hide_index=True)
-            st.download_button(
-                "📥 下载全面核算结果（TXT）",
-                str(st.session_state.get("all_balls_text") or "").encode("utf-8-sig"),
-                file_name=f"全面核算_{selected_period}_{selected_file_type}.txt",
-                mime="text/plain", key="all_balls_dl")
+            _pdl1, _pdl2 = st.columns(2)
+            with _pdl1:
+                st.download_button(
+                    "📥 下载全面核算结果（TXT）",
+                    str(st.session_state.get("all_balls_text") or "").encode("utf-8-sig"),
+                    file_name=f"全面核算_{selected_period}_{selected_file_type}.txt",
+                    mime="text/plain", key="all_balls_dl")
+            with _pdl2:
+                _print_any_text(str(st.session_state.get("all_balls_text") or ""),
+                                "🖨️ 打印全面核算（含各球位总统计）")
 
         if st.button("开始全自动核算", type="primary", use_container_width=True,
                      key="auto_go"):
@@ -16385,6 +16390,48 @@ def _md_full_blocks(side, base, target, ball, attrs=None):
             blocks.extend(_parse_multi_blocks(
                 f"========={target}期{side}-{a0}{ball}球=======\n" + t0))
     return blocks
+
+
+def _print_any_text(text, label="打印"):
+    """通用打印按钮：把文本用隐藏 iframe 打印（保留换行）"""
+    import base64 as _bp
+    import html as _hp
+    import streamlit.components.v1 as _cp
+    _ph = ("<html><head><meta charset='utf-8'><style>"
+           "@page{margin:12mm}"
+           "body{font-family:Consolas,'Microsoft YaHei',monospace;padding:14px}"
+           "pre{white-space:pre-wrap;word-break:break-word;font-size:15px;"
+           "line-height:1.9;text-align:left}"
+           "</style></head><body><pre>" + _hp.escape(str(text)) + "</pre></body></html>")
+    _b64 = _bp.b64encode(_ph.encode("utf-8")).decode("utf-8")
+    if not _INNER.get("run"):
+        _cp.html(f"""
+<style>
+html, body {{ margin:0; padding:0; background:transparent; overflow:hidden; }}
+.pbtn {{ width:100%; height:38px; padding:0; margin:0; background:#ffffff;
+color:#31333f; border:1px solid rgba(49,51,63,0.2); border-radius:0.5rem;
+cursor:pointer; font-size:14px; line-height:36px; font-family:inherit; display:block; }}
+.pbtn:hover {{ border-color:#0284c7; color:#0284c7; }}
+</style>
+<div style="text-align:center">
+<button class="pbtn" onclick="pr()">{label}</button>
+</div>
+<script>
+function d(s) {{
+  return decodeURIComponent(Array.prototype.map.call(atob(s), function(c) {{
+    return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+  }}).join(''));
+}}
+function pr() {{
+  var h = d("{_b64}");
+  var f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+  document.body.appendChild(f);
+  var x = f.contentWindow.document;
+  x.open(); x.write(h); x.close();
+  setTimeout(function() {{ f.contentWindow.focus(); f.contentWindow.print(); }}, 400);
+}}
+</script>""", height=40, scrolling=False)
 
 
 def _md_tally(text, side="升序"):
