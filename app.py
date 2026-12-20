@@ -16289,6 +16289,83 @@ def render_multi_merge(df_data):
 
 
 
+# =====================================================================
+#  📐 多维分析 · 逐期回测（必杀规则）
+# =====================================================================
+def render_md_backtest(df_data):
+    st.title("📐 多维分析 · 逐期回测")
+    st.caption("每期用「基准期」多维扫描（只用到基准期及之前的数据），"
+               "得到各属性触发行 → 按死规则出必杀号；再与实际开奖对比。")
+    with st.expander("📖 死规则（必杀门槛）", expanded=False):
+        st.markdown(
+            "- 生肖 ≥5 行、尾数 ≥5 行、数字五行 ≥7 行\\n"
+            "- 颜色肖/波色/福禄寿/大小肖 ≥12 行、物象/四宝/方位 ≥10 行\\n"
+            "- 各类相生/相克 ≥15 行\\n"
+            "- 门数 / 段数 不参与杀号\\n"
+            "- 未达到门槛的只有触发行，不构成必杀")
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        side = st.radio("方向", ["升序", "按序"], horizontal=True, key="mdbt_side")
+    data = _uni_rows_data(side)[1]
+    per = [p for p, _ in data]
+    with c2:
+        _ball = st.selectbox("球位", list(range(1, 8)), key="mdbt_ball")
+    with c3:
+        _n = st.selectbox("回测期数", [10, 20, 30, 50, 100], index=1, key="mdbt_n")
+    with c4:
+        st.write("")
+        _go = st.button("▶ 开始逐期回测", use_container_width=True, key="mdbt_go")
+    if not _go:
+        return
+    _P7 = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43),
+           5: (15, 47), 6: (22, 49), 7: (1, 49)}
+    _pool = _P7.get(int(_ball), (1, 49)) if side == "升序" else (1, 49)
+    _lo, _hi = _pool
+    _rows = []
+    _hit = _tot = 0
+    _kills = 0
+    with st.spinner(f"回测第{_ball}球 {_n} 期（每期约 1 秒）…"):
+        for _i in range(max(320, len(per) - int(_n)), len(per)):
+            _base = per[_i - 1]
+            _target = per[_i]
+            try:
+                _cnt, _rules, _meta = _uni_multi_detail(side, _base, _target,
+                                                        int(_ball), _pool)
+            except Exception:
+                _rules, _meta = set(), {}
+            _act = int(data[_i][1][int(_ball) - 1])
+            _killed = _act in set(_rules)
+            _tot += 1
+            _hit += int(not _killed)
+            _kills += len(_rules)
+            _rows.append({
+                "期号": _target,
+                "必杀（{0}个）".format(len(_rules)):
+                    "、".join(f"{x:02d}" for x in sorted(_rules)) or "无",
+                "实际": f"{_act:02d}",
+                "结果": "✅ 未误杀" if not _killed else "❌ 误杀实际号",
+                "触发行数": _meta.get("n", 0),
+                "最长行": _meta.get("max", 0),
+            })
+    _n2 = max(1, _tot)
+    st.markdown(f"**第{_ball}球 · 回测 {_tot} 期：必杀正确率 {_hit/_n2*100:.1f}%"
+                f"（{_hit}/{_tot}）｜平均必杀 {_kills/_n2:.1f} 个**")
+    _df = pd.DataFrame(_rows)
+    try:
+        st.dataframe(_df.style.map(
+            lambda v: ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                       if "❌" in str(v) else
+                       ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                        if "✅" in str(v) else "")),
+            subset=["结果"]), use_container_width=True, hide_index=True,
+            height=420)
+    except Exception:
+        st.dataframe(_df, use_container_width=True, hide_index=True)
+    st.download_button("💾 导出回测 CSV", _df.to_csv(index=False).encode("utf-8-sig"),
+                       file_name=f"多维回测_{side}_第{_ball}球_{_n}期.csv",
+                       mime="text/csv", key="mdbt_dl")
+
+
 def render_algo_bt(df_data, embedded=False):
     if embedded:
         st.subheader("🧪 属性投票算法（可回测 · 逐期可查）")
@@ -18248,7 +18325,7 @@ def render_maintenance(df_data):
 _ALL_PAGES = [
     "📊 主控台", "📐 多维分析", "🔗 深度联动", "🧠 AI推演",
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
-    "🤖 全自动智能分析", "🧩 多源合并", "🔬 研究中心",
+    "🤖 全自动智能分析", "🧩 多源合并", "📐 多维回测", "🔬 研究中心",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
     "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🧮 属性交叉", "🎯 三关优化", "📊 全源回测", "🛠️ 维护使者",
     "💰 财务系统",
@@ -19279,6 +19356,8 @@ def main_app():
         render_maintenance(df_data)
     elif page == "🧩 多源合并":
         render_multi_merge(df_data)
+    elif page == "📐 多维回测":
+        render_md_backtest(df_data)
     elif page == "🎯 全源综合":
         render_unified_calc(df_data)
     elif page == "🎯 单球推演":
