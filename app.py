@@ -16126,9 +16126,7 @@ def render_multi_merge(df_data):
     # 预测区 · 逐球最终候选（已开奖→实际号高亮；未开奖→注明本期未开奖）
     _t_idx0 = per.index(target) if target in per else -1
     _drawn0 = _t_idx0 >= 0
-    st.markdown("#### 🎯 预测区 · 最终候选（按交集分）")
-    st.caption("未开奖的期：显示候选；已开奖的期：实际开出的号用 ★ 绿底标出，"
-               "命中/未中一目了然。")
+    st.caption("候选按交集分排序；未开奖→注明“本期未开奖”，已开奖→实际号 ★ 绿底标出。")
     import re as _re8
     import html as _hm6
     for _r_now0 in rows:
