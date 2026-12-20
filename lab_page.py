@@ -3848,6 +3848,7 @@ def _exp_attr_fusion(loader):
         acc_num = {}
         acc_val = []
         _ZOD2 = _ZOD
+        _rk_vals = {}
         for _a in multi_attrs:
             _tseq = [_attr_of(data[i], tb, _a, zodiac, zattrs, amap) or ""
                      for i in range(n)]
@@ -3863,6 +3864,7 @@ def _exp_attr_fusion(loader):
                                      / (_tt + 0.5 * len(_uni)))
             _kk2 = int(_kmap.get(_a, int(kk)))
             _rk = sorted(_sc.items(), key=lambda z: -z[1])[:_kk2]
+            _rk_vals[_a] = [v for v, _ in _rk]
             _mx = max(_sc.values()) if _sc else 0.0
             _w = {v: _m.exp(s - _mx) for v, s in _sc.items()}
             _wt = sum(_w.values()) or 1.0
@@ -3944,16 +3946,14 @@ def _exp_attr_fusion(loader):
                 _joint_top = [x for x, _ in sorted(_js.items(),
                                                    key=lambda z: -z[1])][:int(_final_n)]
             # 支持度 / 交集（用各属性的推荐值集合）
+            # 票数口径：严格按页面显示的推荐清单(_rk_vals)统计，不用融合概率
             _sets_pa = {}
             for _a9 in (multi_attrs or []):
-                _pp9 = _probs_all.get(_a9)
-                if not _pp9:
+                _vs9 = _rk_vals.get(_a9) or []
+                if not _vs9:
                     continue
-                _k9 = int(_kmap.get(_a9, 2))
-                _top9 = [v for v, _ in sorted(_pp9.items(),
-                                              key=lambda z: -z[1])][:_k9]
                 _sets_pa[_a9] = {x for x in range(lo, hi + 1)
-                                 if _num_attr2(x, _a9) in _top9}
+                                 if _num_attr2(x, _a9) in _vs9}
             _support = {}
             for _s9 in _sets_pa.values():
                 for _x9 in _s9:
