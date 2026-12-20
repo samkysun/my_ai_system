@@ -16274,8 +16274,9 @@ def render_fusion_cross(df_data):
         with st.spinner("计算中…"):
             for _b in range(1, 7):
                 _lo, _hi = fc.BALL_RANGE[_b]
-                _out = fc.panel_lists_v2(_lpm, _dm, _zm, _zam, _amm, _im, _b,
-                                          list(fc.CFG), fc.CFG, 1)
+                _out = fc.panel_lists(_lpm, _dm, _zm, _zam, _amm, _im, _b,
+                                      list(fc.CFG), fc.CFG, "生肖",
+                                      int(st.session_state.get("lab_q_depth", 1)))
                 _v = {}
                 for _a, _vals in _out.items():
                     for _x in range(_lo, _hi + 1):
@@ -16380,8 +16381,9 @@ def render_fusion_cross(df_data):
         _amq2 = _lpq._load_attr_map(_loader2)
         _perq = [p0 for p0, _ in _dq]
         _iq = _perq.index(base) if base in _perq else len(_perq) - 1
-        _outq = fc.panel_lists_v2(_lpq, _dq, _zq2, _zaq2, _amq2, _iq, ball,
-                                  list(fc.CFG), fc.CFG, 1)
+        _outq = fc.panel_lists(_lpq, _dq, _zq2, _zaq2, _amq2, _iq, ball,
+                               list(fc.CFG), fc.CFG, "生肖",
+                               int(st.session_state.get("lab_q_depth", 1)))
         _vq = {}
         for _a, _vals in _outq.items():
             for _x in range(lo, hi + 1):
