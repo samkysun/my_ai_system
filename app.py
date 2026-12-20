@@ -14152,6 +14152,8 @@ def _uni_multi_detail(side, base_period, target, ball, pool):
                         rules.add(x)
                     if thr_ref and n >= thr_ref:
                         meta.setdefault("ref", set()).add(x)
+                        meta.setdefault("refc", {}).setdefault(x, 0)
+                        meta["refc"][x] = meta["refc"].get(x, 0) + 1
     return cnt, rules, meta
 
 
@@ -16398,6 +16400,9 @@ def render_md_backtest(df_data):
             _blocks = []
         _ref_set = set((_meta.get("ref") or set()))
         _ref_disp = _ref_set - set(_rules)
+        _refc = _meta.get("refc") or {}
+        _ref_disp_sorted = sorted(_ref_disp, key=lambda x: (-int(_refc.get(x, 0)), x))
+        _ref_txt = "、".join(f"{x:02d}({int(_refc.get(x, 0))}次)" for x in _ref_disp_sorted) or "—"
         if _act is not None:
             _killed = _act in set(_rules)
             _tot += 1
@@ -16410,7 +16415,7 @@ def render_md_backtest(df_data):
         _rows.append({
             "期号": _target,
             "必杀": "、".join(f"{x:02d}" for x in sorted(_rules)) or "无",
-            "参考杀": "、".join(f"{x:02d}" for x in sorted(_ref_disp)) or "—",
+            "参考杀": _ref_txt,
             "实际": f"{_act:02d}" if _act is not None else "未开奖",
             "结果": _res_txt,
             "触发行数": _meta.get("n", 0),
@@ -16426,14 +16431,14 @@ def render_md_backtest(df_data):
             + (f"<div>实际开奖：<b>{_act:02d}</b>　必杀号："
                f"{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_rules)) or '无')}"
                f"　结果：{_res_txt}"
-               f"　<span style='color:#8a6d00'>参考杀："
-               f"{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_ref_disp)) or '—')}</span></div>"
+               f"　<span style='color:#8a6d00'>参考杀（按被杀次数）："
+               f"{_hmd.escape(_ref_txt)}</span></div>"
                if _act is not None else
                f"<div>实际开奖：未开奖　必杀号："
                f"{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_rules)) or '无')}"
                f"　结果：未开奖"
-               f"　<span style='color:#8a6d00'>参考杀："
-               f"{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_ref_disp)) or '—')}</span></div>"))
+               f"　<span style='color:#8a6d00'>参考杀（按被杀次数）："
+               f"{_hmd.escape(_ref_txt)}</span></div>"))
         _av = _bt_actual_values(_act) if _act is not None else {}
         for _blk in _blocks:
             _attr = _blk.get("attr", "")
