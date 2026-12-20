@@ -16333,17 +16333,14 @@ def render_fusion_cross(df_data):
         _all = {}
         with st.spinner("按属性融合口径生成…"):
             for _bb in range(1, 8):
-                _bmap = {}
-                _lo9, _hi9 = fc.BALL_RANGE.get(_bb, (1, 49))
-                for _a9 in _ta_sel:
-                    try:
-                        _bmap[_a9] = fc.attr_picks(
-                            _d6, _idx6, _bb, _a9, int(fc.CFG[_a9]),
-                            int(st.session_state.get("lab_q_depth", 1)),
-                            _lo9, _hi9, _z6, _za6, _am6)
-                    except Exception:
-                        _bmap[_a9] = []
-                _all[_bb] = _bmap
+                try:
+                    _all[_bb] = fc.panel_lists(
+                        _lpp, _d6, _z6, _za6, _am6, _idx6, _bb,
+                        list(fc.CFG), fc.CFG, "生肖",
+                        int(st.session_state.get("lab_q_depth", 1)),
+                        dim_attrs=_ta_sel)
+                except Exception:
+                    _all[_bb] = {a: [] for a in fc.CFG}
         st.session_state[_gen_key] = _all
     _BL = st.session_state.get(_gen_key)
     if _BL:
@@ -16491,6 +16488,23 @@ def render_fusion_cross(df_data):
                    "（与属性融合页括号票数同口径：每属性自身序列取前k；"
                    "3模 已修正为 尾数%3，与“3余X”一致后计入）")
         st.dataframe(_df2, use_container_width=True, hide_index=True, height=420)
+        with st.expander("🔍 查某号码：逐属性推荐/杀明细（可核对）", expanded=False):
+            _qnum = st.number_input("要查的号码", int(lo), int(hi),
+                                    int(lo), 1, key="fc_qnum")
+            _qd = []
+            _qr = _qk = 0
+            for _a3, _v3 in _vals.items():
+                _val3 = fc.num_attr(int(_qnum), _a3, _zrow2, _bn2, _z2, _am2)
+                _ok3 = _val3 in _v3
+                _qr += int(_ok3)
+                _qk += int(not _ok3)
+                _qd.append({"属性": _a3, "该号属性值": _val3,
+                            "页面推荐值": "、".join(_v3),
+                            "结果": "推荐" if _ok3 else "杀"})
+            st.markdown(f"**{int(_qnum):02d} 号：推荐 {_qr} 次 / 杀 {_qk} 次**"
+                        f"（共 {len(_vals)} 个属性）")
+            st.dataframe(pd.DataFrame(_qd), use_container_width=True,
+                         hide_index=True, height=360)
         _top3 = _df2.head(3).to_dict("records")
         st.info("第一眼结论：最突出 **" + _top3[0]["号码"] +
                 f"**（推荐 {_top3[0]['推荐次数']} / 杀 {_top3[0]['杀次数']}）；"
