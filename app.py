@@ -17473,6 +17473,32 @@ def render_global6():
         st.caption(f"三中三复式注数 C({len(_pk)},3) = {_comb(len(_pk),3)} 注（赔率 655）")
 
     st.divider()
+    st.markdown("#### 💰 收益测算（复式注数 C(n,3)）")
+    from math import comb as _cb
+    _odds = st.number_input("赔率（倍）", 1.0, 100000.0, 655.0, 1.0, key="g6_odds")
+    _mode = st.radio("赔付方式", ["每中1个组合赔1注（中4个=4注）", "只赔1注（中4个仍1注）"],
+                     key="g6_paymode")
+    _with7 = st.checkbox("含特码（7个开奖号都算）", value=True, key="g6_with7")
+    _K = 7 if _with7 else 6
+    _rows_ev = []
+    for _n in range(3, 16):
+        _c = _cb(_n, 3)
+        _tot = _cb(49, _K)
+        _p3 = sum(_cb(_n, h) * _cb(49 - _n, _K - h) for h in range(3, _K + 1)) / _tot
+        # 期望中奖注数（每个 C(n,3) 组合各自独立，p= C(K,3)/C(49,3)）
+        _p1 = _cb(_K, 3) / _cb(49, 3)
+        _exp_tickets = _c * _p1 if _mode.startswith("每中") else _p3
+        _ev = _exp_tickets * _odds - _c
+        _rows_ev.append({"选号数 n": _n, "注数 C(n,3)": _c,
+                         "≥3个概率": f"{_p3*100:.2f}%",
+                         "期望盈亏": f"{_ev:+.1f} 注",
+                         "盈亏平衡赔率": f"{_c/_exp_tickets:,.0f}" if _exp_tickets else "—"})
+    st.dataframe(pd.DataFrame(_rows_ev), use_container_width=True, hide_index=True)
+    st.caption("注：赔付方式为“每中组合赔1注”时，期望≈C(n,3)×(赔率×C(K,3)/C(49,3)−1)；"
+               "“只赔1注”时按 ≥3 个概率算。含特码时 655 倍 > 公平赔率 526，长期为正；"
+               "只算正码时公平赔率约 921，655 倍为负。")
+
+    st.divider()
     st.markdown("#### 逐期回测")
     b1, b2 = st.columns(2)
     with b1:
