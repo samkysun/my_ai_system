@@ -4956,6 +4956,32 @@ def render_multi_analysis(df_data):
 
         raw_text = st.session_state.multi_result_text
         clean_text = raw_text.replace(chr(92) + 'n', chr(10)).replace(chr(92) + 'r', '')
+        # ===== 🤖 自动算号：必杀号 / 参考杀（按被杀次数）=====
+        try:
+            _P7m = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43),
+                    5: (15, 47), 6: (22, 49), 7: (1, 49)}
+            _poolm = (_P7m.get(int(ball_num), (1, 49))
+                      if selected_file_type == "升序全套" else (1, 49))
+            _m_rules, _m_ref, _m_lines, _m_blocks = _md_annotate_text(clean_text, _poolm)
+            st.markdown("#### 🤖 自动算号（按死规则）")
+            st.markdown(
+                f"**对象期 {selected_period}（基准 {_base_m}）｜{selected_file_type}｜{ball_str}**"
+                f"　<span style='color:#b00020;font-weight:bold'>必杀号："
+                f"{'、'.join(f'{x:02d}' for x in sorted(_m_rules)) or '无'}</span>")
+            _ref_sorted = sorted(_m_ref.items(), key=lambda z: (-z[1], z[0]))[:8]
+            st.markdown("　<span style='color:#8a6d00'>参考杀（按被杀次数）："
+                        + ("、".join(f"{x:02d}({c}次)" for x, c in _ref_sorted) or "无")
+                        + "</span>", unsafe_allow_html=True)
+            with st.expander(f"📜 符合规则的触发行（{len(_m_lines)} 条，逐条注明杀号）",
+                             expanded=False):
+                for _attr, _trg, _tag, _kn in _m_lines:
+                    _kns = "、".join(f"{x:02d}" for x in _kn) or "—"
+                    st.markdown(
+                        f"**{_tag}｜{_attr}**　行{_trg.get('row')}（{_trg.get('n')}行）"
+                        f"　上:{_trg.get('up')} 下:{_trg.get('down')}"
+                        f"　→ 杀号：{_kns}")
+        except Exception as _em:
+            st.caption(f"自动算号失败：{_em}")
 
         # 字体样式由全局 CSS 统一控制
         # key 跟内容走：内容一变，输入框就重建，才能显示新追加的结果
@@ -16326,6 +16352,59 @@ def _md_full_blocks(side, base, target, ball, attrs=None):
             blocks.extend(_parse_multi_blocks(
                 f"========={target}期{side}-{a0}{ball}球=======\n" + t0))
     return blocks
+
+
+def _md_annotate_text(raw_text, pool):
+    """解析多维报告文本 → 按死规则自动算 必杀号 / 参考杀(按次数) / 逐条杀号"""
+    blocks = _parse_multi_blocks(raw_text)
+    rules = set()
+    refc = {}
+    lines = []
+    for blk in blocks:
+        attr = blk.get("attr", "")
+        if attr in ("门数", "段数"):
+            continue
+        kill_thr = _UNI_KILL_RULES.get(attr)
+        if kill_thr is None and ("相生" in attr or "相克" in attr):
+            kill_thr = 15
+        ref_thr = _UNI_REF_RULES.get(attr)
+        if ref_thr is None and ("相生" in attr or "相克" in attr):
+            ref_thr = 12
+        for trg in (blk.get("triggers") or []):
+            n = int(trg.get("n") or 0)
+            tag = None
+            if kill_thr is not None and n >= kill_thr:
+                tag = "必杀"
+            elif ref_thr is not None and n >= ref_thr:
+                tag = "参考杀"
+            if attr in ("生肖", "尾数", "数字合"):
+                if not (n >= 5 or bool(trg.get("self"))
+                        or int(trg.get("near") or 0) >= 4):
+                    continue
+                if tag is None:
+                    tag = "触发行"
+            if tag is None:
+                continue
+            try:
+                toks = _bt_kill_tokens(trg)
+            except Exception:
+                toks = []
+            kn = []
+            for x in range(pool[0], pool[1] + 1):
+                try:
+                    bad, _ = _bt_judge(attr, toks, _bt_actual_values(x))
+                except Exception:
+                    bad = False
+                if bad:
+                    kn.append(x)
+            if tag == "必杀":
+                rules.update(kn)
+            elif tag == "参考杀":
+                for x in kn:
+                    refc[x] = refc.get(x, 0) + 1
+            lines.append((attr, trg, tag, kn))
+    ref = {x: v for x, v in refc.items() if x not in rules}
+    return rules, ref, lines, blocks
 
 
 def render_md_backtest(df_data):
