@@ -16430,10 +16430,18 @@ def render_fusion_cross(df_data):
         _newtxt = "\n".join(_lines)
         st.session_state["fc_list_txt"] = _newtxt
         st.session_state["fc_list_area"] = _newtxt   # 同时更新控件值，否则控件仍显示旧内容
+        st.session_state["fc_list_prov"] = f"{target}|{ball}"
         st.rerun()
     _txt = st.text_area("推荐清单（每行一个属性）", value=_txt_def, height=240,
                         key="fc_list_area")
-    st.caption(f"当前文本框对应：对象期 {target}（基准 {base}）· 第{ball}球")
+    _prov = st.session_state.get("fc_list_prov", "")
+    _cur = f"{target}|{ball}"
+    if _prov and _prov != _cur:
+        st.warning("⚠️ 文本框里还是旧清单（" + _prov.replace("|", " · 第") + "球），"
+                   "与上面选择的对象期/球位不一致！请先点「📥 载入当前球位」重新生成，"
+                   "否则抵消表算的是旧期数据。")
+    st.caption(("当前文本框来源：" + _prov.replace("|", "（基准对应）· 第") + "球")
+               if _prov else f"当前文本框对应：对象期 {target}（基准 {base}）· 第{ball}球")
     if st.button("📊 计算抵消表", key=f"fc_list_go_{ball}"):
         st.session_state["fc_list_txt"] = _txt
         _vals = {}
