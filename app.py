@@ -16464,6 +16464,13 @@ def render_md_backtest(df_data):
                     _tagT = "【参考杀】"
                 else:
                     _tagT = "【触发行】"
+                # 只保留符合规则的触发行：必杀/参考杀；生肖/尾数/数字合另按记录规则
+                if _attr in ("生肖", "尾数", "数字合"):
+                    if not (_nnT >= 5 or bool(_trg.get("self"))
+                            or int(_trg.get("near") or 0) >= 4):
+                        continue
+                elif _tagT == "【触发行】":
+                    continue
                 _line = (f"{_tagT}触发行：{_trg.get('ball')}球 行{_trg.get('row')}"
                          f"({_trg.get('n')}行): 上:{_trg.get('up')} "
                          f"(匹配:{_trg.get('match')}) 下:{_trg.get('down')}"
