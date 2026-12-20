@@ -16121,7 +16121,7 @@ _MM_CFG = {
         "多维剩余": {"fn": "_uni_multi_detail", "scan_ball": "1~7 全部球列",
                      "kill_union": "多维必杀号 ∪ 被杀次数>7", "weight": 1},
     },
-    "exclude": ["10不中", "多维杀号", "手填绝杀"],
+    "exclude": ["10不中", "多维杀号", "手填绝杀", "不在杀号剩余内（升序）"],
     "multi_gt": 7,
     "score": "交集分 = 单球剩余 + 融合前20 + 频率39 + 杀号剩余 + 多维剩余 各 1 分（满分 5）",
     "sort": ["交集分 降序", "融合票数 降序", "号码 升序"],
@@ -16149,7 +16149,7 @@ def render_multi_merge(df_data):
             "1. 选方向（升序/按序）、基准期 → 预测下一期；\n"
             "2. 1~7 球各自取号码池；\n"
             "3. 5 个来源各自出一份清单：单球剩余 / 融合前20 / 频率39 / 杀号剩余 / 多维剩余；\n"
-            "4. 剔除：10不中、多维杀号（多维必杀号 ∪ 被杀次数>7）、手填绝杀；\n"
+            "4. 剔除：10不中、多维杀号（多维必杀号 ∪ 被杀次数>7）、手填绝杀、杀号剩余外的号（升序）；\n"
             "5. 对剩余号码算**交集分**（命中几个来源得几分，满分 5）；\n"
             "6. 按 交集分→融合票数→号码 排序；括号里就是交集分，★=实际开奖号。\n\n"
             "**多维死规则**：生肖≥5 / 尾数≥5 / 数字五行≥7 / 颜色肖·波色·福禄寿·大小肖≥12 / "
@@ -16232,7 +16232,8 @@ def render_multi_merge(df_data):
             # 绝杀（手填 + 多维必杀）
             _manual_kill = {x for x in range(lo, hi + 1)
                             if kills_tok and _mm_killed_by(kills_tok, x, zr, bn, zod, am)}
-            _excl = N10 | _mkill | _manual_kill
+            _d_out = set(range(lo, hi + 1)) - set(D)   # 不在「杀号剩余」里的，视为被冷号层杀
+            _excl = N10 | _mkill | _manual_kill | _d_out
             cand = [x for x in sorted(A) if x not in _excl]
             _sc = {}
             for x in cand:
@@ -16257,7 +16258,7 @@ def render_multi_merge(df_data):
             })
     st.markdown(f"### 对象期 {target}（基准 {base}）· {side}")
     st.caption("交集分 = 单球剩余/融合前20/频率39/杀号剩余/多维剩余 各 1 分（共 5 分）。"
-               "剔除：10不中 / 手填绝杀 / 多维杀号（多维必杀号 ∪ 被杀>7次 的数字）。")
+               "剔除：10不中 / 手填绝杀 / 多维杀号（多维必杀号 ∪ 被杀>7次）/ 不在杀号剩余内（升序）。")
     st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     # 预测区 · 逐球最终候选（已开奖→实际号高亮；未开奖→注明本期未开奖）
     _t_idx0 = per.index(target) if target in per else -1
@@ -16378,7 +16379,8 @@ def render_multi_merge(df_data):
                 _F_i = set(range(_lo, _hi + 1)) - _mkill_i
                 _manual = {x for x in range(_lo, _hi + 1)
                            if kills_tok and _mm_killed_by(kills_tok, x, _zr_i, _bn_i, zod, am)}
-                _excl_i = _N10 | _mkill_i | _manual
+                _d_out_i = set(range(_lo, _hi + 1)) - set(_D)
+                _excl_i = _N10 | _mkill_i | _manual | _d_out_i
                 _cand_i = [x for x in sorted(_A) if x not in _excl_i]
                 _act_i = int(data[_i + 1][1][int(_bt_ball) - 1])
                 _sc_i = {}
