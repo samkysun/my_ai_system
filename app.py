@@ -16329,7 +16329,9 @@ def render_md_backtest(df_data):
             "- 颜色肖/波色/福禄寿/大小肖 ≥12 行、物象/四宝/方位 ≥10 行\n"
             "- 各类相生/相克 ≥15 行\n"
             "- 门数/段数 不参与杀号\n"
-            "- 未达门槛只列触发行，不构成必杀")
+            "- 未达门槛只列触发行，不构成必杀\n"
+            "- **记录规则**：生肖/尾数/数字合 的触发行，行数必须 ≥5 才列出；"
+            "例外：该条为「自身匹配」或「近4期一致」也照样列出")
     _MD_DEF_ATTRS = ["波单双", "阴阳天地", "方位", "尾五行", "波色",
                      "生肖五行相克", "数字五行相克", "尾五行相生", "尾五行相克",
                      "生肖五行与数字五行相生", "数字五行与生肖五行相生",
@@ -16407,6 +16409,14 @@ def render_md_backtest(df_data):
             _detail_html.append(
                 "<div style='font-size:12px'>【基准行排列】" + _hmd.escape(str(_bs)) + "</div>")
             for _trg in (_blk.get("triggers") or []):
+                # 记录规则：生肖/尾数/数字合 触发行数需 ≥5；
+                # 例外：自身匹配、或近4期一致（near≥4）也记录
+                if _attr in ("生肖", "尾数", "数字合"):
+                    _nn = int(_trg.get("n") or 0)
+                    _self_t = bool(_trg.get("self"))
+                    _near_t = int(_trg.get("near") or 0)
+                    if not (_nn >= 5 or _self_t or _near_t >= 4):
+                        continue
                 try:
                     _toks = _bt_kill_tokens(_trg)
                     _bad, _ = _bt_judge(_attr, _toks, _av)
