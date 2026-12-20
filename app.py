@@ -15995,6 +15995,141 @@ _QUAD_STATS = [
 # =====================================================================
 #  🧪 算法回测：属性投票（可选动态剔除弱属性）→ 逐期结果
 # =====================================================================
+# =====================================================================
+#  🧩 多源合并：单球推演主导，交集越多越排前；绝杀/10不中一律剔除
+# =====================================================================
+def _mm_parse_kills(txt, amap):
+    """把“南肖、红波、蓝波”解析成要杀的值（按属性名匹配）"""
+    import re as _re
+    items = [x.strip() for x in _re.split(r"[、,，/\s]+", txt or "") if x.strip()]
+    ATTR_LOOK = ["生肖", "方位", "波色", "数字五行", "尾五行", "生肖五行",
+                 "颜色肖", "大小肖", "福禄寿", "阴阳天地", "门数", "段数",
+                 "波单双", "物象", "四宝", "尾数", "3模", "数字合"]
+    out = []
+    for t in items:
+        core = t.replace("肖", "").replace("号", "").replace("尾", "")
+        out.append((t, core))
+    return out
+
+
+def _mm_killed_by(tokens, x, zr, bn, zod, am):
+    """x 的属性值是否命中绝杀词（如 南、红波、蓝波、马、1门…）"""
+    import fusion_cross as fc
+    for raw, core in tokens:
+        for a in ("生肖", "方位", "波色", "数字五行", "尾五行", "生肖五行",
+                  "颜色肖", "大小肖", "福禄寿", "阴阳天地", "门数", "段数",
+                  "波单双", "物象", "四宝", "尾数", "3模", "数字合"):
+            v = str(fc.num_attr(x, a, zr, bn, zod, am) or "")
+            if v and (v == raw or v == core or v.replace("波", "") == core
+                      or v.replace("肖", "") == core or v.replace("门", "") == core
+                      or v.replace("段", "") == core or v.replace("合", "") == core):
+                return True
+    return False
+
+
+def render_multi_merge(df_data):
+    from collections import Counter as _Cnt
+    import lab_page
+    import fusion_cross as fc
+    st.title("🧩 多源合并（单球推演主导）")
+    st.caption("候选以「单球推演·最终剩余」为主；再与 属性融合 / 频率39 / 杀号剩余 / 多维剩余 "
+               "取交集，交集越多排越前。10不中 与 绝杀（规则必杀+手填绝杀）一律剔除。")
+    c1, c2, c3 = st.columns([1, 1, 1])
+    with c1:
+        side = st.radio("方向", ["升序", "按序"], horizontal=True, key="mm_side")
+    data = _uni_rows_data(side)[1]
+    per = [p for p, _ in data]
+    with c2:
+        base = st.selectbox("基准期（预测下一期）", list(reversed(per[-100:])),
+                            index=0, key="mm_base")
+    with c3:
+        st.write("")
+        go = st.button("🚀 计算多源合并", type="primary", use_container_width=True,
+                       key="mm_go")
+    kill_txt = st.text_input("绝杀（可选，逗号/顿号分隔；如：南肖、红波、蓝波）",
+                             value="", key="mm_kill")
+    if not go:
+        return
+    idx = per.index(base)
+    target = per[idx + 1] if idx + 1 < len(per) else str(int(str(base)) + 1)
+    zod = {r[0]: r[1:8] for r in (lab_page._load_zodiac({"load_excel_data": load_excel_data}) or [])}
+    za = lab_page._load_zodiac_attrs({"load_excel_data": load_excel_data})
+    am = lab_page._load_attr_map({"load_excel_data": load_excel_data}) or {}
+    zr = zod.get(base) or []
+    bn = list(data[idx][1])
+    kills_tok = _mm_parse_kills(kill_txt, am)
+    freq39, _fc39 = _fx_freq_picks(data, 1000, 39)
+    freq39 = set(freq39)
+    rows = []
+    with st.spinner("多源合并计算中（约 30~60 秒）…"):
+        for ball in range(1, 8):
+            pool = _UNI_P.get(ball, (1, 49)) if side == "升序" else (1, 49)
+            lo, hi = pool
+            try:
+                r = _uni_compute(side, base, [ball], hard_thresh="RULES",
+                                 basis="F1234", per_ball_n="AUTO", cold_kill="PB")
+                d = (r.get("balls") or {}).get(ball) or {}
+            except Exception:
+                d = {}
+            A = set(d.get("rem") or [])
+            N10 = set(d.get("N") or [])
+            D = _uni_kill_remaining(side, base, ball, pool) if side == "升序" else set(range(lo, hi + 1))
+            try:
+                _mc, _mrules, _mmeta = _uni_multi_detail(side, base, target, ball, pool)
+            except Exception:
+                _mrules, _mmeta = set(), {}
+            F = set(range(lo, hi + 1)) - set(_mrules)
+            # 属性融合（票数）——只用页面清单口径
+            try:
+                _fout = fc.panel_lists(lab_page, data, zod, za, am, idx, ball,
+                                       list(fc.CFG), fc.CFG, "生肖",
+                                       int(st.session_state.get("lab_q_depth", 1)))
+                _fv = _Cnt()
+                for _a, _vals in _fout.items():
+                    for _x in range(lo, hi + 1):
+                        if fc.num_attr(_x, _a, zr, bn, zod, am) in _vals:
+                            _fv[_x] += 1
+                B = set(sorted((_x for _x in range(lo, hi + 1) if _fv.get(_x, 0) > 0),
+                               key=lambda _x: (-_fv.get(_x, 0), _x))[:20])
+            except Exception:
+                B, _fv = set(), {}
+            # 绝杀（手填 + 多维必杀）
+            _manual_kill = {x for x in range(lo, hi + 1)
+                            if kills_tok and _mm_killed_by(kills_tok, x, zr, bn, zod, am)}
+            _excl = N10 | set(_mrules) | _manual_kill
+            cand = [x for x in sorted(A) if x not in _excl]
+            _sc = {}
+            for x in cand:
+                s = (2 if x in A else 0) + (2 if x in B else 0) + (1 if x in freq39 else 0) \
+                    + (2 if x in D else 0) + (2 if x in F else 0)
+                _sc[x] = s
+            _order = sorted(cand, key=lambda x: (-_sc[x], -int(_fv.get(x, 0)), x))
+            rows.append({
+                "球位": f"第{ball}球",
+                "最终候选（交集多→少）": "、".join(f"{x:02d}({_sc[x]})" for x in _order) or "（无）",
+                "候选数": len(_order),
+                "单球剩余": "、".join(f"{x:02d}" for x in sorted(A)) or "—",
+                "融合前20": "、".join(f"{x:02d}" for x in sorted(B)) or "—",
+                "频率39∩池": "、".join(f"{x:02d}" for x in sorted(freq39 & set(range(lo, hi + 1)))) or "—",
+                "杀号剩余": "、".join(f"{x:02d}" for x in sorted(D)) or "—",
+                "多维必杀": "、".join(f"{x:02d}" for x in sorted(_mrules)) or "—",
+                "10不中": "、".join(f"{x:02d}" for x in sorted(N10)) or "—",
+                "绝杀剔除": "、".join(f"{x:02d}" for x in sorted(_manual_kill)) or "—",
+                "最终号码": "、".join(f"{x:02d}" for x in _order) or "（无）",
+            })
+    st.markdown(f"### 对象期 {target}（基准 {base}）· {side}")
+    st.caption("排序分 = 单球剩余×2 + 融合前20×2 + 频率39×1 + 杀号剩余×2 + 多维剩余×2；"
+               "10不中/多维必杀/手填绝杀 → 直接剔除。")
+    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    # 逐球摘要
+    for r in rows:
+        if r["最终号码"] != "（无）":
+            st.success(f"**{r['球位']}** 最终候选：{r['最终号码']}")
+    txt = "\n".join(f"{r['球位']}：" + r["最终号码"] for r in rows)
+    st.download_button("💾 保存结果（TXT）", txt.encode("utf-8-sig"),
+                       file_name=f"多源合并_{target}.txt", mime="text/plain", key="mm_dl")
+
+
 def render_algo_bt(df_data, embedded=False):
     if embedded:
         st.subheader("🧪 属性投票算法（可回测 · 逐期可查）")
@@ -17954,7 +18089,7 @@ def render_maintenance(df_data):
 _ALL_PAGES = [
     "📊 主控台", "📐 多维分析", "🔗 深度联动", "🧠 AI推演",
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
-    "🤖 全自动智能分析", "🔬 研究中心",
+    "🤖 全自动智能分析", "🧩 多源合并", "🔬 研究中心",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
     "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🧮 属性交叉", "🎯 三关优化", "📊 全源回测", "🛠️ 维护使者",
     "💰 财务系统",
@@ -18983,6 +19118,8 @@ def main_app():
         render_kill_page()
     elif page == "🛠️ 维护使者":
         render_maintenance(df_data)
+    elif page == "🧩 多源合并":
+        render_multi_merge(df_data)
     elif page == "🎯 全源综合":
         render_unified_calc(df_data)
     elif page == "🎯 单球推演":
