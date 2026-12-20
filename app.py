@@ -4226,6 +4226,31 @@ def render_multi_analysis(df_data):
         _abt = str(st.session_state.get("all_balls_text") or "")
         if _abt:
             _ord2 = ("升序" if selected_file_type == "升序全套" else "按序")
+            # 各球位分开的总统计（被杀次数由多到少）
+            try:
+                import pandas as _pdz_t
+                _btally = _md_tally(_abt, _ord2)
+                _trows = []
+                for _bb in sorted(_btally):
+                    _bd = _btally[_bb]
+                    _items = sorted(_bd["tot"].items(), key=lambda z: (-z[1], z[0]))
+                    _rd = sorted(((x, c) for x, c in _bd["refc"].items()
+                                  if x not in _bd["rules"]),
+                                 key=lambda z: (-z[1], z[0]))
+                    _trows.append({
+                        "球位": f"第{_bb}球",
+                        "被杀次数总统计（由多到少）":
+                            "、".join(f"{x:02d}({c}次)" for x, c in _items) or "无",
+                        "必杀号": "、".join(f"{x:02d}" for x in sorted(_bd["rules"])) or "无",
+                        "参考杀（按次数）":
+                            "、".join(f"{x:02d}({c}次)" for x, c in _rd) or "无",
+                    })
+                if _trows:
+                    st.markdown("#### 📊 各球位 · 被杀次数总统计（按球位分开）")
+                    st.dataframe(_pdz_t.DataFrame(_trows), use_container_width=True,
+                                 hide_index=True)
+            except Exception as _et:
+                st.caption(f"球位总统计失败：{_et}")
             _chunks = re.split(r"【第(\d)球】", _abt)
 
             def _push_balls(_source, _label):
