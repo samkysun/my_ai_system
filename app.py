@@ -16160,6 +16160,95 @@ def render_multi_merge(df_data):
     except Exception:
         pass
 
+    # ================= 逐期回测（高亮测中的号码） =================
+    st.divider()
+    st.markdown("#### 📉 逐期回测（逐期高亮实际号）")
+    bc1, bc2, bc3 = st.columns(3)
+    with bc1:
+        _bt_ball = st.selectbox("回测球位", list(range(1, 8)), index=0, key="mm_bt_ball")
+    with bc2:
+        _bt_n = st.selectbox("回测期数", [10, 20, 30, 50], index=1, key="mm_bt_n")
+    with bc3:
+        st.write("")
+        _bt_go = st.button("▶ 开始逐期回测", use_container_width=True, key="mm_bt_go")
+    if _bt_go:
+        _lo, _hi = _P7.get(int(_bt_ball), (1, 49))
+        _rows_bt = []
+        _hit = 0
+        with st.spinner(f"回测第{_bt_ball}球 {_bt_n} 期（每期约 5 秒）…"):
+            for _i in range(max(320, len(per) - int(_bt_n)), len(per) - 1):
+                _b_i = per[_i]
+                _t_i = per[_i + 1]
+                try:
+                    _r = _uni_compute(side, _b_i, [int(_bt_ball)], hard_thresh="RULES",
+                                      basis="F1234", per_ball_n="AUTO", cold_kill="PB")
+                    _dd = (_r.get("balls") or {}).get(int(_bt_ball)) or {}
+                except Exception:
+                    _dd = {}
+                _A = set(_dd.get("rem") or [])
+                _N10 = set(_dd.get("N") or [])
+                try:
+                    _D = _uni_kill_remaining(side, _b_i, int(_bt_ball), (_lo, _hi))
+                except Exception:
+                    _D = set(range(_lo, _hi + 1))
+                try:
+                    _mc, _mrules, _mm = _uni_multi_detail(side, _b_i, _t_i, int(_bt_ball), (_lo, _hi))
+                except Exception:
+                    _mrules = set()
+                _f39, _ = _fx_freq_picks(data[:_i + 1], 1000, 39)
+                _f39 = set(_f39)
+                _zr_i = zod.get(_b_i) or []
+                _bn_i = list(data[_i][1])
+                try:
+                    _out_i = fc.panel_lists(lab_page, data, zod, za, am, _i, int(_bt_ball),
+                                            list(fc.CFG), fc.CFG, "生肖", 1)
+                    _fv_i = _Cnt()
+                    for _a, _vals in _out_i.items():
+                        for _x in range(_lo, _hi + 1):
+                            if fc.num_attr(_x, _a, _zr_i, _bn_i, zod, am) in _vals:
+                                _fv_i[_x] += 1
+                    _B_i = set(sorted((_x for _x in range(_lo, _hi + 1) if _fv_i.get(_x, 0) > 0),
+                                      key=lambda _x: (-_fv_i.get(_x, 0), _x))[:20])
+                except Exception:
+                    _B_i, _fv_i = set(), {}
+                _F_i = set(range(_lo, _hi + 1)) - set(_mrules)
+                _manual = {x for x in range(_lo, _hi + 1)
+                           if kills_tok and _mm_killed_by(kills_tok, x, _zr_i, _bn_i, zod, am)}
+                _excl_i = _N10 | set(_mrules) | _manual
+                _cand_i = [x for x in sorted(_A) if x not in _excl_i]
+                _act_i = int(data[_i + 1][1][int(_bt_ball) - 1])
+                _sc_i = {}
+                for _x in _cand_i:
+                    _sc_i[_x] = (2 if _x in _A else 0) + (2 if _x in _B_i else 0)                         + (1 if _x in _f39 else 0) + (2 if _x in _D else 0) + (2 if _x in _F_i else 0)
+                _order_i = sorted(_cand_i, key=lambda _x: (-_sc_i[_x], -int(_fv_i.get(_x, 0)), _x))
+                _ok = _act_i in _order_i
+                _hit += int(_ok)
+                _rows_bt.append({
+                    "期号": _t_i,
+                    "候选（★=实际）": "、".join(
+                        (f"★{x:02d}" if x == _act_i else f"{x:02d}") for x in _order_i) or "（无）",
+                    "候选数": len(_order_i),
+                    "实际": f"{_act_i:02d}",
+                    "结果": "✅ 命中" if _ok else "❌ 未中",
+                })
+        _n_bt = len(_rows_bt)
+        st.markdown(f"**第{_bt_ball}球 · 逐期回测 {_n_bt} 期：命中 {_hit}/{_n_bt}"
+                    f" = {_hit/max(1,_n_bt)*100:.1f}%**")
+        _dfb = pd.DataFrame(_rows_bt)
+        try:
+            st.dataframe(_dfb.style.map(
+                lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                           if "✅" in str(v) else
+                           ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                            if "❌" in str(v) else "")),
+                subset=["结果"]),
+                use_container_width=True, hide_index=True, height=420)
+        except Exception:
+            st.dataframe(_dfb, use_container_width=True, hide_index=True)
+        st.download_button("💾 导出回测 CSV", _dfb.to_csv(index=False).encode("utf-8-sig"),
+                           file_name=f"多源合并回测_{side}_{_bt_ball}球_{_bt_n}期.csv",
+                           mime="text/csv", key="mm_bt_dl")
+
 
 def render_algo_bt(df_data, embedded=False):
     if embedded:
