@@ -4202,6 +4202,7 @@ def render_multi_analysis(df_data):
                     _t, _s, _in = _auto_run(
                         _tfa.replace(".csv", ""), _rowsa, _ball, show_attrs,
                         _ra, _fa, period=selected_period, order=_ord)
+                    _t = _md_annotate_report_text(_t, _ord)
                 except Exception as _e:
                     _t, _s = "", [("（异常）", 0, 0)]
                 _nb = sum(1 for l in _t.splitlines() if l.startswith("========="))
@@ -4269,6 +4270,8 @@ def render_multi_analysis(df_data):
                         _tf.replace(".csv", ""), _arows, ball_str, show_attrs, _ar, _af,
                         period=selected_period,
                         order=("升序" if selected_file_type == "升序全套" else "按序"))
+                    _atext = _md_annotate_report_text(
+                        _atext, "升序" if selected_file_type == "升序全套" else "按序")
                     st.session_state["auto_stats"] = _astat
                     st.session_state["auto_text"] = _atext
                     if _atext:
@@ -16352,6 +16355,84 @@ def _md_full_blocks(side, base, target, ball, attrs=None):
             blocks.extend(_parse_multi_blocks(
                 f"========={target}期{side}-{a0}{ball}球=======\n" + t0))
     return blocks
+
+
+def _md_annotate_report_text(text, side="升序"):
+    """把多维报告文本重排并自动算号：每块加 必杀号/参考杀（按次数），
+    每条触发行注明【必杀】/【参考杀】与杀号；不符合规则的不列。"""
+    blocks = _parse_multi_blocks(text)
+    if not blocks:
+        return text
+    _P = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43),
+          5: (15, 47), 6: (22, 49), 7: (1, 49)}
+    out = []
+    for blk in blocks:
+        attr = blk.get("attr", "")
+        if attr in ("门数", "段数"):
+            continue
+        ball = int(blk.get("ball") or 1)
+        order = blk.get("order") or side
+        pool = _P.get(ball, (1, 49)) if order == "升序" else (1, 49)
+        period = blk.get("period", "")
+        out.append(f"========={period}期{order}-{attr}{ball}球=======")
+        out.append("【基准行排列】" + str(blk.get("base") or ""))
+        kill_thr = _UNI_KILL_RULES.get(attr)
+        if kill_thr is None and ("相生" in attr or "相克" in attr):
+            kill_thr = 15
+        ref_thr = _UNI_REF_RULES.get(attr)
+        if ref_thr is None and ("相生" in attr or "相克" in attr):
+            ref_thr = 12
+        rules = set()
+        refc = {}
+        lines = []
+        for trg in (blk.get("triggers") or []):
+            n = int(trg.get("n") or 0)
+            tag = None
+            if kill_thr is not None and n >= kill_thr:
+                tag = "必杀"
+            elif ref_thr is not None and n >= ref_thr:
+                tag = "参考杀"
+            if attr in ("生肖", "尾数", "数字合"):
+                if not (n >= 5 or bool(trg.get("self"))
+                        or int(trg.get("near") or 0) >= 4):
+                    continue
+                if tag is None:
+                    tag = "触发行"
+            if tag is None:
+                continue
+            try:
+                toks = _bt_kill_tokens(trg)
+            except Exception:
+                toks = []
+            kn = []
+            for x in range(pool[0], pool[1] + 1):
+                try:
+                    bad, _ = _bt_judge(attr, toks, _bt_actual_values(x))
+                except Exception:
+                    bad = False
+                if bad:
+                    kn.append(x)
+            if tag == "必杀":
+                rules.update(kn)
+            elif tag == "参考杀":
+                for x in kn:
+                    refc[x] = refc.get(x, 0) + 1
+            lines.append((tag, trg, kn))
+        _refs = sorted(((x, c) for x, c in refc.items() if x not in rules),
+                       key=lambda z: (-z[1], z[0]))
+        if rules or _refs:
+            out.append("【必杀号】" + ("、".join(f"{x:02d}" for x in sorted(rules)) or "无")
+                       + "　【参考杀（按被杀次数）】"
+                       + ("、".join(f"{x:02d}({c}次)" for x, c in _refs) or "无"))
+        for tag, trg, kn in lines:
+            _line = (f"【{tag}】触发行：{trg.get('ball')}球 行{trg.get('row')}"
+                     f"({trg.get('n')}行): 上:{trg.get('up')} "
+                     f"(匹配:{trg.get('match')}) 下:{trg.get('down')}"
+                     + (f" (杀{trg.get('kill')})" if trg.get("kill") else "")
+                     + " → 杀号：" + ("、".join(f"{x:02d}" for x in kn) or "—"))
+            out.append(_line)
+        out.append("")
+    return "\n".join(out)
 
 
 def _md_annotate_text(raw_text, pool):
