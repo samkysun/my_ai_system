@@ -17377,6 +17377,143 @@ def render_rule_docs():
 """)
 
 
+# =====================================================================
+#  🎯 三中三 · 全局选号 + 逐期回测
+# =====================================================================
+def _g6_picks(scheme, n, data, zod, za, am, idx):
+    """返回该期按方案选出的 n 个全局号码（只用 idx 及之前的数据）"""
+    from collections import Counter as _C
+    import random as _rnd
+    BALLS = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43), 5: (15, 47), 6: (22, 49)}
+    ATTRS = list(fc.CFG)
+    zr = zod.get(data[idx][0]) or []
+    bn = list(data[idx][1])
+    if scheme == "C频率":
+        c = _C(int(r[1][k]) for r in data[max(0, idx - 200):idx] for k in range(7))
+        return [x for x, _ in c.most_common(int(n))]
+    if scheme == "E随机":
+        return _rnd.sample(range(1, 50), int(n))
+    agg = _C()
+    if scheme == "B属性票聚合":
+        hist = data[:idx + 1]
+        for b, (lo, hi) in BALLS.items():
+            for a in ATTRS:
+                s0 = [lab_page._attr_of(h, b, a, zod, za, am) or "" for h in hist]
+                pat = s0[idx]
+                if not pat:
+                    continue
+                cnt = _C()
+                for j in range(0, idx):
+                    if s0[j] == pat:
+                        cnt[s0[j + 1]] += 1
+                if not cnt:
+                    continue
+                uni = sorted({x for x in s0 if x})
+                tt = sum(cnt.values())
+                sc = {v: (cnt.get(v, 0) + 0.5) / (tt + 0.5 * len(uni)) for v in uni}
+                top = [v for v, _ in sorted(sc.items(), key=lambda z: -z[1])[:fc.CFG[a]]]
+                for x in range(lo, hi + 1):
+                    if fc.num_attr(x, a, zr, bn, zod, am) in top:
+                        agg[x] += 1
+        return [x for x, _ in agg.most_common(int(n))]
+    # A/D：各球位融合票数聚合
+    hist = data[:idx + 1]
+    for b, (lo, hi) in BALLS.items():
+        mats = _fx_matrices(hist, b, am, zod, za)
+        votes = _C()
+        for d in (1, 2, 3):
+            try:
+                _fz, vv, _ = _fx_fuse_picks(hist, b, d, 10, mats)
+            except Exception:
+                continue
+            votes.update(vv)
+        mx = max(votes.values()) if votes else 1
+        for x, v in votes.items():
+            if lo <= x <= hi:
+                agg[x] += (v / mx) if scheme == "A全源聚合" else v
+    return [x for x, _ in agg.most_common(int(n))]
+
+
+def render_global6():
+    from math import comb as _comb
+    st.subheader("🎯 三中三 · 全局选号（6 码）与逐期回测")
+    st.caption("三中三：7 个开奖号里选中 ≥3 个即中。复式注数 = C(n,3)，赔率 655。")
+
+    _ld = {"load_excel_data": load_excel_data}
+    try:
+        _d = lab_page._load_index6(_ld)
+        _z = {r[0]: r[1:8] for r in lab_page._load_zodiac(_ld)}
+        _za = lab_page._load_zodiac_attrs(_ld)
+        _amap = lab_page._load_attr_map(_ld)
+    except Exception as _e:
+        st.error(f"数据加载失败：{_e}")
+        return
+    per = [p0 for p0, _ in _d]
+    if not per:
+        st.error("没有数据")
+        return
+
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        scheme = st.selectbox("方案", ["B属性票聚合", "C频率", "A全源聚合", "D融合票聚合", "E随机"],
+                              key="g6_scheme")
+    with c2:
+        nsel = st.number_input("推荐号码个数", 3, 15, 6, 1, key="g6_n")
+    with c3:
+        base = st.selectbox("基准期（预测它的下一期）", list(reversed(per[-100:])),
+                            index=0, key="g6_base")
+    with c4:
+        st.caption(f"注数 C({int(nsel)},3) = {_comb(int(nsel),3)}")
+
+    idx0 = per.index(base)
+    if st.button("▶ 生成该期号码", type="primary", key="g6_go"):
+        _pk = _g6_picks(scheme, int(nsel), _d, _z, _za, _amap, idx0)
+        st.markdown(f"### 对象期 {int(base)+1}（基准 {base}）· {scheme} · {len(_pk)} 码")
+        st.markdown("**推荐号码**：" + "、".join(f"{x:02d}" for x in sorted(_pk)))
+        st.caption(f"三中三复式注数 C({len(_pk)},3) = {_comb(len(_pk),3)} 注（赔率 655）")
+
+    st.divider()
+    st.markdown("#### 逐期回测")
+    b1, b2 = st.columns(2)
+    with b1:
+        _bn = st.selectbox("回测期数", [20, 30, 50], index=1, key="g6_bt_n")
+    with b2:
+        st.write("")
+        _bgo = st.button("▶ 开始逐期回测", key="g6_bt_go")
+    if _bgo:
+        start = max(320, len(_d) - int(_bn) - 1)
+        rows = []
+        ge3 = ge4 = tot = 0
+        with st.spinner(f"回测 {_bn} 期（约 {int(_bn)*2} 秒）…"):
+            for i in range(start, len(_d) - 1):
+                pk = _g6_picks(scheme, int(nsel), _d, _z, _za, _amap, i)
+                real = set(int(x) for x in _d[i + 1][1][:7])
+                h = len(set(pk) & real)
+                tot += 1
+                ge3 += h >= 3
+                ge4 += h >= 4
+                rows.append({"期号": per[i + 1],
+                             "推荐": "、".join(f"{x:02d}" for x in sorted(pk)),
+                             "实际": "、".join(f"{x:02d}" for x in sorted(real)),
+                             "命中": h,
+                             "结果": "✅ ≥3" if h >= 3 else "❌ <3"})
+        m1, m2, m3 = st.columns(3)
+        m1.metric("≥3 个", f"{ge3/max(1,tot)*100:.1f}%", f"{ge3}/{tot}")
+        m2.metric("≥4 个", f"{ge4/max(1,tot)*100:.1f}%")
+        m3.metric("平均命中", f"{sum(r['命中'] for r in rows)/max(1,tot):.2f} 个")
+        _dfg = pd.DataFrame(rows[::-1])
+        try:
+            st.dataframe(_dfg.style.map(
+                lambda v: "background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                if "✅" in str(v) else ""), subset=["结果"],
+                use_container_width=True, hide_index=True, height=380)
+        except Exception:
+            st.dataframe(_dfg, use_container_width=True, hide_index=True)
+        st.download_button("💾 导出回测 CSV", _dfg.to_csv(index=False).encode("utf-8-sig"),
+                           file_name=f"三中三回测_{scheme}_{int(nsel)}码.csv",
+                           mime="text/csv", key="g6_bt_dl")
+
+
 def render_kill_research():
     st.subheader("🩸 杀号规则研究（逐期回测 · 自动入库）")
     st.caption("准确率 = 被杀号没有开出的比例；随机基线 ≈ 1 − 杀号数/号码池。"
@@ -17489,6 +17626,7 @@ def render_kill_research():
     render_rule_docs()
     _render_cap_lookup()
     render_algo_bt(None, embedded=True)
+    render_global6()
     _render_topk_section()
 
     _names = [r["name"] for r in _rules]
