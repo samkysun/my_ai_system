@@ -14179,7 +14179,7 @@ def _uni_multi_detail(side, base_period, target, ball, pool):
             continue
         try:
             _t0 = _multi_scan_report(use, 2, _a0, _c0, ball, 4, 17,
-                                     only_ball=ball, row_shift=shift0)
+                                     only_ball=None, row_shift=shift0)
         except Exception:
             continue
         if _t0:
@@ -14196,8 +14196,6 @@ def _uni_multi_detail(side, base_period, target, ball, pool):
         if thr_ref is None and ("相生" in attr or "相克" in attr):
             thr_ref = 12
         for trg in (blk.get("triggers") or []):
-            if int(trg.get("ball") or ball) != ball:
-                continue
             n = int(trg.get("n") or 0)
             meta["n"] += 1
             meta["max"] = max(meta["max"], n)
@@ -14215,6 +14213,9 @@ def _uni_multi_detail(side, base_period, target, ball, pool):
                         meta.setdefault("ref", set()).add(x)
                         meta.setdefault("refc", {}).setdefault(x, 0)
                         meta["refc"][x] = meta["refc"].get(x, 0) + 1
+                    if (thr and n >= thr) or (thr_ref and n >= thr_ref):
+                        meta.setdefault("tot", {}).setdefault(x, 0)
+                        meta["tot"][x] = meta["tot"].get(x, 0) + 1
     return cnt, rules, meta
 
 
@@ -16103,8 +16104,9 @@ def render_multi_merge(df_data):
     import lab_page
     import fusion_cross as fc
     st.title("🧩 多源合并（单球推演主导）")
-    st.caption("候选以「单球推演·最终剩余」为主；再与 属性融合 / 频率39 / 杀号剩余 / 多维剩余 "
-               "取交集，交集越多排越前。10不中 与 绝杀（规则必杀+手填绝杀）一律剔除。")
+    st.caption("候选以「单球推演·最终剩余」为主；再与 属性融合 / 频率39 / 杀号剩余 / 多维杀号 "
+               "取交集，交集越多排越前。多维杀号快 = 多维必杀号 ∪ 被杀次数>7 的号码；"
+               "10不中、多维杀号、手填绝杀 一律剔除。")
     c1, c2, c3 = st.columns([1, 1, 1])
     with c1:
         side = st.radio("方向", ["升序", "按序"], horizontal=True, key="mm_side")
@@ -16151,7 +16153,10 @@ def render_multi_merge(df_data):
                 _mc, _mrules, _mmeta = _uni_multi_detail(side, base, target, ball, pool)
             except Exception:
                 _mrules, _mmeta = set(), {}
-            F = set(range(lo, hi + 1)) - set(_mrules)
+            _mtot = (_mmeta or {}).get("tot") or {}
+            _m7 = {x for x, c in _mtot.items() if int(c) > 7}
+            _mkill = set(_mrules) | _m7
+            F = set(range(lo, hi + 1)) - _mkill
             # 属性融合（票数）——只用页面清单口径
             try:
                 _fout = fc.panel_lists(lab_page, data, zod, za, am, idx, ball,
@@ -16169,12 +16174,13 @@ def render_multi_merge(df_data):
             # 绝杀（手填 + 多维必杀）
             _manual_kill = {x for x in range(lo, hi + 1)
                             if kills_tok and _mm_killed_by(kills_tok, x, zr, bn, zod, am)}
-            _excl = N10 | set(_mrules) | _manual_kill
+            _excl = N10 | _mkill | _manual_kill
             cand = [x for x in sorted(A) if x not in _excl]
             _sc = {}
             for x in cand:
-                s = (2 if x in A else 0) + (2 if x in B else 0) + (1 if x in freq39 else 0) \
-                    + (2 if x in D else 0) + (2 if x in F else 0)
+                s = ((1 if x in A else 0) + (1 if x in B else 0)
+                     + (1 if x in freq39 else 0) + (1 if x in D else 0)
+                     + (1 if x in F else 0))
                 _sc[x] = s
             _order = sorted(cand, key=lambda x: (-_sc[x], -int(_fv.get(x, 0)), x))
             rows.append({
@@ -16185,14 +16191,15 @@ def render_multi_merge(df_data):
                 "融合前20": "、".join(f"{x:02d}" for x in sorted(B)) or "—",
                 "频率39∩池": "、".join(f"{x:02d}" for x in sorted(freq39 & set(range(lo, hi + 1)))) or "—",
                 "杀号剩余": "、".join(f"{x:02d}" for x in sorted(D)) or "—",
-                "多维必杀": "、".join(f"{x:02d}" for x in sorted(_mrules)) or "—",
+                "多维杀号": "、".join(f"{x:02d}" for x in sorted(_mkill)) or "—",
                 "10不中": "、".join(f"{x:02d}" for x in sorted(N10)) or "—",
                 "绝杀剔除": "、".join(f"{x:02d}" for x in sorted(_manual_kill)) or "—",
+                "交集分": "、".join(f"{x:02d}({_sc[x]})" for x in _order) or "—",
                 "最终号码": "、".join(f"{x:02d}" for x in _order) or "（无）",
             })
     st.markdown(f"### 对象期 {target}（基准 {base}）· {side}")
-    st.caption("排序分 = 单球剩余×2 + 融合前20×2 + 频率39×1 + 杀号剩余×2 + 多维剩余×2；"
-               "10不中/多维必杀/手填绝杀 → 直接剔除。")
+    st.caption("交集分 = 单球剩余/融合前20/频率39/杀号剩余/多维剩余 各 1 分（共 5 分）。"
+               "剔除：10不中 / 手填绝杀 / 多维杀号（多维必杀号 ∪ 被杀>7次 的数字）。")
     st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     # 预测区 · 逐球最终候选（已开奖→实际号高亮；未开奖→注明本期未开奖）
     _t_idx0 = per.index(target) if target in per else -1
@@ -16236,17 +16243,17 @@ def render_multi_merge(df_data):
                f"<h3>🧩 多源合并 ｜ 对象期 {target}（基准 {base}）｜{side}</h3>",
                "<table><tr><th>球位</th><th>最终号码</th><th>候选数</th>"
                "<th>单球剩余</th><th>融合前20</th><th>频率39</th><th>杀号剩余</th>"
-               "<th>多维必杀</th><th>10不中</th><th>绝杀剔除</th><th>交集分</th></tr>"]
+               "<th>多维杀号</th><th>10不中</th><th>绝杀剔除</th><th>交集分</th></tr>"]
         for _r6 in rows:
             _ph.append("<tr><td>" + str(_r6["球位"]) + "</td><td><b>"
                        + _hm6.escape(str(_r6["最终号码"])) + "</b></td><td>"
                        + str(_r6["候选数"]) + "</td>"
                        + "".join("<td>" + _hm6.escape(str(_r6.get(c, ""))) + "</td>"
                                  for c in ("单球剩余", "融合前20", "频率39∩池", "杀号剩余",
-                                           "多维必杀", "10不中", "绝杀剔除"))
+                                           "多维杀号", "10不中", "绝杀剔除"))
                        + "<td>" + _hm6.escape(str(_r6["最终候选（交集多→少）"])) + "</td></tr>")
-        _ph.append("</table><p style='font-size:12px'>交集分 = 单球剩余×2 + 融合前20×2 "
-                   "+ 频率39×1 + 杀号剩余×2 + 多维剩余×2；10不中/多维必杀/手填绝杀 一律剔除</p>"
+        _ph.append("</table><p style='font-size:12px'>交集分 = 单球剩余+融合前20+频率39+杀号剩余+多维剩余（各1分）；"
+                   "10不中/多维杀号（必杀号∪被杀>7次）/手填绝杀 一律剔除</p>"
                    "<p><button onclick='window.print()'>🖨 打印</button></p></html>")
         st.download_button("🖨 打印（HTML）", "".join(_ph).encode("utf-8"),
                            file_name=f"多源合并_{target}.html", mime="text/html", key="mm_html")
@@ -16304,15 +16311,20 @@ def render_multi_merge(df_data):
                                       key=lambda _x: (-_fv_i.get(_x, 0), _x))[:20])
                 except Exception:
                     _B_i, _fv_i = set(), {}
-                _F_i = set(range(_lo, _hi + 1)) - set(_mrules)
+                _mtot_i = (_mm or {}).get("tot") or {}
+                _m7_i = {x for x, c in _mtot_i.items() if int(c) > 7}
+                _mkill_i = set(_mrules) | _m7_i
+                _F_i = set(range(_lo, _hi + 1)) - _mkill_i
                 _manual = {x for x in range(_lo, _hi + 1)
                            if kills_tok and _mm_killed_by(kills_tok, x, _zr_i, _bn_i, zod, am)}
-                _excl_i = _N10 | set(_mrules) | _manual
+                _excl_i = _N10 | _mkill_i | _manual
                 _cand_i = [x for x in sorted(_A) if x not in _excl_i]
                 _act_i = int(data[_i + 1][1][int(_bt_ball) - 1])
                 _sc_i = {}
                 for _x in _cand_i:
-                    _sc_i[_x] = (2 if _x in _A else 0) + (2 if _x in _B_i else 0)                         + (1 if _x in _f39 else 0) + (2 if _x in _D else 0) + (2 if _x in _F_i else 0)
+                    _sc_i[_x] = ((1 if _x in _A else 0) + (1 if _x in _B_i else 0)
+                                 + (1 if _x in _f39 else 0) + (1 if _x in _D else 0)
+                                 + (1 if _x in _F_i else 0))
                 _order_i = sorted(_cand_i, key=lambda _x: (-_sc_i[_x], -int(_fv_i.get(_x, 0)), _x))
                 _ok = _act_i in _order_i
                 _hit += int(_ok)
@@ -16380,7 +16392,7 @@ def _md_full_blocks(side, base, target, ball, attrs=None):
             continue
         try:
             t0 = _multi_scan_report(use, 2, a0, c0, ball, 4, 17,
-                                    only_ball=ball, row_shift=shift0)
+                                    only_ball=None, row_shift=shift0)
         except Exception:
             continue
         if t0:
