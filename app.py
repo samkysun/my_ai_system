@@ -16350,7 +16350,7 @@ def render_md_backtest(df_data):
     with c2:
         _ball = st.selectbox("球位", list(range(1, 8)), key="mdbt_ball")
     with c3:
-        _n = st.selectbox("回测期数", [5, 10, 20, 30, 50], index=2, key="mdbt_n")
+        _n = st.selectbox("回测期数", [5, 10, 20, 30, 50], index=1, key="mdbt_n")
     with c4:
         st.write("")
         _go = st.button("▶ 开始逐期回测", use_container_width=True, key="mdbt_go")
