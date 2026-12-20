@@ -4971,6 +4971,11 @@ def render_multi_analysis(df_data):
                 f"**对象期 {selected_period}（基准 {_base_m}）｜{selected_file_type}｜{ball_str}**"
                 f"　<span style='color:#b00020;font-weight:bold'>必杀号："
                 f"{'、'.join(f'{x:02d}' for x in sorted(_m_rules)) or '无'}</span>")
+            _tally = _md_tally(clean_text,
+                               "升序" if selected_file_type == "升序全套" else "按序")
+            _tb = (_tally.get(int(ball_num)) or {})
+            if _tb:
+                st.markdown(_md_tally_line(_tb))
             _ref_sorted = sorted(_m_ref.items(), key=lambda z: (-z[1], z[0]))[:8]
             st.markdown("　<span style='color:#8a6d00'>参考杀（按被杀次数）："
                         + ("、".join(f"{x:02d}({c}次)" for x, c in _ref_sorted) or "无")
@@ -16357,15 +16362,12 @@ def _md_full_blocks(side, base, target, ball, attrs=None):
     return blocks
 
 
-def _md_annotate_report_text(text, side="升序"):
-    """把多维报告文本重排并自动算号：每块加 必杀号/参考杀（按次数），
-    每条触发行注明【必杀】/【参考杀】与杀号；不符合规则的不列。"""
+def _md_tally(text, side="升序"):
+    """按死规则统计：每球 被杀总次数、必杀号、参考杀次数、符合规则的行"""
     blocks = _parse_multi_blocks(text)
-    if not blocks:
-        return text
     _P = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43),
           5: (15, 47), 6: (22, 49), 7: (1, 49)}
-    out = []
+    balls = {}
     for blk in blocks:
         attr = blk.get("attr", "")
         if attr in ("门数", "段数"):
@@ -16373,18 +16375,14 @@ def _md_annotate_report_text(text, side="升序"):
         ball = int(blk.get("ball") or 1)
         order = blk.get("order") or side
         pool = _P.get(ball, (1, 49)) if order == "升序" else (1, 49)
-        period = blk.get("period", "")
-        out.append(f"========={period}期{order}-{attr}{ball}球=======")
-        out.append("【基准行排列】" + str(blk.get("base") or ""))
+        d = balls.setdefault(ball, {"tot": Counter(), "rules": set(),
+                                    "refc": Counter(), "lines": []})
         kill_thr = _UNI_KILL_RULES.get(attr)
         if kill_thr is None and ("相生" in attr or "相克" in attr):
             kill_thr = 15
         ref_thr = _UNI_REF_RULES.get(attr)
         if ref_thr is None and ("相生" in attr or "相克" in attr):
             ref_thr = 12
-        rules = set()
-        refc = {}
-        lines = []
         for trg in (blk.get("triggers") or []):
             n = int(trg.get("n") or 0)
             tag = None
@@ -16412,25 +16410,62 @@ def _md_annotate_report_text(text, side="升序"):
                     bad = False
                 if bad:
                     kn.append(x)
+            for x in kn:
+                d["tot"][x] += 1
             if tag == "必杀":
-                rules.update(kn)
+                d["rules"].update(kn)
             elif tag == "参考杀":
                 for x in kn:
-                    refc[x] = refc.get(x, 0) + 1
-            lines.append((tag, trg, kn))
-        _refs = sorted(((x, c) for x, c in refc.items() if x not in rules),
-                       key=lambda z: (-z[1], z[0]))
-        if rules or _refs:
-            out.append("【必杀号】" + ("、".join(f"{x:02d}" for x in sorted(rules)) or "无")
-                       + "　【参考杀（按被杀次数）】"
-                       + ("、".join(f"{x:02d}({c}次)" for x, c in _refs) or "无"))
-        for tag, trg, kn in lines:
-            _line = (f"【{tag}】触发行：{trg.get('ball')}球 行{trg.get('row')}"
-                     f"({trg.get('n')}行): 上:{trg.get('up')} "
-                     f"(匹配:{trg.get('match')}) 下:{trg.get('down')}"
-                     + (f" (杀{trg.get('kill')})" if trg.get("kill") else "")
-                     + " → 杀号：" + ("、".join(f"{x:02d}" for x in kn) or "—"))
-            out.append(_line)
+                    d["refc"][x] += 1
+            d["lines"].append((attr, tag, trg, kn))
+    return balls
+
+
+def _md_tally_line(d):
+    """总统计行：被杀次数排序 + 必杀号"""
+    items = sorted(d["tot"].items(), key=lambda z: (-z[1], z[0]))
+    s_tot = "、".join(f"{x:02d}({c}次)" for x, c in items) or "无"
+    s_rules = "、".join(f"{x:02d}" for x in sorted(d["rules"])) or "无"
+    return ("【被杀次数总统计（由多到少）】" + s_tot
+            + "　【必杀号】" + s_rules)
+
+
+def _md_annotate_report_text(text, side="升序"):
+    blocks = _parse_multi_blocks(text)
+    if not blocks:
+        return text
+    tally = _md_tally(text, side)
+    out = []
+    seen_ball = set()
+    for blk in blocks:
+        attr = blk.get("attr", "")
+        if attr in ("门数", "段数"):
+            continue
+        ball = int(blk.get("ball") or 1)
+        order = blk.get("order") or side
+        period = blk.get("period", "")
+        if ball not in seen_ball:
+            seen_ball.add(ball)
+            if ball in tally:
+                out.append(_md_tally_line(tally[ball]))
+        out.append(f"========={period}期{order}-{attr}{ball}球=======")
+        out.append("【基准行排列】" + str(blk.get("base") or ""))
+        kill_thr = _UNI_KILL_RULES.get(attr)
+        if kill_thr is None and ("相生" in attr or "相克" in attr):
+            kill_thr = 15
+        ref_thr = _UNI_REF_RULES.get(attr)
+        if ref_thr is None and ("相生" in attr or "相克" in attr):
+            ref_thr = 12
+        _lines = (tally.get(ball) or {}).get("lines") or []
+        for _attr, _tag, _trg, _kn in _lines:
+            if _attr != attr:
+                continue
+            out.append(
+                f"【{_tag}】触发行：{_trg.get('ball')}球 行{_trg.get('row')}"
+                f"({_trg.get('n')}行): 上:{_trg.get('up')} "
+                f"(匹配:{_trg.get('match')}) 下:{_trg.get('down')}"
+                + (f" (杀{_trg.get('kill')})" if _trg.get("kill") else "")
+                + " → 杀号：" + ("、".join(f"{x:02d}" for x in _kn) or "—"))
         out.append("")
     return "\n".join(out)
 
