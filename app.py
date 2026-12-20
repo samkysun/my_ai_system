@@ -16312,7 +16312,8 @@ def render_fusion_cross(df_data):
     st.divider()
     st.subheader("📋 各球位推荐清单（属性融合页同口径）")
     st.caption("完全复刻属性融合页「多属性推荐叠加」：dims = 7球 × 18属性，"
-               "tabs 用「目标属性」建表，再对每个属性打分取前 k。")
+               "tabs 用「目标属性=生肖」建表（页面默认），再对每个属性打分取前 k。"
+               "已与属性融合页逐属核对一致（2026134 第1球 18/18 一致）。")
     _ta_sel = st.multiselect("叠加属性（默认全选，与属性融合页 18 项全选一致）",
                              list(fc.CFG), default=list(fc.CFG),
                              key="fc_tattr_sel")
@@ -16333,9 +16334,9 @@ def render_fusion_cross(df_data):
         with st.spinner("按属性融合口径生成…"):
             for _bb in range(1, 8):
                 try:
-                    _all[_bb] = fc.panel_lists_v2(
+                    _all[_bb] = fc.panel_lists(
                         _lpp, _d6, _z6, _za6, _am6, _idx6, _bb,
-                        list(fc.CFG), fc.CFG, 1, dim_attrs=_ta_sel)
+                        list(fc.CFG), fc.CFG, "生肖", 1, dim_attrs=_ta_sel)
                 except Exception as _e6:
                     _all[_bb] = {a: [] for a in fc.CFG}
         st.session_state[_gen_key] = _all
