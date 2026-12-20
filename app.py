@@ -5006,10 +5006,7 @@ def render_multi_analysis(df_data):
             _tb = (_tally.get(int(ball_num)) or {})
             if _tb:
                 st.markdown(_md_tally_line(_tb))
-            _ref_sorted = sorted(_m_ref.items(), key=lambda z: (-z[1], z[0]))[:8]
-            st.markdown("　<span style='color:#8a6d00'>参考杀（按被杀次数）："
-                        + ("、".join(f"{x:02d}({c}次)" for x, c in _ref_sorted) or "无")
-                        + "</span>", unsafe_allow_html=True)
+            # 参考杀已合并进上面的总统计行，不再重复显示
             with st.expander(f"📜 符合规则的触发行（{len(_m_lines)} 条，逐条注明杀号）",
                              expanded=False):
                 for _attr, _trg, _tag, _kn in _m_lines:
@@ -16492,12 +16489,16 @@ def _md_tally(text, side="升序"):
 
 
 def _md_tally_line(d):
-    """总统计行：被杀次数排序 + 必杀号"""
+    """总统计行：被杀次数排序 + 必杀号 + 参考杀（按次数）"""
     items = sorted(d["tot"].items(), key=lambda z: (-z[1], z[0]))
     s_tot = "、".join(f"{x:02d}({c}次)" for x, c in items) or "无"
     s_rules = "、".join(f"{x:02d}" for x in sorted(d["rules"])) or "无"
+    _rd = sorted(((x, c) for x, c in d["refc"].items() if x not in d["rules"]),
+                 key=lambda z: (-z[1], z[0]))
+    s_ref = "、".join(f"{x:02d}({c}次)" for x, c in _rd) or "无"
     return ("【被杀次数总统计（由多到少）】" + s_tot
-            + "　【必杀号】" + s_rules)
+            + "　【必杀号】" + s_rules
+            + "　【参考杀（按被杀次数）】" + s_ref)
 
 
 def _md_annotate_report_text(text, side="升序"):
