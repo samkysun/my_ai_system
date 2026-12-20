@@ -16264,17 +16264,34 @@ def render_multi_merge(df_data):
                            file_name=f"多源合并回测_{side}_{_bt_ball}球_{_bt_n}期.csv",
                            mime="text/csv", key="mm_bt_dl")
 
-    # ===== 当前基准期预测（全部球位）高亮 =====
-    st.markdown("#### ⏳ 当前基准期预测 · 全部球位（待开奖）")
-    st.caption(f"基准 {base} → 对象期 {target}｜按交集分排序，"
-               "括号内为交集分；实际开奖后在此处对照。")
+    # ===== 对象期：最终候选（实际开出的号在列表内高亮）=====
+    _t_idx = per.index(target) if target in per else -1
+    _drawn = _t_idx >= 0
+    st.markdown("#### ⏳ 对象期最终候选 · 全部球位"
+                + (f"（已开奖 {target}，实际号高亮）" if _drawn else "（待开奖）"))
+    st.caption(f"基准 {base} → 对象期 {target}｜按交集分排序，括号内为交集分；"
+               + ("实际开出的号用绿底 ★ 标出。" if _drawn else "开奖后会自动标出实际号。"))
     for _r_now in rows:
+        _bnum = int(str(_r_now["球位"]).replace("第", "").replace("球", "") or 0)
+        _act = int(data[_t_idx][1][_bnum - 1]) if _drawn and 1 <= _bnum <= 7 else None
+        _txt_now = str(_r_now.get("最终候选（交集多→少）", ""))
+        _hit = False
+        if _act is not None:
+            import re as _re7
+            _hit = bool(_re7.search(rf"(?<![\d]){_act:02d}(?=\()", _txt_now))
+            _txt_now = _re7.sub(rf"(?<![\d]){_act:02d}(?=\()",
+                                f"★{_act:02d}", _txt_now)
+        _bg = ("#d4f8d4" if _hit else "#ffe1e1") if _act is not None else "#fff3b0"
+        _bd = ("#0a6b2d" if _hit else "#8b1a1a") if _act is not None else "#d4a017"
+        _tag = ""
+        if _act is not None:
+            _tag = (f"　实际 <b>{_act:02d}</b> → "
+                    + ("✅ 命中" if _hit else "❌ 未中"))
         st.markdown(
-            "<div style='background-color:#fff3b0;border-left:5px solid #d4a017;"
+            "<div style='background-color:" + _bg + ";border-left:5px solid " + _bd + ";"
             "padding:6px 10px;margin:4px 0;border-radius:4px'>"
             f"<b>{_r_now['球位']} 最终候选：</b>"
-            + _hm6.escape(str(_r_now.get("最终候选（交集多→少）", "")))
-            + "</div>", unsafe_allow_html=True)
+            + _hm6.escape(_txt_now) + _tag + "</div>", unsafe_allow_html=True)
 
 
 def render_algo_bt(df_data, embedded=False):
