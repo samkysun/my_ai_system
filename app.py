@@ -16292,17 +16292,44 @@ def render_multi_merge(df_data):
 # =====================================================================
 #  📐 多维分析 · 逐期回测（必杀规则）
 # =====================================================================
+def _md_full_blocks(side, base, target, ball):
+    """取该期该球的完整多维明细块（与多维分析页同源）"""
+    rows = load_excel_data("升序全套.csv" if side == "升序" else "按序全套.csv", None) or []
+    j0 = _bt_find_period(rows, base)
+    if j0 < 2:
+        return []
+    use = list(rows[:2]) + list(rows[j0:])
+    shift0 = max(0, j0 - 2)
+    blocks = []
+    for a0 in _BT_OPEN_ATTRS:
+        if a0 in ("门数", "段数"):
+            continue  # 门数/段数不参与杀号，不展示
+        c0 = _MULTI_ATTR_MAP.get(a0)
+        if c0 is None:
+            continue
+        try:
+            t0 = _multi_scan_report(use, 2, a0, c0, ball, 4, 17,
+                                    only_ball=ball, row_shift=shift0)
+        except Exception:
+            continue
+        if t0:
+            blocks.extend(_parse_multi_blocks(
+                f"========={target}期{side}-{a0}{ball}球=======\n" + t0))
+    return blocks
+
+
 def render_md_backtest(df_data):
-    st.title("📐 多维分析 · 逐期回测")
-    st.caption("每期用「基准期」多维扫描（只用到基准期及之前的数据），"
-               "得到各属性触发行 → 按死规则出必杀号；再与实际开奖对比。")
+    import html as _hmd
+    st.title("📐 多维分析 · 逐期回测（明细 + 高亮 + 打印）")
+    st.caption("每期用「基准期」多维扫描（只用基准期及之前的数据），输出完整明细"
+               "（基准行排列、触发行、上/下、杀号）；再对照实际开奖号逐条标注杀对/杀错并高亮。")
     with st.expander("📖 死规则（必杀门槛）", expanded=False):
         st.markdown(
-            "- 生肖 ≥5 行、尾数 ≥5 行、数字五行 ≥7 行\\n"
-            "- 颜色肖/波色/福禄寿/大小肖 ≥12 行、物象/四宝/方位 ≥10 行\\n"
-            "- 各类相生/相克 ≥15 行\\n"
-            "- 门数 / 段数 不参与杀号\\n"
-            "- 未达到门槛的只有触发行，不构成必杀")
+            "- 生肖 ≥5 行、尾数 ≥5 行、数字五行 ≥7 行\n"
+            "- 颜色肖/波色/福禄寿/大小肖 ≥12 行、物象/四宝/方位 ≥10 行\n"
+            "- 各类相生/相克 ≥15 行\n"
+            "- 门数/段数 不参与杀号\n"
+            "- 未达门槛只列触发行，不构成必杀")
     c1, c2, c3, c4 = st.columns(4)
     with c1:
         side = st.radio("方向", ["升序", "按序"], horizontal=True, key="mdbt_side")
@@ -16311,7 +16338,7 @@ def render_md_backtest(df_data):
     with c2:
         _ball = st.selectbox("球位", list(range(1, 8)), key="mdbt_ball")
     with c3:
-        _n = st.selectbox("回测期数", [10, 20, 30, 50, 100], index=1, key="mdbt_n")
+        _n = st.selectbox("回测期数", [5, 10, 20, 30, 50], index=2, key="mdbt_n")
     with c4:
         st.write("")
         _go = st.button("▶ 开始逐期回测", use_container_width=True, key="mdbt_go")
@@ -16324,29 +16351,82 @@ def render_md_backtest(df_data):
     _rows = []
     _hit = _tot = 0
     _kills = 0
-    with st.spinner(f"回测第{_ball}球 {_n} 期（每期约 1 秒）…"):
-        for _i in range(max(320, len(per) - int(_n)), len(per)):
-            _base = per[_i - 1]
-            _target = per[_i]
-            try:
-                _cnt, _rules, _meta = _uni_multi_detail(side, _base, _target,
-                                                        int(_ball), _pool)
-            except Exception:
-                _rules, _meta = set(), {}
-            _act = int(data[_i][1][int(_ball) - 1])
-            _killed = _act in set(_rules)
-            _tot += 1
-            _hit += int(not _killed)
-            _kills += len(_rules)
-            _rows.append({
-                "期号": _target,
-                "必杀（{0}个）".format(len(_rules)):
-                    "、".join(f"{x:02d}" for x in sorted(_rules)) or "无",
-                "实际": f"{_act:02d}",
-                "结果": "✅ 未误杀" if not _killed else "❌ 误杀实际号",
-                "触发行数": _meta.get("n", 0),
-                "最长行": _meta.get("max", 0),
-            })
+    _detail_html = []
+    _start = max(320, len(per) - int(_n))
+    _prog = st.progress(0.0)
+    for _k, _i in enumerate(range(_start, len(per))):
+        _base = per[_i - 1]
+        _target = per[_i]
+        _act = int(data[_i][1][int(_ball) - 1])
+        try:
+            _cnt, _rules, _meta = _uni_multi_detail(side, _base, _target,
+                                                    int(_ball), _pool)
+        except Exception:
+            _rules, _meta = set(), {}
+        try:
+            _blocks = _md_full_blocks(side, _base, _target, int(_ball))
+        except Exception:
+            _blocks = []
+        _killed = _act in set(_rules)
+        _tot += 1
+        _hit += int(not _killed)
+        _kills += len(_rules)
+        _rows.append({
+            "期号": _target,
+            "必杀": "、".join(f"{x:02d}" for x in sorted(_rules)) or "无",
+            "实际": f"{_act:02d}",
+            "结果": "✅ 未误杀" if not _killed else "❌ 误杀实际号",
+            "触发行数": _meta.get("n", 0),
+            "最长行": _meta.get("max", 0),
+        })
+        # —— 明细（逐条标注 + 高亮）——
+        _detail_html.append(
+            f"<div style='margin-top:14px;border-top:2px solid #888;padding-top:6px;"
+            f"background:#f7f7ff;padding:8px'>"
+            f"<div style='font-weight:bold;font-size:14px'>【本次回测期数】{_target}　"
+            f"文件：{'升序全套.csv' if side == '升序' else '按序全套.csv'}"
+            f"　｜ 第{_ball}球 ｜ 基准 {_base}</div>"
+            f"<div>实际开奖：<b>{_act:02d}</b>　必杀号："
+            f"{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_rules)) or '无')}"
+            f"　结果：{('✅ 未误杀' if not _killed else '❌ 误杀实际号')}</div>")
+        _av = _bt_actual_values(_act)
+        for _blk in _blocks:
+            _attr = _blk.get("attr", "")
+            _detail_html.append(
+                f"<div style='margin-top:8px'>"
+                f"<b>========={_target}期{side}-{_attr}{_ball}球=======</b></div>")
+            _bs = _blk.get("base") or ""
+            _detail_html.append(
+                "<div style='font-size:12px'>【基准行排列】" + _hmd.escape(str(_bs)) + "</div>")
+            for _trg in (_blk.get("triggers") or []):
+                try:
+                    _toks = _bt_kill_tokens(_trg)
+                    _bad, _ = _bt_judge(_attr, _toks, _av)
+                except Exception:
+                    _toks, _bad = [], False
+                _kill_s = str(_trg.get("kill") or "")
+                _line = (f"触发行：{_trg.get('ball')}球 行{_trg.get('row')}"
+                         f"({_trg.get('n')}行): 上:{_trg.get('up')} "
+                         f"(匹配:{_trg.get('match')}) 下:{_trg.get('down')}"
+                         + (f" (杀{_kill_s})" if _kill_s else ""))
+                if _bad:
+                    _line += (f"（❌ 本期杀错：实际开 {_act:02d}"
+                              + (f"，{_attr}={_av.get(_attr, '')}" if _attr in _av else "")
+                              + "，误杀）")
+                    _style = "background:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                else:
+                    _line += (f"（✅ 本期杀对：实际开 {_act:02d}"
+                              + (f"，{_attr}={_av.get(_attr, '')}" if _attr in _av else "")
+                              + "，不在杀号里）")
+                    _style = "background:#d4f8d4;color:#0a6b2d"
+                _detail_html.append(
+                    f"<div style='{_style};padding:1px 4px;margin:1px 0;font-size:12px'>"
+                    + _hmd.escape(_line) + "</div>")
+        if not _blocks:
+            _detail_html.append("<div style='color:#666'>（该期没有触发行/无明细）</div>")
+        _detail_html.append("</div>")
+        _prog.progress(min(1.0, (_k + 1) / max(1, len(per) - _start)))
+    _prog.empty()
     _n2 = max(1, _tot)
     st.markdown(f"**第{_ball}球 · 回测 {_tot} 期：必杀正确率 {_hit/_n2*100:.1f}%"
                 f"（{_hit}/{_tot}）｜平均必杀 {_kills/_n2:.1f} 个**")
@@ -16357,13 +16437,32 @@ def render_md_backtest(df_data):
                        if "❌" in str(v) else
                        ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
                         if "✅" in str(v) else "")),
-            subset=["结果"]), use_container_width=True, hide_index=True,
-            height=420)
+            subset=["结果"]), use_container_width=True, hide_index=True, height=300)
     except Exception:
         st.dataframe(_df, use_container_width=True, hide_index=True)
     st.download_button("💾 导出回测 CSV", _df.to_csv(index=False).encode("utf-8-sig"),
                        file_name=f"多维回测_{side}_第{_ball}球_{_n}期.csv",
                        mime="text/csv", key="mdbt_dl")
+
+    # —— 明细展示 ——
+    st.markdown("#### 📜 逐期明细（杀对绿底 / 杀错红底）")
+    _html_body = "".join(_detail_html)
+    st.markdown(
+        f"<div style='font-family:Microsoft YaHei,Arial;font-size:12px'>{_html_body}</div>",
+        unsafe_allow_html=True)
+    # 打印版
+    try:
+        _full = ("<html><meta charset='utf-8'><title>多维回测明细</title>"
+                 "<style>body{font-family:Microsoft YaHei,Arial;padding:14px;font-size:12px}"
+                 "@media print{body{padding:0}}</style>"
+                 f"<h3>多维分析 · 逐期回测明细（{side}｜第{_ball}球｜{_n}期）</h3>"
+                 + _html_body
+                 + "<p><button onclick='window.print()'>🖨 打印</button></p></html>")
+        st.download_button("🖨 打印明细（HTML）", _full.encode("utf-8"),
+                           file_name=f"多维回测明细_{side}_第{_ball}球_{_n}期.html",
+                           mime="text/html", key="mdbt_print")
+    except Exception:
+        pass
 
 
 def render_algo_bt(df_data, embedded=False):
