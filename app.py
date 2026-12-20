@@ -17384,6 +17384,8 @@ def _g6_picks(scheme, n, data, zod, za, am, idx):
     """返回该期按方案选出的 n 个全局号码（只用 idx 及之前的数据）"""
     from collections import Counter as _C
     import random as _rnd
+    import fusion_cross as fc
+    import lab_page
     BALLS = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43), 5: (15, 47), 6: (22, 49)}
     ATTRS = list(fc.CFG)
     zr = zod.get(data[idx][0]) or []
@@ -17436,6 +17438,7 @@ def _g6_picks(scheme, n, data, zod, za, am, idx):
 
 def render_global6():
     from math import comb as _comb
+    import lab_page
     st.subheader("🎯 三中三 · 全局选号（6 码）与逐期回测")
     st.caption("三中三：7 个开奖号里选中 ≥3 个即中。复式注数 = C(n,3)，赔率 655。")
 
