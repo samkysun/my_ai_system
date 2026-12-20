@@ -16130,6 +16130,35 @@ def render_multi_merge(df_data):
     txt = "\n".join(f"{r['球位']}：" + r["最终号码"] for r in rows)
     st.download_button("💾 保存结果（TXT）", txt.encode("utf-8-sig"),
                        file_name=f"多源合并_{target}.txt", mime="text/plain", key="mm_dl")
+    # 打印版（HTML）
+    try:
+        import html as _hm6
+        _cols = [c for c in rows[0].keys() if c not in ("最终候选（交集多→少）", "最终号码")]
+        _ph = ["<html><meta charset='utf-8'><title>多源合并</title>"
+               "<style>body{font-family:Microsoft YaHei,Arial;padding:14px}"
+               "table{border-collapse:collapse;width:100%;margin-bottom:10px}"
+               "th,td{border:1px solid #999;padding:4px 6px;font-size:12px;vertical-align:top}"
+               "th{background:#eef;text-align:left}"
+               "@media print{body{padding:0}}</style>"
+               f"<h3>🧩 多源合并 ｜ 对象期 {target}（基准 {base}）｜{side}</h3>",
+               "<table><tr><th>球位</th><th>最终号码</th><th>候选数</th>"
+               "<th>单球剩余</th><th>融合前20</th><th>频率39</th><th>杀号剩余</th>"
+               "<th>多维必杀</th><th>10不中</th><th>绝杀剔除</th><th>交集分</th></tr>"]
+        for _r6 in rows:
+            _ph.append("<tr><td>" + str(_r6["球位"]) + "</td><td><b>"
+                       + _hm6.escape(str(_r6["最终号码"])) + "</b></td><td>"
+                       + str(_r6["候选数"]) + "</td>"
+                       + "".join("<td>" + _hm6.escape(str(_r6.get(c, ""))) + "</td>"
+                                 for c in ("单球剩余", "融合前20", "频率39∩池", "杀号剩余",
+                                           "多维必杀", "10不中", "绝杀剔除"))
+                       + "<td>" + _hm6.escape(str(_r6["最终候选（交集多→少）"])) + "</td></tr>")
+        _ph.append("</table><p style='font-size:12px'>交集分 = 单球剩余×2 + 融合前20×2 "
+                   "+ 频率39×1 + 杀号剩余×2 + 多维剩余×2；10不中/多维必杀/手填绝杀 一律剔除</p>"
+                   "<p><button onclick='window.print()'>🖨 打印</button></p></html>")
+        st.download_button("🖨 打印（HTML）", "".join(_ph).encode("utf-8"),
+                           file_name=f"多源合并_{target}.html", mime="text/html", key="mm_html")
+    except Exception:
+        pass
 
 
 def render_algo_bt(df_data, embedded=False):
