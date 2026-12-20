@@ -16333,12 +16333,16 @@ def render_fusion_cross(df_data):
         _all = {}
         with st.spinner("按属性融合口径生成…"):
             for _bb in range(1, 8):
-                try:
-                    _all[_bb] = fc.panel_lists(
-                        _lpp, _d6, _z6, _za6, _am6, _idx6, _bb,
-                        list(fc.CFG), fc.CFG, "生肖", 1, dim_attrs=_ta_sel)
-                except Exception as _e6:
-                    _all[_bb] = {a: [] for a in fc.CFG}
+                _bmap = {}
+                _lo9, _hi9 = fc.BALL_RANGE.get(_bb, (1, 49))
+                for _a9 in _ta_sel:
+                    try:
+                        _bmap[_a9] = fc.attr_picks(
+                            _d6, _idx6, _bb, _a9, int(fc.CFG[_a9]), 1,
+                            _lo9, _hi9, _z6, _za6, _am6)
+                    except Exception:
+                        _bmap[_a9] = []
+                _all[_bb] = _bmap
         st.session_state[_gen_key] = _all
     _BL = st.session_state.get(_gen_key)
     if _BL:
@@ -16474,8 +16478,8 @@ def render_fusion_cross(df_data):
         _df2 = pd.DataFrame(_rows).sort_values(
             ["抵消后", "推荐次数", "号码"], ascending=[False, False, True])
         st.caption(f"以上为：对象期 {target}（基准 {base}）· 第{ball}球 · 共 {_k18} 个属性"
-                   "（推荐/杀按当前文本框里的清单逐属性统计；"
-                   "若与属性融合页括号票数不同，以属性融合页为准）")
+                   "（与属性融合页括号票数同口径：每属性自身序列取前k；"
+                   "3模 已修正为 尾数%3，与“3余X”一致后计入）")
         st.dataframe(_df2, use_container_width=True, hide_index=True, height=420)
         _top3 = _df2.head(3).to_dict("records")
         st.info("第一眼结论：最突出 **" + _top3[0]["号码"] +
