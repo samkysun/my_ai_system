@@ -14189,6 +14189,9 @@ _UNI_VER = "2026-12-08b"
 _UNI_KILL_RULES = {"生肖": 5, "尾数": 5, "数字五行": 7,
                    "颜色肖": 12, "波色": 12, "福禄寿": 12, "大小肖": 12,
                    "物象": 10, "四宝": 10, "方位": 10}
+# 参考杀门槛（不到必杀线、但可作参考）
+_UNI_REF_RULES = {"颜色肖": 11, "波色": 11, "福禄寿": 11, "大小肖": 11,
+                  "物象": 9, "四宝": 9, "方位": 9}
 
 
 def _uni_rules_kills(side, base_period, target, ball, pool):
@@ -16378,12 +16381,36 @@ def render_md_backtest(df_data):
         except Exception:
             _blocks = []
         _killed = _act in set(_rules)
+        # 参考杀号（按参考门槛，不到必杀线）
+        _ref_set = set()
+        for _blk in _blocks:
+            _a_ref = _blk.get("attr", "")
+            _thr_ref = _UNI_REF_RULES.get(_a_ref)
+            if _thr_ref is None and ("相生" in _a_ref or "相克" in _a_ref):
+                _thr_ref = 12
+            if _thr_ref is None:
+                continue
+            for _t in (_blk.get("triggers") or []):
+                if int(_t.get("n") or 0) < _thr_ref:
+                    continue
+                try:
+                    _tk = _bt_kill_tokens(_t)
+                except Exception:
+                    continue
+                for _x in range(_lo, _hi + 1):
+                    try:
+                        _b2, _ = _bt_judge(_a_ref, _tk, _bt_actual_values(_x))
+                    except Exception:
+                        _b2 = False
+                    if _b2:
+                        _ref_set.add(_x)
         _tot += 1
         _hit += int(not _killed)
         _kills += len(_rules)
         _rows.append({
             "期号": _target,
             "必杀": "、".join(f"{x:02d}" for x in sorted(_rules)) or "无",
+            "参考杀": "、".join(f"{x:02d}" for x in sorted(_ref_set - set(_rules))) or "—",
             "实际": f"{_act:02d}",
             "结果": "✅ 未误杀" if not _killed else "❌ 误杀实际号",
             "触发行数": _meta.get("n", 0),
@@ -16398,7 +16425,8 @@ def render_md_backtest(df_data):
             f"　｜ 第{_ball}球 ｜ 基准 {_base}</div>"
             f"<div>实际开奖：<b>{_act:02d}</b>　必杀号："
             f"{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_rules)) or '无')}"
-            f"　结果：{('✅ 未误杀' if not _killed else '❌ 误杀实际号')}</div>")
+            f"　结果：{('✅ 未误杀' if not _killed else '❌ 误杀实际号')}"
+            f"　<span style='color:#8a6d00'>参考杀：{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_ref_set - set(_rules))) or '—')}</span></div>")
         _av = _bt_actual_values(_act)
         for _blk in _blocks:
             _attr = _blk.get("attr", "")
@@ -16408,6 +16436,12 @@ def render_md_backtest(df_data):
             _bs = _blk.get("base") or ""
             _detail_html.append(
                 "<div style='font-size:12px'>【基准行排列】" + _hmd.escape(str(_bs)) + "</div>")
+            _kill_thr_a = _UNI_KILL_RULES.get(_attr)
+            if _kill_thr_a is None and ("相生" in _attr or "相克" in _attr):
+                _kill_thr_a = 15
+            _ref_thr_a = _UNI_REF_RULES.get(_attr)
+            if _ref_thr_a is None and ("相生" in _attr or "相克" in _attr):
+                _ref_thr_a = 12
             for _trg in (_blk.get("triggers") or []):
                 # 记录规则：生肖/尾数/数字合 触发行数需 ≥5；
                 # 例外：自身匹配、或近4期一致（near≥4）也记录
@@ -16423,7 +16457,14 @@ def render_md_backtest(df_data):
                 except Exception:
                     _toks, _bad = [], False
                 _kill_s = str(_trg.get("kill") or "")
-                _line = (f"触发行：{_trg.get('ball')}球 行{_trg.get('row')}"
+                _nnT = int(_trg.get("n") or 0)
+                if _kill_thr_a is not None and _nnT >= _kill_thr_a:
+                    _tagT = "【必杀】"
+                elif _ref_thr_a is not None and _nnT >= _ref_thr_a:
+                    _tagT = "【参考杀】"
+                else:
+                    _tagT = "【触发行】"
+                _line = (f"{_tagT}触发行：{_trg.get('ball')}球 行{_trg.get('row')}"
                          f"({_trg.get('n')}行): 上:{_trg.get('up')} "
                          f"(匹配:{_trg.get('match')}) 下:{_trg.get('down')}"
                          + (f" (杀{_kill_s})" if _kill_s else ""))
