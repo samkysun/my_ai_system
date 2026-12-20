@@ -16514,10 +16514,13 @@ def render_fusion_cross(df_data):
                    + "前三：" + "、".join(
                        f"{r['号码']}({r['抵消后']:+d})" for r in _top3) + "</p>"
                    + "<p>锁定：" + "、".join(_lock2) + "</p>"
-                   "<table><tr><th>号码</th><th>推荐次数</th><th>杀次数</th><th>抵消后</th></tr>"]
+                   + f"<p>参考次数（1000期回测）：第{ball}球 ≈ 抵消后 {_refv}"
+                   + f"（±2 区间覆盖 {_REF_COV.get(int(ball), 0):.1f}% 中奖号）；★=落在参考区间</p>"
+                   "<table><tr><th>号码</th><th>推荐次数</th><th>杀次数</th><th>抵消后</th><th>参考</th></tr>"]
             for _r5 in _df2.to_dict("records"):
                 _th.append(f"<tr><td>{_r5['号码']}</td><td>{_r5['推荐次数']}</td>"
-                           f"<td>{_r5['杀次数']}</td><td>{_r5['抵消后']:+d}</td></tr>")
+                           f"<td>{_r5['杀次数']}</td><td>{_r5['抵消后']:+d}</td>"
+                           f"<td>{_r5.get('参考', '')}</td></tr>")
             _th.append("</table><p style='margin-top:12px'>"
                        "<button onclick='window.print()'>🖨 打印</button></p></html>")
             _thtml = "".join(_th)
