@@ -16479,8 +16479,8 @@ def render_fusion_cross(df_data):
             ["抵消", "推荐次数", "号码"], ascending=[False, False, True])
 
         st.caption(f"以上为：对象期 {target}（基准 {base}）· 第{ball}球 · 共 {_k18} 个属性"
-                   "（与属性融合页括号票数同口径：每属性自身序列取前k；"
-                   "3模 已修正为 尾数%3，与“3余X”一致后计入）")
+                   "（口径=属性融合页显示出来的 18 条推荐清单逐属性统计："
+                   "推荐=属性值落在该属性清单里；杀=18−推荐；抵消=推荐−杀；不用融合概率）")
         st.dataframe(_df2, use_container_width=True, hide_index=True, height=420)
         with st.expander("🔍 查某号码：逐属性推荐/杀明细（可核对）", expanded=False):
             _qnum = st.number_input("要查的号码", int(lo), int(hi),
@@ -16520,9 +16520,9 @@ def render_fusion_cross(df_data):
                    f"<h3>属性融合 · 推荐/杀/抵消表</h3>"
                    f"<p>对象期 {target}（基准 {base}）｜升序｜第{ball}球｜池 {lo}~{hi}"
                    f"｜属性 {_k18} 个</p>"
-                   f"<p>最突出：{_top3[0]['号码']}（推荐 {_top3[0]['推荐次数']} / 杀 {_top3[0]['杀次数']}）；"
+                   f"<p>最突出：{_top3[0]['号码']}（推荐 {_top3[0]['推荐次数']} / 杀 {_top3[0]['杀次数']} / 抵消 {_top3[0]['抵消']:+d}）；"
                    + "前三：" + "、".join(
-                       f"{r['号码']}({r['抵消后']:+d})" for r in _top3) + "</p>"
+                       f"{r['号码']}({r['抵消']:+d})" for r in _top3) + "</p>"
                    + "<p>锁定：" + "、".join(_lock2) + "</p>"
                    "<table><tr><th>号码</th><th>推荐次数</th><th>杀次数</th><th>抵消</th></tr>"]
             for _r5 in _df2.to_dict("records"):
