@@ -5045,6 +5045,60 @@ def _cleanup(loader):
 # =====================================================================
 # 页面入口
 # =====================================================================
+def _exp_mm_research(H):
+    """多源合并·自升级研究：读 mm_research.json（云端），展示功能/用法/回测/可学规则"""
+    gh_read = (H or {}).get("gh_read")
+    txt = ""
+    try:
+        if gh_read:
+            txt = gh_read("mm_research.json") or ""
+    except Exception:
+        txt = ""
+    if not txt:
+        st.info("还没有研究记录：mm_research.json 尚未生成，或云端读取失败。")
+        return
+    try:
+        d = json.loads(txt)
+    except Exception as e:
+        st.error(f"mm_research.json 解析失败：{e}")
+        return
+    st.caption("多源合并 · 自升级研究：功能、用法、回测数据、系统可学规则（来源：mm_research.json）")
+    if d.get("updated"):
+        st.markdown(f"**最近更新**：{d.get('updated')}　**数据截至**：{d.get('data_until','')}")
+    if d.get("summary"):
+        st.markdown(d["summary"])
+    for e in (d.get("experiments") or []):
+        _v = e.get("verdict") or ""
+        with st.expander(f"{e.get('id','')}　{e.get('name','')}　{e.get('verdict','')}".strip(),
+                         expanded=False):
+            if e.get("desc"):
+                st.markdown(e["desc"])
+            if e.get("sample"):
+                st.caption(f"样本：{e['sample']}")
+            _r = e.get("result")
+            if _r is not None:
+                if isinstance(_r, str):
+                    st.code(_r)
+                else:
+                    st.code(json.dumps(_r, ensure_ascii=False, indent=2), language="json")
+            if e.get("note"):
+                st.caption(e["note"])
+    _laws = d.get("laws") or []
+    if _laws:
+        st.markdown("#### 📐 系统可学规则/定律（已验证）")
+        for _x in _laws:
+            st.markdown("- " + str(_x))
+    _rules = d.get("rules") or []
+    if _rules:
+        st.markdown("#### 📏 生效门槛（与计算共用同一份配置）")
+        st.code(json.dumps(_rules, ensure_ascii=False, indent=2), language="json")
+    if d.get("config"):
+        with st.expander("🔧 完整可读配置（系统可读）", expanded=False):
+            st.code(json.dumps(d["config"], ensure_ascii=False, indent=2), language="json")
+    with st.expander("📦 原始研究记录 JSON", expanded=False):
+        st.code(txt, language="json")
+
+
 def render(df_data, H):
     if not ENABLED:
         st.warning("研究中心已停用（ENABLED = False），数据仍保留。")
@@ -5063,10 +5117,10 @@ def render(df_data, H):
             "**其它标签**：A 单条件杀号 / B 组合池 / C 数字串匹配，"
             "都是独立实验，互不影响。")
 
-    tabd, tabh, tabl, tabm, tabn, tabo, tab4, tab3 = st.tabs(
+    tabd, tabh, tabl, tabm, tabn, tabo, tab4, tab3, tabr = st.tabs(
         ["📖 说明书", "实验H 六码中三", "实验L 简单版",
          "实验M 跨球联动", "实验N 自由联动", "实验O 融合评分",
-         "结论档案", "清理"])
+         "结论档案", "清理", "🧩 多源合并研究"])
     with tabd:
         _exp_docs()
     with tabh:
@@ -5085,6 +5139,8 @@ def render(df_data, H):
         _archive()
     with tab3:
         _cleanup(H)
+    with tabr:
+        _exp_mm_research(H)
 
     st.divider()
     st.caption("📁 实验下拉框（选一个再打开）")
