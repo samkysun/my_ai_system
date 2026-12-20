@@ -16292,7 +16292,7 @@ def render_multi_merge(df_data):
 # =====================================================================
 #  📐 多维分析 · 逐期回测（必杀规则）
 # =====================================================================
-def _md_full_blocks(side, base, target, ball):
+def _md_full_blocks(side, base, target, ball, attrs=None):
     """取该期该球的完整多维明细块（与多维分析页同源）"""
     rows = load_excel_data("升序全套.csv" if side == "升序" else "按序全套.csv", None) or []
     j0 = _bt_find_period(rows, base)
@@ -16301,7 +16301,7 @@ def _md_full_blocks(side, base, target, ball):
     use = list(rows[:2]) + list(rows[j0:])
     shift0 = max(0, j0 - 2)
     blocks = []
-    for a0 in _BT_OPEN_ATTRS:
+    for a0 in (attrs or _BT_OPEN_ATTRS):
         if a0 in ("门数", "段数"):
             continue  # 门数/段数不参与杀号，不展示
         c0 = _MULTI_ATTR_MAP.get(a0)
@@ -16330,6 +16330,13 @@ def render_md_backtest(df_data):
             "- 各类相生/相克 ≥15 行\n"
             "- 门数/段数 不参与杀号\n"
             "- 未达门槛只列触发行，不构成必杀")
+    _MD_DEF_ATTRS = ["波单双", "阴阳天地", "方位", "尾五行", "波色",
+                     "生肖五行相克", "数字五行相克", "尾五行相生", "尾五行相克",
+                     "生肖五行与数字五行相生", "数字五行与生肖五行相生",
+                     "数字五行与生肖五行相克"]
+    _detail_attrs = st.multiselect(
+        "明细属性（默认=页面常见 12 个，可加选更多）",
+        _BT_OPEN_ATTRS, default=_MD_DEF_ATTRS, key="mdbt_attrs")
     c1, c2, c3, c4 = st.columns(4)
     with c1:
         side = st.radio("方向", ["升序", "按序"], horizontal=True, key="mdbt_side")
@@ -16364,7 +16371,8 @@ def render_md_backtest(df_data):
         except Exception:
             _rules, _meta = set(), {}
         try:
-            _blocks = _md_full_blocks(side, _base, _target, int(_ball))
+            _blocks = _md_full_blocks(side, _base, _target, int(_ball),
+                                      list(_detail_attrs))
         except Exception:
             _blocks = []
         _killed = _act in set(_rules)
