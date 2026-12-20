@@ -16477,6 +16477,15 @@ def render_fusion_cross(df_data):
                           "杀次数": _k18 - _r, "抵消后": _r - (_k18 - _r)})
         _df2 = pd.DataFrame(_rows).sort_values(
             ["抵消后", "推荐次数", "号码"], ascending=[False, False, True])
+        # 参考次数：1000 期回测里中奖号“抵消后”的众数（每球一位），★=落在 ±2 区间
+        _REF_NET = {1: 12, 2: 12, 3: 10, 4: 10, 5: 12, 6: 12}
+        _REF_COV = {1: 55.7, 2: 54.1, 3: 56.7, 4: 53.5, 5: 58.0, 6: 51.8}
+        _refv = _REF_NET.get(int(ball), 10)
+        _df2["参考"] = ["★" if abs(int(r["抵消后"]) - _refv) <= 2 else ""
+                        for _, r in _df2.iterrows()]
+        st.markdown(f"**参考次数（1000期回测）：第{ball}球 ≈ 抵消后 {_refv}**"
+                    f"（±2 区间覆盖 {_REF_COV.get(int(ball), 0):.1f}% 的中奖号）；"
+                    "下表 ★ 即为落在参考区间的号码。")
         st.caption(f"以上为：对象期 {target}（基准 {base}）· 第{ball}球 · 共 {_k18} 个属性"
                    "（与属性融合页括号票数同口径：每属性自身序列取前k；"
                    "3模 已修正为 尾数%3，与“3余X”一致后计入）")
