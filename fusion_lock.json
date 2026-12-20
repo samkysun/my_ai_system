@@ -7,11 +7,11 @@
   "lab_page.py::_load_attr": "ef65e34dbf32d143",
   "lab_page.py::_load_index6": "ac0883cb0d41a366",
   "lab_page.py::_fusion_hitrate": "80a40d99a5ac30f6",
-  "lab_page.py::_exp_attr_fusion": "f851eaab8b55fdb5",
+  "lab_page.py::_exp_attr_fusion": "2c15643ebb3b8bb9",
   "app_dl.py::_fx_matrices": "d8b8f2abe6007861",
   "app_dl.py::_fx_fuse_picks": "7fba0c77acaa992e",
   "app_dl.py::_fx_freq_picks": "5025977a283e9647",
   "app_dl.py::_fx_attr": "e3b0c44298fc1c14"
  },
- "digest": "11b840b102d5dddf"
+ "digest": "5460c51d8a08c0a5"
 }
