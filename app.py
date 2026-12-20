@@ -16474,18 +16474,10 @@ def render_fusion_cross(df_data):
         for _x in range(lo, hi + 1):
             _r = _rec[_x]
             _rows.append({"号码": f"{_x:02d}", "推荐次数": _r,
-                          "杀次数": _k18 - _r, "抵消后": _r - (_k18 - _r)})
+                          "杀次数": _k18 - _r, "抵消": _r - (_k18 - _r)})
         _df2 = pd.DataFrame(_rows).sort_values(
-            ["抵消后", "推荐次数", "号码"], ascending=[False, False, True])
-        # 参考次数：1000 期回测里中奖号“抵消后”的众数（每球一位），★=落在 ±2 区间
-        _REF_NET = {1: 12, 2: 12, 3: 10, 4: 10, 5: 12, 6: 12}
-        _REF_COV = {1: 55.7, 2: 54.1, 3: 56.7, 4: 53.5, 5: 58.0, 6: 51.8}
-        _refv = _REF_NET.get(int(ball), 10)
-        _df2["参考"] = ["★" if abs(int(r["抵消后"]) - _refv) <= 2 else ""
-                        for _, r in _df2.iterrows()]
-        st.markdown(f"**参考次数（1000期回测）：第{ball}球 ≈ 抵消后 {_refv}**"
-                    f"（±2 区间覆盖 {_REF_COV.get(int(ball), 0):.1f}% 的中奖号）；"
-                    "下表 ★ 即为落在参考区间的号码。")
+            ["抵消", "推荐次数", "号码"], ascending=[False, False, True])
+
         st.caption(f"以上为：对象期 {target}（基准 {base}）· 第{ball}球 · 共 {_k18} 个属性"
                    "（与属性融合页括号票数同口径：每属性自身序列取前k；"
                    "3模 已修正为 尾数%3，与“3余X”一致后计入）")
@@ -16509,9 +16501,10 @@ def render_fusion_cross(df_data):
                          hide_index=True, height=360)
         _top3 = _df2.head(3).to_dict("records")
         st.info("第一眼结论：最突出 **" + _top3[0]["号码"] +
-                f"**（推荐 {_top3[0]['推荐次数']} / 杀 {_top3[0]['杀次数']}）；"
+                f"**（推荐 {_top3[0]['推荐次数']} / 杀 {_top3[0]['杀次数']} / "
+                f"抵消 {_top3[0]['抵消']:+d}）；"
                 "前三：" + "、".join(
-                    f"{r['号码']}({r['抵消后']:+d})" for r in _top3))
+                    f"{r['号码']}({r['抵消']:+d})" for r in _top3))
         _topn2 = st.number_input("按抵消排名锁前几个", 1, 12, 2, 1, key="fc_list_n")
         _lock2 = _df2.head(int(_topn2))["号码"].tolist()
         st.success("锁定：" + "、".join(_lock2)
@@ -16531,13 +16524,10 @@ def render_fusion_cross(df_data):
                    + "前三：" + "、".join(
                        f"{r['号码']}({r['抵消后']:+d})" for r in _top3) + "</p>"
                    + "<p>锁定：" + "、".join(_lock2) + "</p>"
-                   + f"<p>参考次数（1000期回测）：第{ball}球 ≈ 抵消后 {_refv}"
-                   + f"（±2 区间覆盖 {_REF_COV.get(int(ball), 0):.1f}% 中奖号）；★=落在参考区间</p>"
-                   "<table><tr><th>号码</th><th>推荐次数</th><th>杀次数</th><th>抵消后</th><th>参考</th></tr>"]
+                   "<table><tr><th>号码</th><th>推荐次数</th><th>杀次数</th><th>抵消</th></tr>"]
             for _r5 in _df2.to_dict("records"):
                 _th.append(f"<tr><td>{_r5['号码']}</td><td>{_r5['推荐次数']}</td>"
-                           f"<td>{_r5['杀次数']}</td><td>{_r5['抵消后']:+d}</td>"
-                           f"<td>{_r5.get('参考', '')}</td></tr>")
+                           f"<td>{_r5['杀次数']}</td><td>{_r5['抵消']:+d}</td></tr>")
             _th.append("</table><p style='margin-top:12px'>"
                        "<button onclick='window.print()'>🖨 打印</button></p></html>")
             _thtml = "".join(_th)
