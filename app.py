@@ -16477,7 +16477,15 @@ def render_fusion_cross(df_data):
                           "杀次数": _k18 - _r, "抵消": _r - (_k18 - _r)})
         _df2 = pd.DataFrame(_rows).sort_values(
             ["抵消", "推荐次数", "号码"], ascending=[False, False, True])
-
+        # 参考位置：1000 期回测里中奖号“抵消”的众数（每球一位，页面清单口径）
+        _REF_NET = {1: 10, 2: 6, 3: 8, 4: 8, 5: 4, 6: 4}
+        _REF_COV = {1: 58.3, 2: 41.8, 3: 61.8, 4: 55.5, 5: 52.7, 6: 57.3}
+        _refv = _REF_NET.get(int(ball), 8)
+        _df2["参考"] = ["★" if abs(int(r["抵消"]) - _refv) <= 2 else ""
+                        for _, r in _df2.iterrows()]
+        st.markdown(f"**参考位置（1000期回测）：第{ball}球 中奖号抵消 ≈ {_refv:+d}**"
+                    f"（±2 区间覆盖 {_REF_COV.get(int(ball), 0):.1f}% 的中奖号）；"
+                    "下表 ★ = 落在参考区间的号码。")
         st.caption(f"以上为：对象期 {target}（基准 {base}）· 第{ball}球 · 共 {_k18} 个属性"
                    "（口径=属性融合页显示出来的 18 条推荐清单逐属性统计："
                    "推荐=属性值落在该属性清单里；杀=18−推荐；抵消=推荐−杀；不用融合概率）")
@@ -16524,10 +16532,13 @@ def render_fusion_cross(df_data):
                    + "前三：" + "、".join(
                        f"{r['号码']}({r['抵消']:+d})" for r in _top3) + "</p>"
                    + "<p>锁定：" + "、".join(_lock2) + "</p>"
-                   "<table><tr><th>号码</th><th>推荐次数</th><th>杀次数</th><th>抵消</th></tr>"]
+                   + f"<p>参考位置（1000期）：第{ball}球 中奖号抵消 ≈ {_refv:+d}"
+                   + f"（±2 区间覆盖 {_REF_COV.get(int(ball), 0):.1f}% 中奖号）；★=落在参考区间</p>"
+                   "<table><tr><th>号码</th><th>推荐次数</th><th>杀次数</th><th>抵消</th><th>参考</th></tr>"]
             for _r5 in _df2.to_dict("records"):
                 _th.append(f"<tr><td>{_r5['号码']}</td><td>{_r5['推荐次数']}</td>"
-                           f"<td>{_r5['杀次数']}</td><td>{_r5['抵消']:+d}</td></tr>")
+                           f"<td>{_r5['杀次数']}</td><td>{_r5['抵消']:+d}</td>"
+                           f"<td>{_r5.get('参考', '')}</td></tr>")
             _th.append("</table><p style='margin-top:12px'>"
                        "<button onclick='window.print()'>🖨 打印</button></p></html>")
             _thtml = "".join(_th)
