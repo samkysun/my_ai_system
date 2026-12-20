@@ -16063,7 +16063,9 @@ def render_multi_merge(df_data):
     rows = []
     with st.spinner("多源合并计算中（约 30~60 秒）…"):
         for ball in range(1, 8):
-            pool = _UNI_P.get(ball, (1, 49)) if side == "升序" else (1, 49)
+            _P7 = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43),
+                   5: (15, 47), 6: (22, 49), 7: (1, 49)}
+            pool = _P7.get(ball, (1, 49)) if side == "升序" else (1, 49)
             lo, hi = pool
             try:
                 r = _uni_compute(side, base, [ball], hard_thresh="RULES",
