@@ -16099,6 +16099,41 @@ def _mm_killed_by(tokens, x, zr, bn, zod, am):
     return False
 
 
+# =====================================================================
+#  🧩 多源合并 · 系统可读规则（说明书与计算共用同一份配置）
+# =====================================================================
+_MM_CFG = {
+    "version": "2026-12-21",
+    "name": "多源合并（单球推演主导）",
+    "balls": [1, 2, 3, 4, 5, 6, 7],
+    "pools_shengxu": {"1": [1, 24], "2": [2, 32], "3": [5, 39], "4": [9, 43],
+                      "5": [15, 47], "6": [22, 49], "7": [1, 49]},
+    "pools_anxu": [1, 49],
+    "sources": {
+        "单球剩余": {"fn": "_uni_compute", "hard_thresh": "RULES", "basis": "F1234",
+                     "per_ball_n": "AUTO", "cold_kill": "PB", "weight": 1},
+        "融合前20": {"fn": "fusion_cross.panel_lists", "tattr": "生肖",
+                     "d": "lab_q_depth", "topn": 20, "weight": 1},
+        "频率39": {"fn": "_fx_freq_picks", "W": 1000, "topn": 39, "weight": 1},
+        "杀号剩余": {"fn": "_uni_kill_remaining", "scope": "升序才启用，按序为全池",
+                     "weight": 1},
+        "多维剩余": {"fn": "_uni_multi_detail", "scan_ball": "1~7 全部球列",
+                     "kill_union": "多维必杀号 ∪ 被杀次数>7", "weight": 1},
+    },
+    "exclude": ["10不中", "多维杀号", "手填绝杀"],
+    "multi_gt": 7,
+    "score": "交集分 = 单球剩余 + 融合前20 + 频率39 + 杀号剩余 + 多维剩余 各 1 分（满分 5）",
+    "sort": ["交集分 降序", "融合票数 降序", "号码 升序"],
+    "multi_kill_rules": {"生肖": 5, "尾数": 5, "数字五行": 7,
+                         "颜色肖": 12, "波色": 12, "福禄寿": 12, "大小肖": 12,
+                         "物象": 10, "四宝": 10, "方位": 10,
+                         "相生/相克": 15, "门数": 0, "段数": 0},
+    "multi_ref_rules": {"颜色肖": 11, "波色": 11, "福禄寿": 11, "大小肖": 11,
+                        "物象": 9, "四宝": 9, "方位": 9, "相生/相克": 12},
+    "record_rule": "触发行行数>=5，或自身匹配，或近N期一致(near>=4)；门数/段数不参与",
+}
+
+
 def render_multi_merge(df_data):
     from collections import Counter as _Cnt
     import lab_page
@@ -16107,6 +16142,25 @@ def render_multi_merge(df_data):
     st.caption("候选以「单球推演·最终剩余」为主；再与 属性融合 / 频率39 / 杀号剩余 / 多维杀号 "
                "取交集，交集越多排越前。多维杀号快 = 多维必杀号 ∪ 被杀次数>7 的号码；"
                "10不中、多维杀号、手填绝杀 一律剔除。")
+    with st.expander("📖 说明书 · 整合规则（系统可读）", expanded=False):
+        st.markdown(
+            "**流程**：\n"
+            "1. 选方向（升序/按序）、基准期 → 预测下一期；\n"
+            "2. 1~7 球各自取号码池；\n"
+            "3. 5 个来源各自出一份清单：单球剩余 / 融合前20 / 频率39 / 杀号剩余 / 多维剩余；\n"
+            "4. 剔除：10不中、多维杀号（多维必杀号 ∪ 被杀次数>7）、手填绝杀；\n"
+            "5. 对剩余号码算**交集分**（命中几个来源得几分，满分 5）；\n"
+            "6. 按 交集分→融合票数→号码 排序；括号里就是交集分，★=实际开奖号。\n\n"
+            "**多维死规则**：生肖≥5 / 尾数≥5 / 数字五行≥7 / 颜色肖·波色·福禄寿·大小肖≥12 / "
+            "物象·四宝·方位≥10 / 相生相克≥15 必杀；参考杀 颜色肖·波色·福禄寿·大小肖≥11 / "
+            "物象·四宝·方位≥9 / 相生相克≥12；门数·段数不参与；被杀次数>7 的数字并入多维杀号。\n\n"
+            "**源参数**：单球推演 `_uni_compute(hard_thresh=RULES, basis=F1234, "
+            "per_ball_n=AUTO, cold_kill=PB)`；融合前20（属性融合页面清单口径，生肖，"
+            "d=lab_q_depth，取票数前20）；频率39（W=1000，前39）；杀号剩余 "
+            "`_uni_kill_remaining`；多维 `_uni_multi_detail`（扫描 1~7 球全部列）。")
+        import json as _json_mm
+        st.code(_json_mm.dumps(_MM_CFG, ensure_ascii=False, indent=2),
+                language="json")
     c1, c2, c3 = st.columns([1, 1, 1])
     with c1:
         side = st.radio("方向", ["升序", "按序"], horizontal=True, key="mm_side")
@@ -16131,13 +16185,15 @@ def render_multi_merge(df_data):
     zr = zod.get(base) or []
     bn = list(data[idx][1])
     kills_tok = _mm_parse_kills(kill_txt, am)
-    freq39, _fc39 = _fx_freq_picks(data, 1000, 39)
+    _mm_src = _MM_CFG["sources"]
+    freq39, _fc39 = _fx_freq_picks(data, int(_mm_src["频率39"]["W"]),
+                                    int(_mm_src["频率39"]["topn"]))
     freq39 = set(freq39)
     rows = []
     with st.spinner("多源合并计算中（约 30~60 秒）…"):
         for ball in range(1, 8):
-            _P7 = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43),
-                   5: (15, 47), 6: (22, 49), 7: (1, 49)}
+            _P7 = {int(_k): tuple(_v)
+                   for _k, _v in _MM_CFG["pools_shengxu"].items()}
             pool = _P7.get(ball, (1, 49)) if side == "升序" else (1, 49)
             lo, hi = pool
             try:
@@ -16154,7 +16210,8 @@ def render_multi_merge(df_data):
             except Exception:
                 _mrules, _mmeta = set(), {}
             _mtot = (_mmeta or {}).get("tot") or {}
-            _m7 = {x for x, c in _mtot.items() if int(c) > 7}
+            _m7 = {x for x, c in _mtot.items()
+                   if int(c) > int(_MM_CFG.get("multi_gt", 7))}
             _mkill = set(_mrules) | _m7
             F = set(range(lo, hi + 1)) - _mkill
             # 属性融合（票数）——只用页面清单口径
@@ -16168,7 +16225,7 @@ def render_multi_merge(df_data):
                         if fc.num_attr(_x, _a, zr, bn, zod, am) in _vals:
                             _fv[_x] += 1
                 B = set(sorted((_x for _x in range(lo, hi + 1) if _fv.get(_x, 0) > 0),
-                               key=lambda _x: (-_fv.get(_x, 0), _x))[:20])
+                               key=lambda _x: (-_fv.get(_x, 0), _x))[:int(_mm_src["融合前20"]["topn"])])
             except Exception:
                 B, _fv = set(), {}
             # 绝杀（手填 + 多维必杀）
@@ -16295,7 +16352,9 @@ def render_multi_merge(df_data):
                     _mc, _mrules, _mm = _uni_multi_detail(side, _b_i, _t_i, int(_bt_ball), (_lo, _hi))
                 except Exception:
                     _mrules = set()
-                _f39, _ = _fx_freq_picks(data[:_i + 1], 1000, 39)
+                _f39, _ = _fx_freq_picks(data[:_i + 1],
+                                          int(_MM_CFG["sources"]["频率39"]["W"]),
+                                          int(_MM_CFG["sources"]["频率39"]["topn"]))
                 _f39 = set(_f39)
                 _zr_i = zod.get(_b_i) or []
                 _bn_i = list(data[_i][1])
@@ -16308,11 +16367,12 @@ def render_multi_merge(df_data):
                             if fc.num_attr(_x, _a, _zr_i, _bn_i, zod, am) in _vals:
                                 _fv_i[_x] += 1
                     _B_i = set(sorted((_x for _x in range(_lo, _hi + 1) if _fv_i.get(_x, 0) > 0),
-                                      key=lambda _x: (-_fv_i.get(_x, 0), _x))[:20])
+                                      key=lambda _x: (-_fv_i.get(_x, 0), _x))[:int(_MM_CFG["sources"]["融合前20"]["topn"])])
                 except Exception:
                     _B_i, _fv_i = set(), {}
                 _mtot_i = (_mm or {}).get("tot") or {}
-                _m7_i = {x for x, c in _mtot_i.items() if int(c) > 7}
+                _m7_i = {x for x, c in _mtot_i.items()
+                         if int(c) > int(_MM_CFG.get("multi_gt", 7))}
                 _mkill_i = set(_mrules) | _m7_i
                 _F_i = set(range(_lo, _hi + 1)) - _mkill_i
                 _manual = {x for x in range(_lo, _hi + 1)
