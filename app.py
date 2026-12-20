@@ -14161,8 +14161,9 @@ def _uni_kill_remaining(side, base_period, ball, pool):
 
 
 @st.cache_data(show_spinner=False, ttl=900)
-def _uni_multi_detail(side, base_period, target, ball, pool):
+def _uni_multi_detail(side, base_period, target, ball, pool, scan_attrs=None):
     """多维（升序/按序）一次算完：返回 (每号被杀次数, 按死规则必杀的号)"""
+    # scan_attrs：可只扫描参与杀号的属性（加速回测/采集；默认全属性，页面行为不变）
     rows = load_excel_data("升序全套.csv" if side == "升序" else "按序全套.csv", None) or []
     cnt, rules = Counter(), set()
     meta = {"n": 0, "max": 0, "attrs": {}, "thr": {}}
@@ -14173,7 +14174,7 @@ def _uni_multi_detail(side, base_period, target, ball, pool):
     use = list(rows[:2]) + list(rows[j0:])
     shift0 = max(0, j0 - 2)
     blocks = []
-    for _a0 in _BT_OPEN_ATTRS:
+    for _a0 in (scan_attrs or _BT_OPEN_ATTRS):
         _c0 = _MULTI_ATTR_MAP.get(_a0)
         if _c0 is None:
             continue
