@@ -16123,10 +16123,34 @@ def render_multi_merge(df_data):
     st.caption("排序分 = 单球剩余×2 + 融合前20×2 + 频率39×1 + 杀号剩余×2 + 多维剩余×2；"
                "10不中/多维必杀/手填绝杀 → 直接剔除。")
     st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
-    # 逐球摘要
-    for r in rows:
-        if r["最终号码"] != "（无）":
-            st.success(f"**{r['球位']}** 最终候选：{r['最终号码']}")
+    # 预测区 · 逐球最终候选（已开奖→实际号高亮；未开奖→注明本期未开奖）
+    _t_idx0 = per.index(target) if target in per else -1
+    _drawn0 = _t_idx0 >= 0
+    st.markdown("#### 🎯 预测区 · 最终候选（按交集分）")
+    st.caption("未开奖的期：显示候选；已开奖的期：实际开出的号用 ★ 绿底标出，"
+               "命中/未中一目了然。")
+    import re as _re8
+    import html as _hm6
+    for _r_now0 in rows:
+        _bnum0 = int(str(_r_now0["球位"]).replace("第", "").replace("球", "") or 0)
+        _act0 = int(data[_t_idx0][1][_bnum0 - 1]) if _drawn0 and 1 <= _bnum0 <= 7 else None
+        _txt0 = str(_r_now0.get("最终候选（交集多→少）", ""))
+        _hit0 = False
+        if _act0 is not None:
+            _hit0 = bool(_re8.search(rf"(?<![\d]){_act0:02d}(?=\()", _txt0))
+            _txt0 = _re8.sub(rf"(?<![\d]){_act0:02d}(?=\()", f"★{_act0:02d}", _txt0)
+        _bg0 = ("#d4f8d4" if _hit0 else "#ffe1e1") if _act0 is not None else "#fff3b0"
+        _bd0 = ("#0a6b2d" if _hit0 else "#8b1a1a") if _act0 is not None else "#d4a017"
+        if _act0 is not None:
+            _tag0 = "　实际 <b>" + f"{_act0:02d}" + "</b> → " + (
+                "✅ 命中" if _hit0 else "❌ 未中")
+        else:
+            _tag0 = "　<span style='color:#7a5b00'>本期未开奖</span>"
+        st.markdown(
+            "<div style='background-color:" + _bg0 + ";border-left:5px solid " + _bd0 + ";"
+            "padding:6px 10px;margin:4px 0;border-radius:4px'>"
+            f"<b>{_r_now0['球位']} 最终候选：</b>"
+            + _hm6.escape(_txt0) + _tag0 + "</div>", unsafe_allow_html=True)
     txt = "\n".join(f"{r['球位']}：" + r["最终号码"] for r in rows)
     st.download_button("💾 保存结果（TXT）", txt.encode("utf-8-sig"),
                        file_name=f"多源合并_{target}.txt", mime="text/plain", key="mm_dl")
@@ -16264,34 +16288,7 @@ def render_multi_merge(df_data):
                            file_name=f"多源合并回测_{side}_{_bt_ball}球_{_bt_n}期.csv",
                            mime="text/csv", key="mm_bt_dl")
 
-    # ===== 对象期：最终候选（实际开出的号在列表内高亮）=====
-    _t_idx = per.index(target) if target in per else -1
-    _drawn = _t_idx >= 0
-    st.markdown("#### ⏳ 对象期最终候选 · 全部球位"
-                + (f"（已开奖 {target}，实际号高亮）" if _drawn else "（待开奖）"))
-    st.caption(f"基准 {base} → 对象期 {target}｜按交集分排序，括号内为交集分；"
-               + ("实际开出的号用绿底 ★ 标出。" if _drawn else "开奖后会自动标出实际号。"))
-    for _r_now in rows:
-        _bnum = int(str(_r_now["球位"]).replace("第", "").replace("球", "") or 0)
-        _act = int(data[_t_idx][1][_bnum - 1]) if _drawn and 1 <= _bnum <= 7 else None
-        _txt_now = str(_r_now.get("最终候选（交集多→少）", ""))
-        _hit = False
-        if _act is not None:
-            import re as _re7
-            _hit = bool(_re7.search(rf"(?<![\d]){_act:02d}(?=\()", _txt_now))
-            _txt_now = _re7.sub(rf"(?<![\d]){_act:02d}(?=\()",
-                                f"★{_act:02d}", _txt_now)
-        _bg = ("#d4f8d4" if _hit else "#ffe1e1") if _act is not None else "#fff3b0"
-        _bd = ("#0a6b2d" if _hit else "#8b1a1a") if _act is not None else "#d4a017"
-        _tag = ""
-        if _act is not None:
-            _tag = (f"　实际 <b>{_act:02d}</b> → "
-                    + ("✅ 命中" if _hit else "❌ 未中"))
-        st.markdown(
-            "<div style='background-color:" + _bg + ";border-left:5px solid " + _bd + ";"
-            "padding:6px 10px;margin:4px 0;border-radius:4px'>"
-            f"<b>{_r_now['球位']} 最终候选：</b>"
-            + _hm6.escape(_txt_now) + _tag + "</div>", unsafe_allow_html=True)
+
 
 
 def render_algo_bt(df_data, embedded=False):
