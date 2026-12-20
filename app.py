@@ -16415,14 +16415,11 @@ def _md_tally(text, side="升序"):
                 tag = "必杀"
             elif ref_thr is not None and n >= ref_thr:
                 tag = "参考杀"
-            if attr in ("生肖", "尾数", "数字合"):
-                if not (n >= 5 or bool(trg.get("self"))
-                        or int(trg.get("near") or 0) >= 4):
-                    continue
-                if tag is None:
-                    tag = "触发行"
+            if not (n >= 5 or bool(trg.get("self"))
+                    or int(trg.get("near") or 0) >= 4):
+                continue  # 记录规则：行数 ≥5，或自身匹配，或近N期一致(near≥4)
             if tag is None:
-                continue
+                tag = "触发行"
             try:
                 toks = _bt_kill_tokens(trg)
             except Exception:
@@ -16435,13 +16432,14 @@ def _md_tally(text, side="升序"):
                     bad = False
                 if bad:
                     kn.append(x)
-            for x in kn:
-                d["tot"][x] += 1
             if tag == "必杀":
                 d["rules"].update(kn)
+                for x in kn:
+                    d["tot"][x] += 1
             elif tag == "参考杀":
                 for x in kn:
                     d["refc"][x] += 1
+                    d["tot"][x] += 1
             d["lines"].append((attr, tag, trg, kn))
     return balls
 
@@ -16518,14 +16516,11 @@ def _md_annotate_text(raw_text, pool):
                 tag = "必杀"
             elif ref_thr is not None and n >= ref_thr:
                 tag = "参考杀"
-            if attr in ("生肖", "尾数", "数字合"):
-                if not (n >= 5 or bool(trg.get("self"))
-                        or int(trg.get("near") or 0) >= 4):
-                    continue
-                if tag is None:
-                    tag = "触发行"
+            if not (n >= 5 or bool(trg.get("self"))
+                    or int(trg.get("near") or 0) >= 4):
+                continue  # 记录规则：行数 ≥5，或自身匹配，或近N期一致(near≥4)
             if tag is None:
-                continue
+                tag = "触发行"
             try:
                 toks = _bt_kill_tokens(trg)
             except Exception:
@@ -16561,9 +16556,10 @@ def render_md_backtest(df_data):
             "- 物象/四宝/方位：≥10 必杀，≥9 参考杀\n"
             "- 各类相生/相克：≥15 必杀，≥12 参考杀\n"
             "- 门数/段数 不参与杀号\n"
-            "- 记录规则：生肖/尾数/数字合 的触发行 ≥5 行才记录；"
+            "- 记录规则：所有属性的触发行 **行数 ≥5** 才记录；"
             "例外：自身匹配、或近 N 期一致（N=4/6/7/8…，near≥4）\n"
-            "- 明细只显示【必杀】【参考杀】及符合记录规则的触发行")
+            "- 达必杀线标【必杀】，达参考线标【参考杀】，其余标【触发行】；"
+            "触发行只列出，不计入被杀总统计")
     _show_detail = st.checkbox("输出逐期明细（较慢；只列符合规则的行）",
                                value=False, key="mdbt_detail")
     _MD_DEF_ATTRS = ["波单双", "阴阳天地", "方位", "尾五行", "波色",
@@ -16682,12 +16678,9 @@ def render_md_backtest(df_data):
                     _tagT = "【参考杀】"
                 else:
                     _tagT = "【触发行】"
-                if _attr in ("生肖", "尾数", "数字合"):
-                    if not (_nnT >= 5 or bool(_trg.get("self"))
-                            or int(_trg.get("near") or 0) >= 4):
-                        continue
-                elif _tagT == "【触发行】":
-                    continue
+                if not (_nnT >= 5 or bool(_trg.get("self"))
+                        or int(_trg.get("near") or 0) >= 4):
+                    continue  # 记录规则：行数 ≥5 / 自身匹配 / 近N期一致
                 try:
                     _toks = _bt_kill_tokens(_trg)
                 except Exception:
