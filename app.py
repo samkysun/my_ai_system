@@ -16473,7 +16473,9 @@ def render_fusion_cross(df_data):
                           "杀次数": _k18 - _r, "抵消后": _r - (_k18 - _r)})
         _df2 = pd.DataFrame(_rows).sort_values(
             ["抵消后", "推荐次数", "号码"], ascending=[False, False, True])
-        st.caption(f"以上为：对象期 {target}（基准 {base}）· 第{ball}球 · 共 {_k18} 个属性")
+        st.caption(f"以上为：对象期 {target}（基准 {base}）· 第{ball}球 · 共 {_k18} 个属性"
+                   "（推荐/杀按当前文本框里的清单逐属性统计；"
+                   "若与属性融合页括号票数不同，以属性融合页为准）")
         st.dataframe(_df2, use_container_width=True, hide_index=True, height=420)
         _top3 = _df2.head(3).to_dict("records")
         st.info("第一眼结论：最突出 **" + _top3[0]["号码"] +
