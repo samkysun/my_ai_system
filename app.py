@@ -14131,6 +14131,9 @@ def _uni_multi_detail(side, base_period, target, ball, pool):
         thr = _UNI_KILL_RULES.get(attr)
         if thr is None:
             thr = 15 if ("相生" in attr or "相克" in attr) else None
+        thr_ref = _UNI_REF_RULES.get(attr)
+        if thr_ref is None and ("相生" in attr or "相克" in attr):
+            thr_ref = 12
         for trg in (blk.get("triggers") or []):
             if int(trg.get("ball") or ball) != ball:
                 continue
@@ -14147,6 +14150,8 @@ def _uni_multi_detail(side, base_period, target, ball, pool):
                     cnt[x] += 1
                     if thr and n >= thr:
                         rules.add(x)
+                    if thr_ref and n >= thr_ref:
+                        meta.setdefault("ref", set()).add(x)
     return cnt, rules, meta
 
 
@@ -16323,18 +16328,22 @@ def _md_full_blocks(side, base, target, ball, attrs=None):
 
 def render_md_backtest(df_data):
     import html as _hmd
-    st.title("📐 多维分析 · 逐期回测（明细 + 高亮 + 打印）")
-    st.caption("每期用「基准期」多维扫描（只用基准期及之前的数据），输出完整明细"
-               "（基准行排列、触发行、上/下、杀号）；再对照实际开奖号逐条标注杀对/杀错并高亮。")
-    with st.expander("📖 死规则（必杀门槛）", expanded=False):
+    st.title("📐 多维分析 · 逐期回测（数字自动算出 + 高亮 + 打印）")
+    st.caption("每期用「基准期」多维扫描，按规则自动算出 必杀号 / 参考杀号；"
+               "并列出该期符合规则的触发行，逐条注明它杀哪些号。"
+               "已开奖期对照实际开奖号标注杀对/杀错；未开奖期给出预测。")
+    with st.expander("📖 规则（必杀 / 参考杀 / 记录）", expanded=False):
         st.markdown(
-            "- 生肖 ≥5 行、尾数 ≥5 行、数字五行 ≥7 行\n"
-            "- 颜色肖/波色/福禄寿/大小肖 ≥12 行、物象/四宝/方位 ≥10 行\n"
-            "- 各类相生/相克 ≥15 行\n"
+            "- 生肖 ≥5、尾数 ≥5、数字五行 ≥7 → **必杀**\n"
+            "- 颜色肖/波色/福禄寿/大小肖：≥12 必杀，≥11 参考杀\n"
+            "- 物象/四宝/方位：≥10 必杀，≥9 参考杀\n"
+            "- 各类相生/相克：≥15 必杀，≥12 参考杀\n"
             "- 门数/段数 不参与杀号\n"
-            "- 未达门槛只列触发行，不构成必杀\n"
-            "- **记录规则**：生肖/尾数/数字合 的触发行，行数必须 ≥5 才列出；"
-            "例外：该条为「自身匹配」或「近 N 期一致」（N = 4、6、7、8…，即 near≥4）也照样列出")
+            "- 记录规则：生肖/尾数/数字合 的触发行 ≥5 行才记录；"
+            "例外：自身匹配、或近 N 期一致（N=4/6/7/8…，near≥4）\n"
+            "- 明细只显示【必杀】【参考杀】及符合记录规则的触发行")
+    _show_detail = st.checkbox("输出逐期明细（较慢；只列符合规则的行）",
+                               value=False, key="mdbt_detail")
     _MD_DEF_ATTRS = ["波单双", "阴阳天地", "方位", "尾五行", "波色",
                      "生肖五行相克", "数字五行相克", "尾五行相生", "尾五行相克",
                      "生肖五行与数字五行相生", "数字五行与生肖五行相生",
@@ -16365,69 +16374,67 @@ def render_md_backtest(df_data):
     _kills = 0
     _detail_html = []
     _start = max(320, len(per) - int(_n))
+    _iters = list(range(_start, len(per))) + [len(per)]  # 最后一期 = 下一期（未开奖预测）
     _prog = st.progress(0.0)
-    for _k, _i in enumerate(range(_start, len(per))):
-        _base = per[_i - 1]
-        _target = per[_i]
-        _act = int(data[_i][1][int(_ball) - 1])
+    for _k, _i in enumerate(_iters):
+        if _i >= len(per):
+            _base = per[-1]
+            _target = next_period_label(per)
+            _act = None
+        else:
+            _base = per[_i - 1]
+            _target = per[_i]
+            _act = int(data[_i][1][int(_ball) - 1])
         try:
             _cnt, _rules, _meta = _uni_multi_detail(side, _base, _target,
                                                     int(_ball), _pool)
         except Exception:
             _rules, _meta = set(), {}
         try:
-            _blocks = _md_full_blocks(side, _base, _target, int(_ball),
-                                      list(_detail_attrs))
+            _blocks = (_md_full_blocks(side, _base, _target, int(_ball),
+                                       list(_detail_attrs))
+                       if _show_detail else [])
         except Exception:
             _blocks = []
-        _killed = _act in set(_rules)
-        # 参考杀号（按参考门槛，不到必杀线）
-        _ref_set = set()
-        for _blk in _blocks:
-            _a_ref = _blk.get("attr", "")
-            _thr_ref = _UNI_REF_RULES.get(_a_ref)
-            if _thr_ref is None and ("相生" in _a_ref or "相克" in _a_ref):
-                _thr_ref = 12
-            if _thr_ref is None:
-                continue
-            for _t in (_blk.get("triggers") or []):
-                if int(_t.get("n") or 0) < _thr_ref:
-                    continue
-                try:
-                    _tk = _bt_kill_tokens(_t)
-                except Exception:
-                    continue
-                for _x in range(_lo, _hi + 1):
-                    try:
-                        _b2, _ = _bt_judge(_a_ref, _tk, _bt_actual_values(_x))
-                    except Exception:
-                        _b2 = False
-                    if _b2:
-                        _ref_set.add(_x)
-        _tot += 1
-        _hit += int(not _killed)
-        _kills += len(_rules)
+        _ref_set = set((_meta.get("ref") or set()))
+        _ref_disp = _ref_set - set(_rules)
+        if _act is not None:
+            _killed = _act in set(_rules)
+            _tot += 1
+            _hit += int(not _killed)
+            _kills += len(_rules)
+            _res_txt = "✅ 未误杀" if not _killed else "❌ 误杀实际号"
+        else:
+            _killed = None
+            _res_txt = "未开奖"
         _rows.append({
             "期号": _target,
             "必杀": "、".join(f"{x:02d}" for x in sorted(_rules)) or "无",
-            "参考杀": "、".join(f"{x:02d}" for x in sorted(_ref_set - set(_rules))) or "—",
-            "实际": f"{_act:02d}",
-            "结果": "✅ 未误杀" if not _killed else "❌ 误杀实际号",
+            "参考杀": "、".join(f"{x:02d}" for x in sorted(_ref_disp)) or "—",
+            "实际": f"{_act:02d}" if _act is not None else "未开奖",
+            "结果": _res_txt,
             "触发行数": _meta.get("n", 0),
             "最长行": _meta.get("max", 0),
         })
-        # —— 明细（逐条标注 + 高亮）——
+        # —— 明细 ——
         _detail_html.append(
             f"<div style='margin-top:14px;border-top:2px solid #888;padding-top:6px;"
             f"background:#f7f7ff;padding:8px'>"
-            f"<div style='font-weight:bold;font-size:14px'>【本次回测期数】{_target}　"
+            f"<div style='font-weight:bold;font-size:14px'>【本次测期数】{_target}　"
             f"文件：{'升序全套.csv' if side == '升序' else '按序全套.csv'}"
             f"　｜ 第{_ball}球 ｜ 基准 {_base}</div>"
-            f"<div>实际开奖：<b>{_act:02d}</b>　必杀号："
-            f"{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_rules)) or '无')}"
-            f"　结果：{('✅ 未误杀' if not _killed else '❌ 误杀实际号')}"
-            f"　<span style='color:#8a6d00'>参考杀：{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_ref_set - set(_rules))) or '—')}</span></div>")
-        _av = _bt_actual_values(_act)
+            + (f"<div>实际开奖：<b>{_act:02d}</b>　必杀号："
+               f"{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_rules)) or '无')}"
+               f"　结果：{_res_txt}"
+               f"　<span style='color:#8a6d00'>参考杀："
+               f"{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_ref_disp)) or '—')}</span></div>"
+               if _act is not None else
+               f"<div>实际开奖：未开奖　必杀号："
+               f"{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_rules)) or '无')}"
+               f"　结果：未开奖"
+               f"　<span style='color:#8a6d00'>参考杀："
+               f"{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_ref_disp)) or '—')}</span></div>"))
+        _av = _bt_actual_values(_act) if _act is not None else {}
         for _blk in _blocks:
             _attr = _blk.get("attr", "")
             _detail_html.append(
@@ -16443,20 +16450,6 @@ def render_md_backtest(df_data):
             if _ref_thr_a is None and ("相生" in _attr or "相克" in _attr):
                 _ref_thr_a = 12
             for _trg in (_blk.get("triggers") or []):
-                # 记录规则：生肖/尾数/数字合 触发行数需 ≥5；
-                # 例外：自身匹配、或近 N 期一致（N=4/6/7/8…，near≥4）也记录
-                if _attr in ("生肖", "尾数", "数字合"):
-                    _nn = int(_trg.get("n") or 0)
-                    _self_t = bool(_trg.get("self"))
-                    _near_t = int(_trg.get("near") or 0)
-                    if not (_nn >= 5 or _self_t or _near_t >= 4):
-                        continue
-                try:
-                    _toks = _bt_kill_tokens(_trg)
-                    _bad, _ = _bt_judge(_attr, _toks, _av)
-                except Exception:
-                    _toks, _bad = [], False
-                _kill_s = str(_trg.get("kill") or "")
                 _nnT = int(_trg.get("n") or 0)
                 if _kill_thr_a is not None and _nnT >= _kill_thr_a:
                     _tagT = "【必杀】"
@@ -16464,45 +16457,69 @@ def render_md_backtest(df_data):
                     _tagT = "【参考杀】"
                 else:
                     _tagT = "【触发行】"
-                # 只保留符合规则的触发行：必杀/参考杀；生肖/尾数/数字合另按记录规则
                 if _attr in ("生肖", "尾数", "数字合"):
                     if not (_nnT >= 5 or bool(_trg.get("self"))
                             or int(_trg.get("near") or 0) >= 4):
                         continue
                 elif _tagT == "【触发行】":
                     continue
+                try:
+                    _toks = _bt_kill_tokens(_trg)
+                except Exception:
+                    _toks = []
+                _knums = []
+                for _x in range(_lo, _hi + 1):
+                    try:
+                        _bx, _ = _bt_judge(_attr, _toks, _bt_actual_values(_x))
+                    except Exception:
+                        _bx = False
+                    if _bx:
+                        _knums.append(_x)
+                _kn_s = "、".join(f"{x:02d}" for x in _knums)
+                _kill_s = str(_trg.get("kill") or "")
                 _line = (f"{_tagT}触发行：{_trg.get('ball')}球 行{_trg.get('row')}"
-                         f"({_trg.get('n')}行): 上:{_trg.get('up')} "
+                         f"({_nnT}行): 上:{_trg.get('up')} "
                          f"(匹配:{_trg.get('match')}) 下:{_trg.get('down')}"
-                         + (f" (杀{_kill_s})" if _kill_s else ""))
-                if _bad:
-                    _line += (f"（❌ 本期杀错：实际开 {_act:02d}"
-                              + (f"，{_attr}={_av.get(_attr, '')}" if _attr in _av else "")
-                              + "，误杀）")
-                    _style = "background:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                         + (f" (杀{_kill_s})" if _kill_s else "")
+                         + f" → 杀号：{_kn_s or '—'}")
+                if _act is None:
+                    _line += f"（{_tagT}未开奖，按规则计算）"
+                    _style = "background:#eef2ff;color:#333"
                 else:
-                    _line += (f"（✅ 本期杀对：实际开 {_act:02d}"
-                              + (f"，{_attr}={_av.get(_attr, '')}" if _attr in _av else "")
-                              + "，不在杀号里）")
-                    _style = "background:#d4f8d4;color:#0a6b2d"
+                    try:
+                        _bad, _ = _bt_judge(_attr, _toks, _av)
+                    except Exception:
+                        _bad = False
+                    if _bad:
+                        _line += (f"（❌ 本期杀错：实际开 {_act:02d}"
+                                  + (f"，{_attr}={_av.get(_attr, '')}" if _attr in _av else "")
+                                  + "，误杀）")
+                        _style = "background:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                    else:
+                        _line += (f"（✅ 本期杀对：实际开 {_act:02d}"
+                                  + (f"，{_attr}={_av.get(_attr, '')}" if _attr in _av else "")
+                                  + "，不在杀号里）")
+                        _style = "background:#d4f8d4;color:#0a6b2d"
                 _detail_html.append(
                     f"<div style='{_style};padding:1px 4px;margin:1px 0;font-size:12px'>"
                     + _hmd.escape(_line) + "</div>")
-        if not _blocks:
+        if _show_detail and not _blocks:
             _detail_html.append("<div style='color:#666'>（该期没有触发行/无明细）</div>")
         _detail_html.append("</div>")
-        _prog.progress(min(1.0, (_k + 1) / max(1, len(per) - _start)))
+        _prog.progress(min(1.0, (_k + 1) / max(1, len(_iters))))
     _prog.empty()
     _n2 = max(1, _tot)
-    st.markdown(f"**第{_ball}球 · 回测 {_tot} 期：必杀正确率 {_hit/_n2*100:.1f}%"
+    st.markdown(f"**第{_ball}球 · 回测 {_tot} 期（已开奖）：必杀正确率 {_hit/_n2*100:.1f}%"
                 f"（{_hit}/{_tot}）｜平均必杀 {_kills/_n2:.1f} 个**")
     _df = pd.DataFrame(_rows)
     try:
         st.dataframe(_df.style.map(
-            lambda v: ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
-                       if "❌" in str(v) else
-                       ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
-                        if "✅" in str(v) else "")),
+            lambda v: ("background-color:#fff3b0;color:#7a5b00;font-weight:bold"
+                       if "未开奖" in str(v) else
+                       ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                        if "❌" in str(v) else
+                        ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                         if "✅" in str(v) else ""))),
             subset=["结果"]), use_container_width=True, hide_index=True, height=300)
     except Exception:
         st.dataframe(_df, use_container_width=True, hide_index=True)
@@ -16510,13 +16527,11 @@ def render_md_backtest(df_data):
                        file_name=f"多维回测_{side}_第{_ball}球_{_n}期.csv",
                        mime="text/csv", key="mdbt_dl")
 
-    # —— 明细展示 ——
-    st.markdown("#### 📜 逐期明细（杀对绿底 / 杀错红底）")
+    st.markdown("#### 📜 逐期明细（杀对绿底 / 杀错红底 / 未开奖蓝底）")
     _html_body = "".join(_detail_html)
     st.markdown(
         f"<div style='font-family:Microsoft YaHei,Arial;font-size:12px'>{_html_body}</div>",
         unsafe_allow_html=True)
-    # 打印版
     try:
         _full = ("<html><meta charset='utf-8'><title>多维回测明细</title>"
                  "<style>body{font-family:Microsoft YaHei,Arial;padding:14px;font-size:12px}"
