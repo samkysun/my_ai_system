@@ -15704,6 +15704,13 @@ def _pred_report_text(res, side, ball):
         L.append("   危险（60-79分）：" + "、".join(f"{x:02d}" for x in d["d_risk"]))
     sc = sorted(((x, d["score"][x]) for x in d["rem"]), key=lambda z: -z[1])[:5]
     L.append("   剩余号相对分：" + "、".join(f"{x:02d}={v:.1f}" for x, v in sc))
+    if d.get("actual"):
+        _a1 = int(d["actual"])
+        L.append(f"   实际开奖 {_a1:02d}：最终剩余 "
+                 + ("✅ 测中" if _a1 in d["rem"] else "❌ 未中")
+                 + "；特别危险 " + ("✅ 在其中" if _a1 in set(d.get("d_super") or [])
+                                  else "❌ 不在其中")
+                 + f"；实际相对分 {d['score'].get(_a1, 0):.1f}")
     L.append("")
     L.append("说明：分数为相对信号分（0-100），不是开奖概率；单号真实概率≈1/池宽。")
     return "\n".join(L)
@@ -15729,11 +15736,17 @@ def _pred_backtest(side, ball, n, use_md=False):
             continue
         d = r["balls"][ball]
         a = int(data[i][1][ball - 1])
+        _sup = d.get("d_super") or []
         rows.append({"期号": target,
                      "最终剩余": "、".join(f"{x:02d}" for x in d["rem"]) or "无",
                      "个数": len(d["rem"]),
+                     "特别危险": "、".join(f"{x:02d}" for x in _sup) or "无",
+                     "相对分": "、".join(
+                         f"{x:02d}={d['score'].get(x, 0):.1f}"
+                         for x in sorted(d["rem"], key=lambda z: -d["score"].get(z, 0))[:5]),
                      "实际": f"{a:02d}",
                      "结果": "✅ 命中" if a in d["rem"] else "❌ 未中",
+                     "特别危险命中": ("✅ 在" if a in set(_sup) else "❌ 不在") if _sup else "—",
                      "杀号是否失手": "❌ 失手" if a in set(d.get("cold") or []) else "✅ 正常"})
     return rows
 
@@ -15777,6 +15790,52 @@ def render_single_predict(df_data):
             m1.metric("最终剩余", f"{len(d['rem'])} 个")
             m2.metric("被杀号", f"{len(d.get('cold', []))} 个")
             m3.metric("特别危险", f"{len(d.get('d_super', []))} 个")
+            # 历史期：三项都要高亮显示命中与否
+            _act = d.get("actual")
+            if _act is not None:
+                try:
+                    _act = int(_act)
+                except Exception:
+                    _act = None
+            if _act is not None:
+                _h1 = _act in d["rem"]
+                _h2 = _act in set(d.get("d_super") or [])
+                _h3 = _act in set(d.get("d_risk") or [])
+                _sp = ("background-color:#d4f8d4;color:#0a6b2d;"
+                       "font-weight:bold;padding:0 3px;border-radius:3px")
+                _rem_html = "、".join(
+                    (f"<span style='{_sp}'>{x:02d}</span>" if x == _act
+                     else (f"<span style='color:#b00020;text-decoration:line-through'>{x:02d}</span>"
+                           if x in set(d.get("cold") or []) else f"{x:02d}"))
+                    for x in d["rem"])
+                st.markdown(
+                    f"**实际开奖：{_act:02d}**　最终剩余 "
+                    + ("<span style='color:#0a6b2d;font-weight:bold'>✅ 测中</span>" if _h1
+                       else "<span style='color:#8b1a1a;font-weight:bold'>❌ 未中</span>"),
+                    unsafe_allow_html=True)
+                st.markdown(f"**5. 最终剩余（{len(d['rem'])} 个）：**{_rem_html}",
+                            unsafe_allow_html=True)
+                _sup = d.get("d_super") or []
+                _sup_html = "、".join(
+                    (f"<span style='{_sp}'>{x:02d}</span>" if x == _act else f"{x:02d}")
+                    for x in _sup) or "无"
+                st.markdown(
+                    f"**特别危险（≥80分）：**{_sup_html}"
+                    + ("　→ <span style='color:#0a6b2d;font-weight:bold'>✅ 实际在其中</span>"
+                       if _h2 else
+                       "　→ <span style='color:#8b1a1a;font-weight:bold'>❌ 实际不在其中</span>"),
+                    unsafe_allow_html=True)
+                _sc_all = d.get("score") or {}
+                _sc_ord = sorted(((x, _sc_all.get(x, 0)) for x in d["rem"]),
+                                 key=lambda z: -z[1])[:8]
+                _sc_html = "、".join(
+                    (f"<span style='{_sp}'>{x:02d}={v:.1f}</span>" if x == _act
+                     else f"{x:02d}={v:.1f}") for x, v in _sc_ord)
+                st.markdown(
+                    f"**剩余号相对分：**{_sc_html}　实际相对分 "
+                    f"**{_sc_all.get(_act, 0):.1f}**", unsafe_allow_html=True)
+                if _h3:
+                    st.caption("实际号也在「危险（60-79分）」里")
             txt = _pred_report_text(res, side, ball)
             st.text_area("完整推演（可复制）", txt, height=300,
                          key=f"sp_txt_{abs(hash(st.session_state.get('sp_sig')))}")
@@ -15840,7 +15899,7 @@ def render_single_predict(df_data):
                            if "✅" in str(v) else
                            ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
                             if "❌" in str(v) else "")),
-                subset=["结果", "杀号是否失手"]),
+                subset=["结果", "杀号是否失手", "特别危险命中"]),
                 use_container_width=True, hide_index=True, height=420)
         except Exception:
             st.dataframe(_df, use_container_width=True, hide_index=True)
@@ -16936,7 +16995,7 @@ def render_pipeline_bt(df_data):
                            if "✅" in str(v) else
                            ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
                             if "❌" in str(v) else "")),
-                subset=["结果", "杀号是否失手"]),
+                subset=["结果", "杀号是否失手", "特别危险命中"]),
                 use_container_width=True, hide_index=True, height=380)
         except Exception:
             st.dataframe(_df, use_container_width=True, hide_index=True)
