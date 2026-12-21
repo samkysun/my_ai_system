@@ -14161,9 +14161,11 @@ def _uni_kill_remaining(side, base_period, ball, pool):
 
 
 @st.cache_data(show_spinner=False, ttl=900)
-def _uni_multi_detail(side, base_period, target, ball, pool, scan_attrs=None):
+def _uni_multi_detail(side, base_period, target, ball, pool, scan_attrs=None,
+                      extra_thr=()):
     """多维（升序/按序）一次算完：返回 (每号被杀次数, 按死规则必杀的号)"""
     # scan_attrs：可只扫描参与杀号的属性（加速回测/采集；默认全属性，页面行为不变）
+    # extra_thr：历史挖掘门槛 ((attr, n_min), ...) → 额外杀号（写入 meta["hist"]，不改死规则）
     rows = load_excel_data("升序全套.csv" if side == "升序" else "按序全套.csv", None) or []
     cnt, rules = Counter(), set()
     meta = {"n": 0, "max": 0, "attrs": {}, "thr": {}}
@@ -14173,6 +14175,7 @@ def _uni_multi_detail(side, base_period, target, ball, pool, scan_attrs=None):
         return cnt, rules, meta
     use = list(rows[:2]) + list(rows[j0:])
     shift0 = max(0, j0 - 2)
+    _exthr = dict(extra_thr) if extra_thr else {}
     blocks = []
     for _a0 in (scan_attrs or _BT_OPEN_ATTRS):
         _c0 = _MULTI_ATTR_MAP.get(_a0)
@@ -14217,6 +14220,8 @@ def _uni_multi_detail(side, base_period, target, ball, pool, scan_attrs=None):
                     if (thr and n >= thr) or (thr_ref and n >= thr_ref):
                         meta.setdefault("tot", {}).setdefault(x, 0)
                         meta["tot"][x] = meta["tot"].get(x, 0) + 1
+                    if _exthr.get(attr) and n >= _exthr[attr]:
+                        meta.setdefault("hist", set()).add(x)
     return cnt, rules, meta
 
 
@@ -16121,8 +16126,9 @@ _MM_CFG = {
         "多维剩余": {"fn": "_uni_multi_detail", "scan_ball": "1~7 全部球列",
                      "kill_union": "多维必杀号 ∪ 被杀次数>7", "weight": 1},
     },
-    "exclude": ["10不中", "多维杀号", "手填绝杀", "不在杀号剩余内（升序）"],
+    "exclude": ["10不中", "多维杀号", "手填绝杀", "不在杀号剩余内（升序）", "史鉴门槛杀号"],
     "multi_gt": 7,
+    "history_thresholds": {},
     "score": "交集分 = 单球剩余 + 融合前20 + 频率39 + 杀号剩余 + 多维剩余 各 1 分（满分 5）",
     "sort": ["交集分 降序", "融合票数 降序", "号码 升序"],
     "multi_kill_rules": {"生肖": 5, "尾数": 5, "数字五行": 7,
@@ -16155,6 +16161,8 @@ def render_multi_merge(df_data):
             "**多维死规则**：生肖≥5 / 尾数≥5 / 数字五行≥7 / 颜色肖·波色·福禄寿·大小肖≥12 / "
             "物象·四宝·方位≥10 / 相生相克≥15 必杀；参考杀 颜色肖·波色·福禄寿·大小肖≥11 / "
             "物象·四宝·方位≥9 / 相生相克≥12；门数·段数不参与；被杀次数>7 的数字并入多维杀号。\n\n"
+            "**史鉴门槛（预留）**：从历史挖掘出的额外杀号门槛，写进 `history_thresholds` 即生效；"
+            "当前为空（候选门槛经两窗口复验未达标，未启用）。\n\n"
             "**源参数**：单球推演 `_uni_compute(hard_thresh=RULES, basis=F1234, "
             "per_ball_n=AUTO, cold_kill=PB)`；融合前20（属性融合页面清单口径，生肖，"
             "d=lab_q_depth，取票数前20）；频率39（W=1000，前39）；杀号剩余 "
@@ -16206,14 +16214,17 @@ def render_multi_merge(df_data):
             A = set(d.get("rem") or [])
             N10 = set(d.get("N") or [])
             D = _uni_kill_remaining(side, base, ball, pool) if side == "升序" else set(range(lo, hi + 1))
+            _hist_thr = tuple(sorted((_MM_CFG.get("history_thresholds") or {}).items()))
             try:
-                _mc, _mrules, _mmeta = _uni_multi_detail(side, base, target, ball, pool)
+                _mc, _mrules, _mmeta = _uni_multi_detail(side, base, target, ball,
+                                                         pool, extra_thr=_hist_thr)
             except Exception:
                 _mrules, _mmeta = set(), {}
             _mtot = (_mmeta or {}).get("tot") or {}
             _m7 = {x for x, c in _mtot.items()
                    if int(c) > int(_MM_CFG.get("multi_gt", 7))}
-            _mkill = set(_mrules) | _m7
+            _hkill = set((_mmeta or {}).get("hist") or set())
+            _mkill = set(_mrules) | _m7 | _hkill
             F = set(range(lo, hi + 1)) - _mkill
             # 属性融合（票数）——只用页面清单口径
             try:
@@ -16256,6 +16267,9 @@ def render_multi_merge(df_data):
                 "交集分": "、".join(f"{x:02d}({_sc[x]})" for x in _order) or "—",
                 "最终号码": "、".join(f"{x:02d}" for x in _order) or "（无）",
             })
+            if _hist_thr:
+                rows[-1]["史鉴门槛杀号"] = "、".join(
+                    f"{x:02d}" for x in sorted(_hkill)) or "—"
     st.markdown(f"### 对象期 {target}（基准 {base}）· {side}")
     st.caption("交集分 = 单球剩余/融合前20/频率39/杀号剩余/多维剩余 各 1 分（共 5 分）。"
                "剔除：10不中 / 手填绝杀 / 多维杀号（多维必杀号 ∪ 被杀>7次）/ 不在杀号剩余内（升序）。")
@@ -16351,7 +16365,9 @@ def render_multi_merge(df_data):
                 except Exception:
                     _D = set(range(_lo, _hi + 1))
                 try:
-                    _mc, _mrules, _mm = _uni_multi_detail(side, _b_i, _t_i, int(_bt_ball), (_lo, _hi))
+                    _mc, _mrules, _mm = _uni_multi_detail(
+                        side, _b_i, _t_i, int(_bt_ball), (_lo, _hi),
+                        extra_thr=tuple(sorted((_MM_CFG.get("history_thresholds") or {}).items())))
                 except Exception:
                     _mrules = set()
                 _f39, _ = _fx_freq_picks(data[:_i + 1],
@@ -16375,7 +16391,8 @@ def render_multi_merge(df_data):
                 _mtot_i = (_mm or {}).get("tot") or {}
                 _m7_i = {x for x, c in _mtot_i.items()
                          if int(c) > int(_MM_CFG.get("multi_gt", 7))}
-                _mkill_i = set(_mrules) | _m7_i
+                _hkill_i = set((_mm or {}).get("hist") or set())
+                _mkill_i = set(_mrules) | _m7_i | _hkill_i
                 _F_i = set(range(_lo, _hi + 1)) - _mkill_i
                 _manual = {x for x in range(_lo, _hi + 1)
                            if kills_tok and _mm_killed_by(kills_tok, x, _zr_i, _bn_i, zod, am)}
