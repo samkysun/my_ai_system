@@ -4542,6 +4542,22 @@ def render_multi_analysis(df_data):
                             + " ".join(_chips7), unsafe_allow_html=True)
             else:
                 st.caption("本期开奖号码：未开奖")
+            try:
+                _dmbt = {p: nums for p, nums in _uni_rows_data(_BT.get("order", "升序"))[1]}
+                _bdraw = _dmbt.get(str(_BT.get("base")))
+                if _bdraw:
+                    _selb = {int(b["ball"]) for b in _BT["balls"]}
+                    _pb = []
+                    for _bb9, _v9 in enumerate(_bdraw, 1):
+                        _bg9 = "#ffe066" if _bb9 in _selb else "#eef2ff"
+                        _pb.append(
+                            "<span style='display:inline-block;padding:2px 8px;margin:2px;"
+                            f"border-radius:5px;background:{_bg9};font-weight:700'>"
+                            f"第{_bb9}球 {_v9:02d}</span>")
+                    st.markdown(f"**基准期 {_BT.get('base')} 开奖号码（高亮 = 本次核算球位）**："
+                                + " ".join(_pb), unsafe_allow_html=True)
+            except Exception:
+                pass
             _sum = [{"球位": f"第{b['ball']}球",
                      "实际号": f"{b['actual']:02d}" if b["actual"] else "—",
                      "达标属性": b["n"], "触发行": b.get("nall", b["n"]),
@@ -5030,6 +5046,27 @@ def render_multi_analysis(df_data):
             _poolm = (_P7m.get(int(ball_num), (1, 49))
                       if selected_file_type == "升序全套" else (1, 49))
             _m_rules, _m_ref, _m_lines, _m_blocks = _md_annotate_text(clean_text, _poolm)
+            # 各球位开奖号码（高亮=当前球位）
+            try:
+                _ordm = "升序" if selected_file_type == "升序全套" else "按序"
+                _dm = {p: nums for p, nums in _uni_rows_data(_ordm)[1]}
+                _chips_m = []
+                for _lblm, _pm in (("基准期", str(_base_m)), ("对象期", str(selected_period))):
+                    if _pm and _pm in _dm:
+                        _parts_m = []
+                        for _bi7, _v7 in enumerate(_dm[_pm], 1):
+                            _bg7 = "#ffe066" if _bi7 == int(ball_num) else "#eef2ff"
+                            _parts_m.append(
+                                "<span style='display:inline-block;padding:1px 6px;margin:1px;"
+                                f"border-radius:4px;background:{_bg7};font-weight:700'>"
+                                f"第{_bi7}球 {_v7:02d}</span>")
+                        _chips_m.append(
+                            f"<div style='margin:2px 0'><b>{_lblm} {_pm} 开奖号码：</b>"
+                            + " ".join(_parts_m) + "</div>")
+                if _chips_m:
+                    st.markdown("".join(_chips_m), unsafe_allow_html=True)
+            except Exception:
+                pass
             st.markdown("#### 🤖 自动算号（按死规则）")
             st.markdown(
                 f"**对象期 {selected_period}（基准 {_base_m}）｜{selected_file_type}｜{ball_str}**"
