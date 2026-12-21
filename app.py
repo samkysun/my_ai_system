@@ -9768,6 +9768,146 @@ def render_freq_page():
     _lastp = _seq[-1][0]
     _nx = _lastp[:4] + str(int(_lastp[4:]) + 1).zfill(3)
     _pv = [_nx] + [x[0] for x in reversed(_seq)]
+
+    # ============================================================
+    # 分球位系统 + 整体 1~6 球系统（计算 + 内测，同一页参照）
+    # ============================================================
+    st.markdown("---")
+    st.markdown("### 🧮 分球位系统 + 整体1~6球系统（计算与内测）")
+    st.caption("分球位：第1~6球各自按近 W 期该球位出现频率取 K 个号；"
+               "整体1~6球：1~6球合并频率取 N 个号（不含第7球）。"
+               "内测走步：每期只用当期之前 W 期，不用未来数据。")
+    _sf1, _sf2, _sf3, _sf4 = st.columns(4)
+    with _sf1:
+        _sf_k = st.selectbox("分球位每球取号数", [5, 8, 10], index=1, key="fq_sys_k")
+    with _sf2:
+        _sf_n = st.selectbox("整体1~6球取号数", [20, 22, 25, 28, 30, 35, 39, 42],
+                             index=6, key="fq_sys_n")
+    with _sf3:
+        _sf_p = st.selectbox("对象期（预测/回看）", _pv, index=0, key="fq_sys_target")
+    with _sf4:
+        _sf_back = st.selectbox("内测期数（最近）", [100, 200, 300, 500, 1000],
+                                index=2, key="fq_sys_back")
+    if st.button("🚀 计算分球位 + 整体1~6球 + 内测", key="fq_sys_go", type="primary"):
+        _sf_i = (len(_seq) if _sf_p == _nx
+                 else len(_seq) - 1 - (_pv.index(_sf_p) - 1))
+        _sf_i = max(0, min(_sf_i, len(_seq)))
+        _sf_win = _seq[max(0, _sf_i - int(_W)):_sf_i]
+        _sf_pb = {}
+        for b in range(1, 7):
+            lo, hi = _P[b]
+            c = _Cf(x[1][b - 1] for x in _sf_win)
+            _sf_pb[b] = sorted(range(lo, hi + 1),
+                               key=lambda v: (-c.get(v, 0), v))[:int(_sf_k)]
+        _sf_cg = _Cf(x[1][b] for x in _sf_win for b in range(6))
+        _sf_gp = sorted(range(1, 50),
+                        key=lambda v: (-_sf_cg.get(v, 0), v))[:int(_sf_n)]
+        _sf_drawn = _sf_i < len(_seq)
+        _sf_act6 = [int(_seq[_sf_i][1][b]) for b in range(6)] if _sf_drawn else []
+        # ---- 内测（走步） ----
+        _sf_start = max(int(_W), len(_seq) - int(_sf_back))
+        _sf_bh = {b: 0 for b in range(1, 7)}
+        _sf_cnt = 0
+        _sf_dist = {h: 0 for h in range(7)}
+        _sf_gh = {h: 0 for h in range(7)}
+        _sf_all6 = 0
+        _sf_ge3 = _sf_ge4 = 0
+        for _i in range(_sf_start, len(_seq)):
+            _w = _seq[max(0, _i - int(_W)):_i]
+            if len(_w) < 20:
+                continue
+            _sf_cnt += 1
+            _h6 = 0
+            for b in range(1, 7):
+                lo, hi = _P[b]
+                c = _Cf(x[1][b - 1] for x in _w)
+                order = sorted(range(lo, hi + 1),
+                               key=lambda v: (-c.get(v, 0), v))
+                ok = _seq[_i][1][b - 1] in order[:int(_sf_k)]
+                _sf_bh[b] += ok
+                _h6 += ok
+            _sf_dist[_h6] += 1
+            _sf_all6 += (_h6 == 6)
+            _cg = _Cf(x[1][b] for x in _w for b in range(6))
+            _gp = set(sorted(range(1, 50),
+                             key=lambda v: (-_cg.get(v, 0), v))[:int(_sf_n)])
+            _gh = sum(1 for b in range(6) if _seq[_i][1][b] in _gp)
+            _sf_gh[_gh] += 1
+            _sf_ge3 += (_gh >= 3)
+            _sf_ge4 += (_gh >= 4)
+        st.session_state["fq_sys_res"] = {
+            "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "K": int(_sf_k), "N": int(_sf_n), "W": int(_W),
+            "target": _sf_p, "drawn": _sf_drawn, "act6": _sf_act6,
+            "pb": _sf_pb, "gp": _sf_gp,
+            "nper": _sf_cnt, "bh": _sf_bh, "dist": _sf_dist,
+            "gh": _sf_gh, "all6": _sf_all6, "ge3": _sf_ge3, "ge4": _sf_ge4,
+        }
+    _sfr = st.session_state.get("fq_sys_res")
+    if _sfr:
+        _sfK, _sfN, _sfW = _sfr["K"], _sfr["N"], _sfr["W"]
+        st.caption(f"上次计算 {_sfr['ts']}｜对象期 {_sfr['target']}｜每球 {_sfK} 个｜"
+                   f"整体 {_sfN} 个｜窗口 {_sfW} 期")
+        st.markdown("#### ① 单期：分球位系统")
+        _sfrows = []
+        for b in range(1, 7):
+            _hit = None
+            if _sfr["drawn"]:
+                _hit = int(_sfr["act6"][b - 1]) in _sfr["pb"][b]
+            _sfrows.append({
+                "球位": f"第{b}球", "区间": f"{_P[b][0]}~{_P[b][1]}",
+                f"预测{_sfK}个": "、".join(f"{v:02d}" for v in sorted(_sfr["pb"][b])),
+                "实开": f"{_sfr['act6'][b - 1]:02d}" if _sfr["drawn"] else "未开奖",
+                "命中": (("✅" if _hit else "❌") if _sfr["drawn"] else "—")})
+        st.dataframe(pd.DataFrame(_sfrows), use_container_width=True, hide_index=True)
+        st.markdown("#### ② 单期：整体1~6球系统")
+        _sfgp = sorted(_sfr["gp"])
+        st.success(f"{_sfr['target']} 期 · 整体1~6球 {_sfN} 个号：" +
+                   "、".join(f"{v:02d}" for v in _sfgp))
+        if _sfr["drawn"]:
+            _sfhits = sorted(set(_sfgp) & set(_sfr["act6"]))
+            st.info(f"1~6球实开：" + "、".join(f"{v:02d}" for v in sorted(_sfr["act6"])) +
+                    f"　→　命中 {len(_sfhits)} 个" +
+                    ("：" + "、".join(f"**{v:02d}**" for v in _sfhits) if _sfhits else ""))
+        else:
+            st.info("该期未开奖（预测）；开奖后按实际号核对。")
+        st.markdown("#### ③ 内测：分球位系统（走步）")
+        if _sfr["nper"]:
+            _sfn = _sfr["nper"]
+            _sfbt = pd.DataFrame([
+                {"球位": f"第{b}球", "每球取": _sfK,
+                 "命中/期数": f"{_sfr['bh'][b]}/{_sfn}",
+                 "命中率": f"{_sfr['bh'][b] / _sfn * 100:.1f}%",
+                 "随机参考": f"{_sfK / (_P[b][1] - _P[b][0] + 1) * 100:.1f}%"}
+                for b in range(1, 7)])
+            st.dataframe(_sfbt, use_container_width=True, hide_index=True)
+            _sfavg = sum(_sfr["bh"].values()) / _sfn
+            st.caption(f"内测 {_sfn} 期（窗口 {_sfW} 期，走步）｜六球平均命中 "
+                       f"{_sfavg:.2f}/6｜六球全中 {_sfr['all6']} 期 "
+                       f"({_sfr['all6'] / _sfn * 100:.1f}%)｜每期命中球数分布：" +
+                       "、".join(f"{h}个:{c}" for h, c in _sfr["dist"].items() if c))
+            st.markdown("#### ④ 内测：整体1~6球系统（走步）")
+            _gavg = sum(h * c for h, c in _sfr["gh"].items()) / _sfn
+            from math import comb as _cmb
+            _tt = _cmb(49, 6)
+            _th_avg = 6 * _sfN / 49
+            _th_ge3 = sum(_cmb(_sfN, k) * _cmb(49 - _sfN, 6 - k)
+                          for k in range(3, 7)) / _tt * 100
+            _th_ge4 = sum(_cmb(_sfN, k) * _cmb(49 - _sfN, 6 - k)
+                          for k in range(4, 7)) / _tt * 100
+            st.dataframe(pd.DataFrame([{
+                "整体取号": _sfN, "内测期数": _sfn,
+                "平均命中(1~6球)": f"{_gavg:.2f}/6",
+                "≥3个比例": f"{_sfr['ge3'] / _sfn * 100:.1f}%",
+                "≥4个比例": f"{_sfr['ge4'] / _sfn * 100:.1f}%",
+                "理论随机": f"平均 {_th_avg:.2f}/6｜≥3 {_th_ge3:.1f}%｜"
+                            f"≥4 {_th_ge4:.1f}%"}]), use_container_width=True,
+                hide_index=True)
+            st.caption("整体1~6球命中数分布：" +
+                       "、".join(f"{h}个:{c}" for h, c in _sfr["gh"].items() if c))
+        else:
+            st.warning("内测有效期为 0：请增大内测期数或减小窗口")
+
     _c1o, _c2o = st.columns(2)
     with _c1o:
         _one = st.selectbox("预测哪一期", _pv, index=0, key="fq_one")
