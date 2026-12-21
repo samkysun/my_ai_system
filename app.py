@@ -16159,8 +16159,8 @@ def render_multi_merge(df_data):
             "4. 剔除：10不中、多维杀号（多维必杀号 ∪ 被杀次数>7）、手填绝杀、杀号剩余外的号（升序）；\n"
             "5. 对剩余号码算**交集分**（命中几个来源得几分，满分 5）；\n"
             "6. 按 交集分→融合票数→号码 排序；括号里就是交集分，★=实际开奖号。\n\n"
-            "**候选口径**：严格 = 现行完整剔除链（10不中 + 多维必杀/冷号/被杀>7 + 杀号剩余外 + 手填绝杀）；"
-            "放宽 = 只剔 10不中 + 手填绝杀（候选更多、命中更高，实测 60 期第1/6/7球命中 40%/43%/30% → 约 77%/63%/57%）。\n\n"
+            "**候选口径**：严格（默认） = 剔 10不中 + 多维必杀/冷号/被杀>7 + 杀号剩余外 + 手填绝杀；"
+            "放宽 = 只剔 10不中 + 手填绝杀（不再设单球AUTO上限；候选更多、命中更高，60期复测第1/6/7球 40%/43%/30% → 约 77%/63%/57%）。\n\n"
             "**多维死规则**：生肖≥5 / 尾数≥5 / 数字五行≥7 / 颜色肖·波色·福禄寿·大小肖≥12 / "
             "物象·四宝·方位≥10 / 相生相克≥15 必杀；参考杀 颜色肖·波色·福禄寿·大小肖≥11 / "
             "物象·四宝·方位≥9 / 相生相克≥12；门数·段数不参与；被杀次数>7 的数字并入多维杀号。\n\n"
@@ -16187,8 +16187,8 @@ def render_multi_merge(df_data):
                        key="mm_go")
     _mm_mode = st.radio(
         "候选口径",
-        ["严格（现行：剔 10不中 + 多维必杀/冷号/被杀>7/杀号剩余外 + 手填绝杀）",
-         "放宽（只剔 10不中 + 手填绝杀；多维必杀/冷号仅作参考）"],
+        ["严格（默认：剔 10不中 + 多维必杀/冷号/被杀>7 + 杀号剩余外 + 手填绝杀）",
+         "放宽（只剔 10不中 + 手填绝杀；不设AUTO上限）"],
         index=0, key="mm_mode", horizontal=False)
     _mm_strict = _mm_mode.startswith("严格")
     kill_txt = st.text_input("绝杀（可选，逗号/顿号分隔；如：南肖、红波、蓝波）",
@@ -16218,7 +16218,8 @@ def render_multi_merge(df_data):
             try:
                 r = _uni_compute(side, base, [ball],
                                  hard_thresh=("RULES" if _mm_strict else 0),
-                                 basis="F1234", per_ball_n="AUTO",
+                                 basis="F1234",
+                                 per_ball_n=("AUTO" if _mm_strict else 0),
                                  cold_kill=("PB" if _mm_strict else 0))
                 d = (r.get("balls") or {}).get(ball) or {}
             except Exception:
@@ -16397,7 +16398,8 @@ def render_multi_merge(df_data):
                 try:
                     _r = _uni_compute(side, _b_i, [int(_bt_ball)],
                                       hard_thresh=("RULES" if _mm_strict else 0),
-                                      basis="F1234", per_ball_n="AUTO",
+                                      basis="F1234",
+                                      per_ball_n=("AUTO" if _mm_strict else 0),
                                       cold_kill=("PB" if _mm_strict else 0))
                     _dd = (_r.get("balls") or {}).get(int(_bt_ball)) or {}
                 except Exception:
