@@ -16259,24 +16259,26 @@ def render_multi_merge(df_data):
                 _act_mm = int(data[_tidx_mm][1][ball - 1])
                 if _act_mm in set(_order):
                     _cause_mm = "✅ 命中"
-                elif _act_mm in N10:
-                    _cause_mm = "被10不中剔除"
-                elif _act_mm in set(_mrules):
-                    _cause_mm = "被多维必杀剔除"
-                elif _act_mm in set(d.get("hard") or []):
-                    _cause_mm = "被冷号/硬杀剔除"
-                elif _act_mm not in set(d.get("C") or []):
-                    _cause_mm = "不在单球C集"
-                elif _act_mm not in A:
-                    _cause_mm = "被单球上限截断"
-                elif _act_mm in _d_out:
-                    _cause_mm = "不在杀号剩余"
-                elif _act_mm in _manual_kill:
-                    _cause_mm = "手填绝杀"
-                elif _act_mm in _mkill:
-                    _cause_mm = "多维杀号"
                 else:
-                    _cause_mm = "其它"
+                    _layers = []
+                    if _act_mm in N10:
+                        _layers.append("10不中")
+                    if _act_mm in set(_mrules):
+                        _layers.append("多维必杀")
+                    elif _act_mm in set(d.get("hard") or []):
+                        _layers.append("冷号/硬杀")
+                    if _act_mm not in set(d.get("C") or []):
+                        _layers.append("不在单球C集")
+                    elif _act_mm not in A:
+                        _layers.append("单球上限截断")
+                    if _act_mm in _d_out:
+                        _layers.append("不在杀号剩余")
+                    if _act_mm in _manual_kill:
+                        _layers.append("手填绝杀")
+                    if _act_mm in _mkill and _act_mm not in set(_mrules):
+                        _layers.append("多维杀号(被杀>7)")
+                    _cause_mm = ("命中多个剔除层：" + " + ".join(_layers)
+                                 if _layers else "其它")
             rows.append({
                 "球位": f"第{ball}球",
                 "最终候选（交集多→少）": "、".join(f"{x:02d}({_sc[x]})" for x in _order) or "（无）",
