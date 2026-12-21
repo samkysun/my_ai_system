@@ -19667,6 +19667,44 @@ def render_ten_formula(df_data):
     st.caption(f"计算时间 {res['ts']}｜相交次数 = 被几套公式选中（满分 10）｜"
                f"内测达标线 ≥{res['target_pct']}%（回测近 {res['n_back']} 期）｜"
                + ("本期已开奖：实际号用 ★ 标出" if drawn else "本期未开奖（预测）"))
+    _ten_p1, _ten_p2 = st.columns(2)
+    with _ten_p1:
+        if st.button(f"📨 一次性推送各球位看板（{len(res['balls'])}球）",
+                     key="ten_push_balls", use_container_width=True):
+            try:
+                _tn9 = 0
+                for _b9 in res["balls"]:
+                    _r9 = res["rows"][str(_b9)]
+                    _t9 = _ten_report_text(res, _b9, _r9)
+                    _board_add("十套公式交集", f"{res['target']} 第{_b9}球", _t9,
+                               target=res["target"], base=res["base"])
+                    _tn9 += 1
+                st.success(f"已按球位推送 {_tn9} 条到看板（来源：十套公式交集）")
+            except Exception as _e9:
+                st.error(f"推送失败：{_e9}")
+    with _ten_p2:
+        if st.button("📨 整体推送看板（1~7球）", key="ten_push_all",
+                     use_container_width=True):
+            try:
+                _l9 = [f"【十套公式交集】对象期 {res['target']}（基准 {res['base']}）｜"
+                       f"{res['mode_label']}｜达标线 ≥{res['target_pct']}%"]
+                for _b9 in res["balls"]:
+                    _r9 = res["rows"][str(_b9)]
+                    _v9 = _r9["votes"]
+                    _lo9, _hi9 = _r9["pool"]
+                    _o9 = sorted(range(_lo9, _hi9 + 1),
+                                 key=lambda x: (-_v9.get(x, 0), x))
+                    _p9 = [f"{x:02d}({_v9.get(x, 0)})" for x in _o9
+                           if _v9.get(x, 0) > 0]
+                    _l9.append(f"第{_b9}球：" + ("、".join(_p9) or "无"))
+                    if _r9["actual"] is not None:
+                        _l9.append(f"　实开 {_r9['actual']:02d}（相交 "
+                                   f"{_v9.get(_r9['actual'], 0)} 次）")
+                _board_add("十套公式交集", f"{res['target']} 1~7球",
+                           "\n".join(_l9), target=res["target"], base=res["base"])
+                st.success("已推送整体到看板（来源：十套公式交集）")
+            except Exception as _e9:
+                st.error(f"推送失败：{_e9}")
     for b in res["balls"]:
         r = res["rows"][str(b)]
         lo, hi = r["pool"]
