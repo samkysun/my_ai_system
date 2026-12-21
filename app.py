@@ -16188,6 +16188,7 @@ def render_multi_merge(df_data):
         return
     idx = per.index(base)
     target = per[idx + 1] if idx + 1 < len(per) else str(int(str(base)) + 1)
+    _tidx_mm = per.index(target) if target in per else -1
     zod = {r[0]: r[1:8] for r in (lab_page._load_zodiac({"load_excel_data": load_excel_data}) or [])}
     za = lab_page._load_zodiac_attrs({"load_excel_data": load_excel_data})
     am = lab_page._load_attr_map({"load_excel_data": load_excel_data}) or {}
@@ -16253,6 +16254,29 @@ def render_multi_merge(df_data):
                      + (1 if x in F else 0))
                 _sc[x] = s
             _order = sorted(cand, key=lambda x: (-_sc[x], -int(_fv.get(x, 0)), x))
+            _cause_mm = "—"
+            if _tidx_mm >= 0:
+                _act_mm = int(data[_tidx_mm][1][ball - 1])
+                if _act_mm in set(_order):
+                    _cause_mm = "✅ 命中"
+                elif _act_mm in N10:
+                    _cause_mm = "被10不中剔除"
+                elif _act_mm in set(_mrules):
+                    _cause_mm = "被多维必杀剔除"
+                elif _act_mm in set(d.get("hard") or []):
+                    _cause_mm = "被冷号/硬杀剔除"
+                elif _act_mm not in set(d.get("C") or []):
+                    _cause_mm = "不在单球C集"
+                elif _act_mm not in A:
+                    _cause_mm = "被单球上限截断"
+                elif _act_mm in _d_out:
+                    _cause_mm = "不在杀号剩余"
+                elif _act_mm in _manual_kill:
+                    _cause_mm = "手填绝杀"
+                elif _act_mm in _mkill:
+                    _cause_mm = "多维杀号"
+                else:
+                    _cause_mm = "其它"
             rows.append({
                 "球位": f"第{ball}球",
                 "最终候选（交集多→少）": "、".join(f"{x:02d}({_sc[x]})" for x in _order) or "（无）",
@@ -16266,13 +16290,15 @@ def render_multi_merge(df_data):
                 "绝杀剔除": "、".join(f"{x:02d}" for x in sorted(_manual_kill)) or "—",
                 "交集分": "、".join(f"{x:02d}({_sc[x]})" for x in _order) or "—",
                 "最终号码": "、".join(f"{x:02d}" for x in _order) or "（无）",
+                "未中原因": _cause_mm,
             })
             if _hist_thr:
                 rows[-1]["史鉴门槛杀号"] = "、".join(
                     f"{x:02d}" for x in sorted(_hkill)) or "—"
     st.markdown(f"### 对象期 {target}（基准 {base}）· {side}")
     st.caption("交集分 = 单球剩余/融合前20/频率39/杀号剩余/多维剩余 各 1 分（共 5 分）。"
-               "剔除：10不中 / 手填绝杀 / 多维杀号（多维必杀号 ∪ 被杀>7次）/ 不在杀号剩余内（升序）。")
+               "剔除：10不中 / 手填绝杀 / 多维杀号（多维必杀号 ∪ 被杀>7次）/ 不在杀号剩余内（升序）。"
+               "已开奖期会显示「未中原因」：该期实际号是在哪一层被剔除的。")
     st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     # 预测区 · 逐球最终候选（已开奖→实际号高亮；未开奖→注明本期未开奖）
     _t_idx0 = per.index(target) if target in per else -1
@@ -16292,7 +16318,7 @@ def render_multi_merge(df_data):
         _bd0 = ("#0a6b2d" if _hit0 else "#8b1a1a") if _act0 is not None else "#d4a017"
         if _act0 is not None:
             _tag0 = "　实际 <b>" + f"{_act0:02d}" + "</b> → " + (
-                "✅ 命中" if _hit0 else "❌ 未中")
+                "✅ 命中" if _hit0 else ("❌ 未中（" + str(_r_now0.get("未中原因", "")) + "）"))
         else:
             _tag0 = "　<span style='color:#7a5b00'>本期未开奖</span>"
         st.markdown(
