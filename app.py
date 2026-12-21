@@ -9357,11 +9357,10 @@ def _pipeline_intersect():
             _before = t[:m.start()].rstrip()
             prev = _before[-1:] if _before else ""
             nxt = t[m.end():].lstrip()[:1]
-            if prev in "第≥≤><=~-/—–":
+            if prev and prev in "第≥≤><=~-/—–":
                 continue
-            if nxt in "-–—~/":
-                continue
-            if nxt in "次行期套条个票号球尾肖组注场%元倍月日时点分秒两":
+            if nxt and (nxt in "-–—~/" or
+                        nxt in "次行期套条个票号球尾肖组注场%元倍月日时点分秒两"):
                 continue
             out.add(x)
         return out
