@@ -16414,6 +16414,8 @@ def render_multi_merge(df_data):
         _lo, _hi = _P7.get(int(_bt_ball), (1, 49))
         _rows_bt = []
         _hit = 0
+        _h3 = 0
+        _h5 = 0
         with st.spinner(f"回测第{_bt_ball}球 {_bt_n} 期（每期约 5 秒）…"):
             for _i in range(max(320, len(per) - int(_bt_n)), len(per) - 1):
                 _b_i = per[_i]
@@ -16481,7 +16483,11 @@ def render_multi_merge(df_data):
                                - (1 if x in _f39 else 0) for x in _cand_i}
                 _order_i = sorted(_cand_i, key=lambda _x: (-_rank_i[_x], -int(_fv_i.get(_x, 0)), _x))
                 _ok = _act_i in _order_i
+                _ok3 = _act_i in _order_i[:3]
+                _ok5 = _act_i in _order_i[:5]
                 _hit += int(_ok)
+                _h3 += int(_ok3)
+                _h5 += int(_ok5)
                 _rows_bt.append({
                     "期号": _t_i,
                     "候选（★=实际）": "、".join(
@@ -16489,10 +16495,15 @@ def render_multi_merge(df_data):
                     "候选数": len(_order_i),
                     "实际": f"{_act_i:02d}",
                     "结果": "✅ 命中" if _ok else "❌ 未中",
+                    "前3命中": "✅" if _ok3 else "",
+                    "前5命中": "✅" if _ok5 else "",
                 })
         _n_bt = len(_rows_bt)
-        st.markdown(f"**第{_bt_ball}球 · 逐期回测 {_n_bt} 期：命中 {_hit}/{_n_bt}"
-                    f" = {_hit/max(1,_n_bt)*100:.1f}%**")
+        st.markdown(f"**第{_bt_ball}球 · 逐期回测 {_n_bt} 期：全候选命中 {_hit}/{_n_bt}"
+                    f" = {_hit/max(1,_n_bt)*100:.1f}%　｜　前3名 {_h3}/{_n_bt}"
+                    f" = {_h3/max(1,_n_bt)*100:.1f}%　｜　前5名 {_h5}/{_n_bt}"
+                    f" = {_h5/max(1,_n_bt)*100:.1f}%**")
+        st.caption("排序口径跟随上方『精准排序』勾选；前3/前5 = 该期排序后的前3/前5名是否含实际号。")
         # 当前基准期的下一期（预测行）置顶高亮
         _now_row = None
         for _r_now in rows:
