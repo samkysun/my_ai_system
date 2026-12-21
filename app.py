@@ -16725,6 +16725,34 @@ def render_multi_merge(df_data):
     txt = "\n".join(f"{r['球位']}：" + r["最终号码"] for r in rows)
     st.download_button("💾 保存结果（TXT）", txt.encode("utf-8-sig"),
                        file_name=f"多源合并_{target}.txt", mime="text/plain", key="mm_dl")
+    _mm_p1, _mm_p2 = st.columns(2)
+    with _mm_p1:
+        if st.button("📨 分球位推送看板（1~7球）", key="mm_push_balls",
+                     use_container_width=True):
+            try:
+                _mm_npush = 0
+                for _rr in rows:
+                    _bnm = str(_rr.get("球位", ""))
+                    _mb = (f"【多源合并】对象期 {target}（基准 {base}）｜{side}｜{_bnm}\n"
+                           f"最终候选（交集分）：{_rr.get('最终候选（排序）', '')}\n"
+                           f"最终号码：{_rr.get('最终号码', '')}\n"
+                           f"候选数：{_rr.get('候选数', '')}")
+                    _board_add("多源合并", f"{target} {side} {_bnm}", _mb,
+                               target=target, base=base)
+                    _mm_npush += 1
+                st.success(f"已按球位推送 {_mm_npush} 条到看板（来源：多源合并）")
+            except Exception as _e:
+                st.error(f"推送失败：{_e}")
+    with _mm_p2:
+        if st.button("📨 整体推送看板", key="mm_push_all", use_container_width=True):
+            try:
+                _mball = (f"【多源合并】对象期 {target}（基准 {base}）｜{side}\n"
+                          + "\n".join(f"{r['球位']}：{r['最终号码']}" for r in rows))
+                _board_add("多源合并", f"{target} {side} 1~7球", _mball,
+                           target=target, base=base)
+                st.success("已推送整体到看板（来源：多源合并）")
+            except Exception as _e:
+                st.error(f"推送失败：{_e}")
     # 打印版（HTML）
     try:
         import html as _hm6
