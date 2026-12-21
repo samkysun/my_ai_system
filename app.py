@@ -9571,12 +9571,55 @@ def _pipeline_intersect():
             _lines += ["", "0分（未出现在所选文件，未删除）："
                        + "、".join(f"{x:02d}" for x in zero)]
         _ptxt = "\n".join(_lines)
-        _b1, _b2 = st.columns(2)
+        try:
+            import html as _hm_pipe
+            _rows_pipe = [{"排名": _r + 1, "号码": f"{x:02d}",
+                           "交集分": votes.get(x, 0),
+                           "出现在哪些文件": "；".join(_lab(_i) for _i in bynum.get(x, []))}
+                          for _r, x in enumerate(pos)]
+            _hp = ["<!doctype html><html><head><meta charset='utf-8'>"
+                   "<title>流水线交集统计</title><style>"
+                   "body{font-family:Microsoft YaHei,sans-serif;margin:14px;font-size:13px}"
+                   "table{border-collapse:collapse;width:100%;margin-bottom:10px}"
+                   "th,td{border:1px solid #999;padding:4px 6px;vertical-align:top}"
+                   "th{background:#eef;text-align:left}"
+                   "@media print{@page{size:A4;margin:10mm}body{padding:0}}"
+                   "</style></head><body>",
+                   f"<h2>🧩 流水线整合 · 交集统计（{_hm_pipe.escape(str(_per_txt))}｜第{ball}球）</h2>",
+                   f"<p>号码池 {lo}–{hi}｜参与文件 {len(_sel)} 个｜生成 "
+                   f"{datetime.now():%Y-%m-%d %H:%M}</p>",
+                   "<p>交集分 = 该号码被几个所选文件包含（每被包含1次+1分）；"
+                   "<b>不是杀号</b>，不删号。</p>"]
+            if _md_rows:
+                _hp.append("<h3>🔁 反向来源·杀完剩余号码（这些号码进入交集）</h3>")
+                _hp.append(pd.DataFrame(_md_rows).to_html(index=False, border=1,
+                                                          escape=True))
+            _hp.append("<h3>交集排名（交集越多越靠前）</h3>")
+            if _rows_pipe:
+                _hp.append(pd.DataFrame(_rows_pipe).to_html(index=False, border=1,
+                                                            escape=True))
+            else:
+                _hp.append("<p>（无）</p>")
+            if zero:
+                _hp.append("<p><b>0分号码（未出现在所选文件，未删除）：</b>"
+                           + "、".join(f"{x:02d}" for x in zero) + "</p>")
+            _hp.append("<p><button onclick='window.print()'>🖨 打印</button></p>"
+                       "</body></html>")
+            _phtml = "".join(_hp)
+        except Exception as _ep:
+            _phtml = ""
+            st.caption(f"打印 HTML 生成失败：{_ep}")
+        _b1, _b2, _b3 = st.columns(3)
         with _b1:
             st.download_button("💾 保存交集统计（TXT）", _ptxt.encode("utf-8-sig"),
                                file_name=f"流水线交集_{_per_txt}_第{ball}球.txt",
                                mime="text/plain", key="pipe_save")
         with _b2:
+            if _phtml:
+                st.download_button("🖨 打印（HTML）", _phtml.encode("utf-8"),
+                                   file_name=f"流水线交集_{_per_txt}_第{ball}球.html",
+                                   mime="text/html", key="pipe_print")
+        with _b3:
             if st.button("📨 推送看板", key="pipe_push"):
                 try:
                     _board_add("流水线整合", f"{_per_txt} 第{ball}球 交集统计",
