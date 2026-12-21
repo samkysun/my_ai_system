@@ -18969,6 +18969,445 @@ def render_kill_research():
                 [{"说明": "本次没有误杀"}]), use_container_width=True, hide_index=True)
 
 
+# =====================================================================
+# 🧮 十套公式交集（每球位各取 8-10 个号 → 按被几套选中排序；逐套回测/打印/保存）
+# =====================================================================
+_TEN_METHODS = ["位置先验(全历史)", "位置先验(2002+)", "最近100期频率", "最近300期频率",
+                "10不中评分取高", "遗漏最长(回补)", "全局频率(近1000)", "生肖热度(近50)",
+                "尾数热度(近50)", "同位邻号(上期)"]
+_TEN_SHORT = {"位置先验(全历史)": "先验全", "位置先验(2002+)": "先验02",
+              "最近100期频率": "频100", "最近300期频率": "频300",
+              "10不中评分取高": "10不中", "遗漏最长(回补)": "遗漏",
+              "全局频率(近1000)": "全频", "生肖热度(近50)": "生肖",
+              "尾数热度(近50)": "尾数", "同位邻号(上期)": "邻号"}
+_TEN_POOL = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43), 5: (15, 47),
+             6: (22, 49), 7: (1, 49)}
+_TEN_ZOD = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪"]
+
+
+def _ten_build(side, ball, data, zod):
+    """为十套公式预计算某球位数组（打分时只取目标期之前的历史）"""
+    import numpy as _np
+    per = [p for p, _ in data]
+    A = _np.array([n for _, n in data], dtype=_np.int16)
+    lo, hi = (_TEN_POOL.get(int(ball), (1, 49)) if side == "升序" else (1, 49))
+    nums = _np.arange(lo, hi + 1)
+    N = len(nums)
+    T = len(A)
+    occ = _np.zeros((T, N), dtype=_np.int16)
+    for t in range(T):
+        kx = _np.where(nums == A[t, int(ball) - 1])[0]
+        if len(kx):
+            occ[t, kx[0]] = 1
+    c = _np.cumsum(occ, axis=0)
+    lb = _np.full((T, N), -1)
+    last = _np.full(N, -1)
+    for t in range(T):
+        lb[t] = last
+        last[occ[t] > 0] = t
+    G = _np.zeros((T, 49), dtype=_np.int16)
+    for t in range(T):
+        for x in A[t]:
+            if 1 <= int(x) <= 49:
+                G[t, int(x) - 1] += 1
+    cG = _np.cumsum(G, axis=0)
+    zseq = []
+    for p in per:
+        zr = zod.get(p)
+        zseq.append(zr[int(ball) - 1] if (zr and len(zr) >= int(ball)) else "")
+    t49 = next((i for i, p in enumerate(per) if str(p) >= "2002001"), 0)
+    return {"per": per, "A": A, "lo": lo, "hi": hi, "nums": nums, "c": c, "lb": lb,
+            "last": last.copy(), "cG": cG, "zseq": zseq, "t49": t49, "zod": zod,
+            "T": T, "ball": int(ball), "side": side}
+
+
+def _ten_scores_raw(B, t):
+    """用第 t 期之前的数据，算 10 套公式对池内每个号码的得分（越高越可能开出）"""
+    import numpy as _np
+    from collections import Counter as _C
+    nums, c, lb, cG = B["nums"], B["c"], B["lb"], B["cG"]
+    base = t - 1
+    if base < 0:
+        return nums, {}
+    prior = c[base].astype(float)
+    k0 = max(0, t - 100)
+    rec = (c[base] - (c[k0 - 1] if k0 > 0 else 0)) / max(1, t - k0)
+    k03 = max(0, t - 300)
+    rec3 = (c[base] - (c[k03 - 1] if k03 > 0 else 0)) / max(1, t - k03)
+    k0g = max(0, t - 1000)
+    gcount = cG[base] - (cG[k0g - 1] if k0g > 0 else 0)
+    _lt = lb[t] if t < B["T"] else B["last"]
+    gap = _np.where(_lt >= 0, t - 1 - _lt, 100).astype(float)
+    w1, w2, w3 = _NO10_CHOICE[int(B["ball"])]
+    pn = prior / (prior.max() + 1e-9)
+    rn = rec / (rec.max() + 1e-9)
+    gn = gap / (gap.max() + 1e-9)
+    era = (c[base] - c[B["t49"] - 1]) if (base >= B["t49"] and B["t49"] > 0) else c[base]
+    scores = {
+        "位置先验(全历史)": prior,
+        "位置先验(2002+)": era.astype(float),
+        "最近100期频率": rec.astype(float),
+        "最近300期频率": rec3.astype(float),
+        "10不中评分取高": w1 * pn + w2 * rn - w3 * gn,
+        "遗漏最长(回补)": gap,
+        "全局频率(近1000)": gcount[nums - 1].astype(float),
+    }
+    # 目标期号码→生肖：用上一期的生肖表推算（严格只用历史；仅在春节换年时有 1 期偏差）
+    zr_prev = B["zod"].get(B["per"][t - 1])
+    zmap = {}
+    if zr_prev and zr_prev[0] in _TEN_ZOD:
+        off = _TEN_ZOD.index(zr_prev[0]) + int(B["A"][t - 1, 0]) - 1
+        zmap = {x: _TEN_ZOD[(off - (x - 1)) % 12] for x in range(1, 50)}
+    h0 = max(0, t - 50)
+    zcnt = _C(x for x in B["zseq"][h0:t] if x)
+    scores["生肖热度(近50)"] = _np.array(
+        [zcnt.get(zmap.get(int(x), ""), 0) for x in nums], dtype=float)
+    tcnt = _C(int(v) % 10 for v in B["A"][h0:t, int(B["ball"]) - 1])
+    scores["尾数热度(近50)"] = _np.array(
+        [tcnt.get(int(x) % 10, 0) for x in nums], dtype=float)
+    prev_ball = int(B["A"][t - 1, int(B["ball"]) - 1])
+    scores["同位邻号(上期)"] = -_np.abs(nums - prev_ball).astype(float)
+    return nums, scores
+
+
+def _ten_orders_at(B, t):
+    """每套公式按得分从高到低排出的完整号码顺序"""
+    import numpy as _np
+    nums, scores = _ten_scores_raw(B, t)
+    return {m: [int(nums[i]) for i in _np.argsort(-scores[m], kind="stable")]
+            for m in _TEN_METHODS}
+
+
+def _ten_sets_at(B, t, k_map):
+    """按各公式取号数 k_map 返回 {方法: 号列表}"""
+    orders = _ten_orders_at(B, t)
+    out = {}
+    for m in _TEN_METHODS:
+        kk = max(1, min(int(k_map.get(m, 10)), len(orders[m])))
+        out[m] = sorted(orders[m][:kk])
+    return out
+
+
+def _ten_rank_table(B, n_back=500):
+    """近 n_back 期走步：每套公式每期实际号的排名（1=该公式得分最高）"""
+    T = B["T"]
+    n = max(1, min(int(n_back), T - 310))
+    start = T - n
+    ranks = {m: [] for m in _TEN_METHODS}
+    periods = []
+    for t in range(start, T):
+        orders = _ten_orders_at(B, t)
+        a = int(B["A"][t, int(B["ball"]) - 1])
+        periods.append(B["per"][t])
+        for m in _TEN_METHODS:
+            try:
+                r = orders[m].index(a) + 1
+            except ValueError:
+                r = len(orders[m])
+            ranks[m].append(r)
+    return {"start": B["per"][start], "end": B["per"][-1], "n": n,
+            "periods": periods, "ranks": ranks}
+
+
+def _ten_min_k(ranks_m, target):
+    """使命中率≥target 的最少取号数"""
+    n = len(ranks_m)
+    if not n:
+        return 1
+    mx = max(1, max(ranks_m))
+    for k in range(1, mx + 1):
+        if sum(1 for x in ranks_m if x <= k) / n >= target:
+            return k
+    return mx
+
+
+def _ten_walk(B, k_map, n_back=500):
+    """近 n_back 期走步回测：按每套公式的取号数 k_map 计算命中率、实际号相交次数分布、
+    阈值命中与逐期命中明细。"""
+    from collections import Counter as _C
+    T = B["T"]
+    n = max(1, min(int(n_back), T - 310))
+    start = T - n
+    mhit = {m: 0 for m in _TEN_METHODS}
+    av = [0] * (len(_TEN_METHODS) + 1)
+    ge_hit = [0] * (len(_TEN_METHODS) + 1)
+    ge_sel = [0.0] * (len(_TEN_METHODS) + 1)
+    detail = []
+    tot = 0
+    for t in range(start, T):
+        sets = _ten_sets_at(B, t, k_map)
+        cnt = _C()
+        for m in _TEN_METHODS:
+            cnt.update(sets[m])
+        a = int(B["A"][t, int(B["ball"]) - 1])
+        va = cnt.get(a, 0)
+        tot += 1
+        av[va] += 1
+        row = {"期号": B["per"][t], "实际": f"{a:02d}"}
+        for m in _TEN_METHODS:
+            hit = a in sets[m]
+            if hit:
+                mhit[m] += 1
+            row[_TEN_SHORT[m]] = "✓" if hit else ""
+        detail.append(row)
+        for th in range(1, len(_TEN_METHODS) + 1):
+            if va >= th:
+                ge_hit[th] += 1
+            ge_sel[th] += sum(1 for v in cnt.values() if v >= th)
+    if not tot:
+        return {"n": 0}
+    return {"n": tot, "start": B["per"][start], "end": B["per"][-1],
+            "methods": {m: mhit[m] / tot for m in _TEN_METHODS},
+            "actual_votes": av, "detail": detail,
+            "ge": {th: {"hit": ge_hit[th] / tot, "avg": ge_sel[th] / tot}
+                   for th in range(1, len(_TEN_METHODS) + 1)}}
+
+
+def _ten_report_text(res, ball, r):
+    lo, hi = r["pool"]
+    sets, votes, km = r["sets"], r["votes"], r["kmap"]
+    lines = ["【十套公式交集】",
+             f"对象期：{res['target']}　基准期：{res['base']}　方向：升序",
+             f"球位：第{ball}球　号码池：{lo}-{hi}　取号模式：{res['mode_label']}　"
+             f"达标线：≥{res['target_pct']}%",
+             f"回测期数：{res['n_back']}　计算时间：{res['ts']}", "",
+             "一、10 套公式及取号（括号内为本套取号数）："]
+    for i, m in enumerate(_TEN_METHODS, 1):
+        lines.append(f"{i:>2}. {m}（{km.get(m, 0)}个）：" +
+                     "、".join(f"{x:02d}" for x in sets.get(m, [])))
+    lines += ["", "二、交集排序（相交次数 = 被几套选中，从高到低；0 票号码列最后）："]
+    order = sorted(range(lo, hi + 1), key=lambda x: (-votes.get(x, 0), x))
+    for x in order:
+        if votes.get(x, 0) > 0:
+            hit = "、".join(_TEN_SHORT[m] for m in _TEN_METHODS if x in sets.get(m, []))
+            lines.append(f"{x:02d}　相交 {votes.get(x, 0)} 次　[{hit}]")
+    zero = [x for x in order if votes.get(x, 0) == 0]
+    if zero:
+        lines.append("0 票：" + "、".join(f"{x:02d}" for x in zero))
+    if r["actual"] is not None:
+        a = r["actual"]
+        hml = "、".join(_TEN_SHORT[m] for m in _TEN_METHODS if a in sets.get(m, [])) or "无"
+        lines += ["", f"三、实际开奖：第{ball}球 {a:02d}；相交 {votes.get(a, 0)} 次；"
+                      f"命中公式：{hml}"]
+    else:
+        lines += ["", "三、本期未开奖（预测）。"]
+    rates = r["rates"]
+    if rates.get("n"):
+        lines += ["", f"四、近{rates['n']}期本球位走步回测（达标线 ≥{res['target_pct']}%）："]
+        for m in _TEN_METHODS:
+            rate = rates["methods"][m] * 100
+            mark = "达标" if rate >= res["target_pct"] else "未达标"
+            lines.append(f"  {m}：{rate:.1f}%（{mark}；本套取号 {km.get(m, 0)} 个；"
+                         f"需≥{r['need_k'][m]} 个才能达标）")
+        dist = "、".join(f"{v}次:{c}" for v, c in enumerate(rates["actual_votes"]) if c)
+        lines.append("  实际号相交次数分布：" + dist)
+        npass = sum(1 for m in _TEN_METHODS
+                    if rates["methods"][m] * 100 >= res["target_pct"])
+        lines.append(f"  内测：{npass}/10 套达标" + (" ✅ 过关" if npass == 10 else " ❌ 未过关"))
+    return "\n".join(lines)
+
+
+def render_ten_formula(df_data):
+    from collections import Counter as _Cten
+    import lab_page as _lp_ten
+    st.title("🧮 十套公式交集")
+    st.caption("10 套不同公式，每套在每个球位各取 8-10 个号 → 按「被几套选中」（相交次数）从高到低排序；"
+               "每套都有单独回测；每个球位可单独打印、保存。方向：升序。")
+    with st.expander("📖 公式说明 & 内测口径（点击展开）", expanded=False):
+        st.markdown(
+            "**10 套公式**（每套只用目标期之前的数据；号码池：第1球1-24、第2球2-32、第3球5-39、"
+            "第4球9-43、第5球15-47、第6球22-49、第7球1-49）：\n"
+            "1. 位置先验(全历史)：该球位历史上出现次数最多的 k 个号\n"
+            "2. 位置先验(2002+)：49 号时代（2002 起）出现次数最多的 k 个号\n"
+            "3. 最近100期频率：最近 100 期该球位出现最多的 k 个号\n"
+            "4. 最近300期频率：最近 300 期该球位出现最多的 k 个号\n"
+            "5. 10不中评分取高：按 10 不中评分取分数最高的 k 个号（反向，认为较可能开出）\n"
+            "6. 遗漏最长(回补)：当前遗漏期数最长的 k 个号\n"
+            "7. 全局频率(近1000)：7 球合计近 1000 期出现次数最多的 k 个号（池内）\n"
+            "8. 生肖热度(近50)：该球位近 50 期最热生肖对应号码（按热度取 k 个）\n"
+            "9. 尾数热度(近50)：该球位近 50 期最热尾数对应号码（按热度取 k 个）\n"
+            "10. 同位邻号(上期)：离上期该球位开奖号最近的 k 个号\n\n"
+            "**每套回测**：对每套公式单独统计近 N 期（可调）命中率、命中/样本、随机基线、增益、"
+            "是否达到达标线，并给出该公式在该球位达到达标线所需的最少号数；还能看逐期命中明细（✓）。\n"
+            "**取号模式**：\n"
+            "- 固定号数（8/9/10 个）：按你的要求；实测 8-10 个号在第2~5球通常只有 35~50%，第7球约 15~23%，"
+            "**达不到 60~70%**（E25/E26）。\n"
+            "- 自动达标：先在近 N 期回测里找出每套公式达到达标线（60% 或 70%）所需的最少号数（至少 8 个），"
+            "再按这个号数预测；号数超过 10 时会在表里标出。自动达标是同一回测窗口内校准，属于内测口径；\n"
+            "**注意**：8-10 个号要 60~70% 本数据做不到，想过内测只能用自动达标（号数会放宽）。")
+    data = _uni_rows_data("升序")[1]
+    per = [p for p, _ in data]
+    zod = {r[0]: r[1:8] for r in
+           (_lp_ten._load_zodiac({"load_excel_data": load_excel_data}) or [])}
+    c1, c2, c3 = st.columns([1.3, 1.5, 1.3])
+    with c1:
+        opts = ["下一期（预测）"] + list(reversed(per[-200:]))
+        sel = st.selectbox("期数（对象期）", opts, index=0, key="ten_target")
+    with c2:
+        balls = st.multiselect("球位", list(range(1, 8)), default=list(range(1, 8)),
+                               format_func=lambda x: f"第{x}球", key="ten_balls")
+    with c3:
+        mode = st.selectbox("取号模式", ["固定号数（8–10 个）", "自动达标（至少 8 个，按目标加号）"],
+                            index=1, key="ten_mode")
+    c4, c5, c6, c7 = st.columns([1, 1, 1, 1])
+    with c4:
+        kk = st.selectbox("每套取号数", [8, 9, 10], index=2, key="ten_k",
+                          disabled=mode.startswith("自动"))
+    with c5:
+        target_pct = st.selectbox("内测达标线", [60, 70], index=0, key="ten_target_pct",
+                                  format_func=lambda x: f"≥{x}%")
+    with c6:
+        n_back = st.selectbox("回测期数", [100, 200, 300, 500], index=3, key="ten_nback")
+    with c7:
+        st.write("")
+        go = st.button("🚀 计算", type="primary", use_container_width=True, key="ten_go")
+    if go:
+        if not balls:
+            st.warning("至少选一个球位")
+        else:
+            if sel == "下一期（预测）":
+                tidx = len(per)
+                tlabel = next_period_label(per)
+                base = per[-1]
+            else:
+                tlabel = sel
+                tidx = per.index(sel)
+                base = per[tidx - 1] if tidx > 0 else ""
+            if tidx <= 0:
+                st.error("所选期数没有可用的基准期")
+            else:
+                auto = mode.startswith("自动")
+                mode_label = ("自动达标（≥%d%%，至少8个，号数按回测放宽）" % target_pct) if auto \
+                    else ("固定 %d 个/套" % int(kk))
+                res = {"target": tlabel, "target_idx": tidx, "base": base,
+                       "k": int(kk), "target_pct": int(target_pct), "n_back": int(n_back),
+                       "mode_label": mode_label, "auto": auto,
+                       "balls": list(balls), "rows": {},
+                       "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+                with st.spinner("正在计算十套公式 + 逐套回测…"):
+                    for b in balls:
+                        B = _ten_build("升序", b, data, zod)
+                        rt = _ten_rank_table(B, int(n_back))
+                        need_k = {m: _ten_min_k(rt["ranks"][m], target_pct / 100.0)
+                                  for m in _TEN_METHODS}
+                        if auto:
+                            kmap = {m: max(8, need_k[m]) for m in _TEN_METHODS}
+                        else:
+                            kmap = {m: int(kk) for m in _TEN_METHODS}
+                        sets = _ten_sets_at(B, tidx, kmap)
+                        cnt = _Cten()
+                        for m in _TEN_METHODS:
+                            cnt.update(sets.get(m, []))
+                        act = int(B["A"][tidx, b - 1]) if tidx < B["T"] else None
+                        rates = _ten_walk(B, kmap, int(n_back))
+                        res["rows"][str(b)] = {"sets": sets, "votes": dict(cnt),
+                                               "actual": act, "rates": rates,
+                                               "kmap": kmap, "need_k": need_k,
+                                               "pool": [B["lo"], B["hi"]]}
+                st.session_state["ten_results"] = res
+    res = st.session_state.get("ten_results")
+    if not res:
+        st.info("请选择期数、球位、取号模式、达标线，然后点『🚀 计算』。")
+        return
+    drawn = res["target_idx"] < len(per)
+    st.markdown(f"### 对象期 **{res['target']}**（基准期 {res['base']}）· 升序 · {res['mode_label']}")
+    st.caption(f"计算时间 {res['ts']}｜相交次数 = 被几套公式选中（满分 10）｜"
+               f"内测达标线 ≥{res['target_pct']}%（回测近 {res['n_back']} 期）｜"
+               + ("本期已开奖：实际号用 ★ 标出" if drawn else "本期未开奖（预测）"))
+    for b in res["balls"]:
+        r = res["rows"][str(b)]
+        lo, hi = r["pool"]
+        sets, votes, act, rates = r["sets"], r["votes"], r["actual"], r["rates"]
+        kmap, need_k = r["kmap"], r["need_k"]
+        order = sorted(range(lo, hi + 1), key=lambda x: (-votes.get(x, 0), x))
+        pos = [x for x in order if votes.get(x, 0) > 0]
+        zero = [x for x in order if votes.get(x, 0) == 0]
+        with st.expander(f"第{b}球（池 {lo}–{hi}）· 交集排序 + 逐套回测",
+                         expanded=(len(res["balls"]) == 1)):
+            rows = []
+            for x in pos:
+                row = {"号码": f"{x:02d}", "相交次数": votes.get(x, 0)}
+                for m in _TEN_METHODS:
+                    row[_TEN_SHORT[m]] = "✓" if x in sets.get(m, []) else ""
+                if drawn:
+                    row["实际"] = "★" if x == act else ""
+                rows.append(row)
+            if rows:
+                df = pd.DataFrame(rows)
+                st.dataframe(df, use_container_width=True, hide_index=True,
+                             height=min(720, 38 * len(rows) + 42))
+            else:
+                st.info("10 套公式没有选出任何号码（样本不足）。")
+            if zero:
+                st.caption("0 票（10 套都没选中）：" + "、".join(f"{x:02d}" for x in zero))
+            with st.expander("各套公式取号明细（10 套）", expanded=False):
+                st.markdown("\n".join(
+                    f"- **{m}**（{kmap.get(m, 0)}个）：" +
+                    "、".join(f"{x:02d}" for x in sets.get(m, []))
+                    for m in _TEN_METHODS))
+            if drawn:
+                hm = [_TEN_SHORT[m] for m in _TEN_METHODS if act in sets.get(m, [])]
+                st.success(f"本期实际第{b}球：**{act:02d}**｜相交次数 **{votes.get(act, 0)}**｜"
+                           f"命中公式：{('、'.join(hm) or '无')}")
+            else:
+                st.info("本期未开奖（预测）；开奖后可按实际号核对相交次数。")
+            # ---- 每套回测（单独统计） ----
+            npass = 0
+            if rates.get("n"):
+                btest = []
+                for m in _TEN_METHODS:
+                    rate = rates["methods"][m]
+                    k_m = int(kmap.get(m, 0))
+                    base_m = k_m / (hi - lo + 1)
+                    ok = rate * 100 >= res["target_pct"]
+                    npass += int(ok)
+                    btest.append({
+                        "公式": m, "本套取号数": k_m,
+                        "命中率": f"{rate * 100:.1f}%",
+                        "命中/样本": f"{round(rate * rates['n'])}/{rates['n']}",
+                        "随机基线": f"{base_m * 100:.1f}%",
+                        "增益": f"{(rate - base_m) * 100:+.1f}pp",
+                        "达标": "✅" if ok else "❌",
+                        "达标所需最少号数": int(need_k.get(m, 0)),
+                    })
+                if npass == 10:
+                    st.success(f"✅ 内测过关：10/10 套达到 ≥{res['target_pct']}%"
+                               f"（近{rates['n']}期走步；{rates['start']}–{rates['end']}）")
+                else:
+                    st.warning(f"⚠️ 内测未过关：仅 {npass}/10 套达到 ≥{res['target_pct']}%"
+                               f"（近{rates['n']}期走步）。若固定 8-10 个号过不了，"
+                               "请切换『自动达标』模式（号数会自动放宽）。")
+                st.dataframe(pd.DataFrame(btest), use_container_width=True, hide_index=True)
+                dist = "、".join(f"{v}次:{c}" for v, c in enumerate(rates["actual_votes"]) if c)
+                st.caption("近" + str(rates["n"]) + "期实际号相交次数分布：" + dist)
+                thr = pd.DataFrame([
+                    {"相交阈值": f"v≥{th}",
+                     "命中率": f"{rates['ge'][th]['hit'] * 100:.1f}%",
+                     "平均选出号数": f"{rates['ge'][th]['avg']:.1f}"}
+                    for th in (1, 2, 3, 5, 8)])
+                st.markdown("**相交次数阈值实测**")
+                st.dataframe(thr, use_container_width=True, hide_index=True)
+                with st.expander("📜 逐期回测明细（每套公式每期命中 ✓）", expanded=False):
+                    dfd = pd.DataFrame(rates["detail"])
+                    st.dataframe(dfd, use_container_width=True, hide_index=True, height=320)
+                    st.download_button("💾 下载逐期回测明细 CSV",
+                                       dfd.to_csv(index=False).encode("utf-8-sig"),
+                                       file_name=f"十套公式回测_第{b}球_{res['target']}.csv",
+                                       mime="text/csv", key=f"ten_csv_{b}")
+            else:
+                st.caption("历史样本不足，暂无逐套回测")
+            txt = _ten_report_text(res, b, r)
+            cp, cd = st.columns([1, 1])
+            with cp:
+                _print_any_text(txt, label=f"🖨 打印第{b}球")
+            with cd:
+                st.download_button(f"💾 保存第{b}球（TXT）", txt.encode("utf-8-sig"),
+                                   file_name=f"十套公式_第{b}球_{res['target']}.txt",
+                                   mime="text/plain", key=f"ten_dl_{b}")
+            with st.expander("📄 查看/复制文本报告", expanded=False):
+                st.code(txt, language=None)
+
+
 def render_maintenance(df_data):
     import json as _json
     st.title("🛠️ 维护使者")
@@ -19116,6 +19555,7 @@ _ALL_PAGES = [
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🧩 多源合并", "📐 多维回测", "🔬 研究中心",
     "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
+    "🧮 十套公式交集",
     "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🧮 属性交叉", "🎯 三关优化", "📊 全源回测", "🛠️ 维护使者",
     "💰 财务系统",
 ]
@@ -20147,6 +20587,8 @@ def main_app():
         render_maintenance(df_data)
     elif page == "🧩 多源合并":
         render_multi_merge(df_data)
+    elif page == "🧮 十套公式交集":
+        render_ten_formula(df_data)
     elif page == "📐 多维回测":
         render_md_backtest(df_data)
     elif page == "🎯 全源综合":
