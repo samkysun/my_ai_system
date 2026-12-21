@@ -5117,20 +5117,6 @@ def render_multi_analysis(df_data):
         except Exception as _em:
             st.caption(f"自动算号失败：{_em}")
 
-        # ===== 🖍️ 详细结果（开奖号码高亮）=====
-        try:
-            _ordm = "升序" if selected_file_type == "升序全套" else "按序"
-            _hl_html = _md_highlight_report_html(
-                clean_text, _ordm, str(selected_period), int(ball_num))
-            if _hl_html:
-                st.markdown("#### 🖍️ 详细结果（开奖号码黄色高亮）")
-                st.markdown(
-                    "<div style=\"font-family:Consolas,'Microsoft YaHei',monospace;"
-                    "font-size:13px;line-height:1.9;white-space:pre-wrap\">"
-                    + _hl_html + "</div>", unsafe_allow_html=True)
-                st.caption("下面是纯文本版（可编辑/保存/下载/打印）。")
-        except Exception:
-            pass
         # 字体样式由全局 CSS 统一控制
         # key 跟内容走：内容一变，输入框就重建，才能显示新追加的结果
         _box_key = "multi_box_" + str(abs(hash(clean_text)) % (10 ** 10))
@@ -16806,8 +16792,8 @@ def _md_annotate_report_text(text, side="升序"):
     return "\n".join(out)
 
 
-def _md_highlight_report_html(text, order, period, default_ball=None):
-    """把报告文本转成 HTML：开奖号码黄色高亮（统计/杀号片段 + 本期开奖号码行）"""
+def _md_highlight_report_html(text, order, period):
+    """把报告文本转成 HTML：对应球位的开奖号码黄色高亮（只在高亮杀号/统计片段上标）"""
     import html as _hmh, re as _rh
     try:
         _dm = {p: nums for p, nums in _uni_rows_data(order)[1]}
@@ -16816,18 +16802,9 @@ def _md_highlight_report_html(text, order, period, default_ball=None):
         _nums = None
     if not _nums:
         return _hmh.escape(text).replace("\n", "<br>")
-    _mark = ("<mark style='background:#ffe066;color:#000;font-weight:bold'>%s</mark>")
-    _vals = {f"{int(x):02d}" for x in _nums}
     out = []
-    cur_ball = int(default_ball) if default_ball else None
+    cur_ball = None
     for ln in text.splitlines():
-        if "【本期开奖号码】" in ln:
-            esc = _hmh.escape(ln)
-            esc = _rh.sub(r"(?<![0-9])(\d{2})(?![0-9])",
-                          lambda mm: _mark % mm.group(1) if mm.group(1) in _vals else mm.group(1),
-                          esc)
-            out.append(esc)
-            continue
         m = _rh.search(r"=========.*?-(\d)球=======", ln)
         if m:
             cur_ball = int(m.group(1))
@@ -16849,7 +16826,9 @@ def _md_highlight_report_html(text, order, period, default_ball=None):
         tgt = f"{target:02d}"
         esc = _hmh.escape(seg)
         esc = _rh.sub(r"(?<![0-9])(\d{2})(?![0-9])",
-                      lambda mm: _mark % mm.group(1) if mm.group(1) == tgt else mm.group(1), esc)
+                      lambda mm: ("<mark style='background:#ffe066;color:#000;"
+                                  "font-weight:bold'>" + mm.group(1) + "</mark>")
+                      if mm.group(1) == tgt else mm.group(1), esc)
         out.append(_hmh.escape(head) + esc)
     return "<br>".join(out)
 
