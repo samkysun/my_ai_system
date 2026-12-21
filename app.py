@@ -16381,7 +16381,7 @@ def _mm_killed_by(tokens, x, zr, bn, zod, am):
 #  🧩 多源合并 · 系统可读规则（说明书与计算共用同一份配置）
 # =====================================================================
 _MM_CFG = {
-    "version": "2026-12-21",
+    "version": "2026-12-21b",
     "name": "多源合并（单球推演主导）",
     "balls": [1, 2, 3, 4, 5, 6, 7],
     "pools_shengxu": {"1": [1, 24], "2": [2, 32], "3": [5, 39], "4": [9, 43],
@@ -16393,6 +16393,11 @@ _MM_CFG = {
         "融合前20": {"fn": "fusion_cross.panel_lists", "tattr": "生肖",
                      "d": "lab_q_depth", "topn": 20, "weight": 1},
         "频率39": {"fn": "_fx_freq_picks", "W": 1000, "topn": 39, "weight": 1},
+        "频率分球": {"fn": "分球位频率", "W": 1000, "topn": 8,
+                     "pools": "升序1~6用频率页窄池(1-20/3-27/8-35/14-42/20-47/30-49)，第7球及按序1-49",
+                     "weight": 1},
+        "十套公式": {"fn": "十套公式交集", "target": 0.60, "n_back": 500,
+                     "min_k": 8, "weight": "每套1分(共10)"},
         "杀号剩余": {"fn": "_uni_kill_remaining", "scope": "升序才启用，按序为全池",
                      "weight": 1},
         "多维剩余": {"fn": "_uni_multi_detail", "scan_ball": "1~7 全部球列",
@@ -16401,7 +16406,7 @@ _MM_CFG = {
     "exclude": ["10不中", "多维杀号", "手填绝杀", "不在杀号剩余内（升序）", "史鉴门槛杀号"],
     "multi_gt": 7,
     "history_thresholds": {},
-    "score": "交集分 = 单球剩余 + 融合前20 + 频率39 + 杀号剩余 + 多维剩余 各 1 分（满分 5）",
+    "score": "交集分 = 实际交集次数：16 个来源（单球剩余、融合前20、频率39、频率分球、杀号剩余、多维剩余、十套公式的10套）中，有多个来源包含该号就得几分；每被一个来源选中 +1，满分 16",
     "sort": ["交集分 降序", "融合票数 降序", "号码 升序"],
     "multi_kill_rules": {"生肖": 5, "尾数": 5, "数字五行": 7,
                          "颜色肖": 12, "波色": 12, "福禄寿": 12, "大小肖": 12,
@@ -16413,22 +16418,64 @@ _MM_CFG = {
 }
 
 
+_MM_FREQ_POOL = {1: (1, 20), 2: (3, 27), 3: (8, 35), 4: (14, 42),
+                 5: (20, 47), 6: (30, 49), 7: (1, 49)}
+
+
+def _mm_freq_ball_set(side, ball, data, upto_idx, W, topn):
+    """分球位频率：近 W 期该球位出现次数最多的 topn 个号。
+    升序：球1~6 用频率预测页的窄池，球7 用 1-49；按序全部 1-49。"""
+    from collections import Counter as _Cmm
+    b = int(ball)
+    lo, hi = (_MM_FREQ_POOL.get(b, (1, 49)) if side == "升序" else (1, 49))
+    hist = data[:int(upto_idx) + 1]
+    win = hist[-int(W):] if int(W) > 0 else hist
+    c = _Cmm(int(r[1][b - 1]) for r in win)
+    order = sorted(range(lo, hi + 1), key=lambda v: (-c.get(v, 0), v))
+    return set(order[:int(topn)])
+
+
+def _mm_ten_votes(side, ball, data, upto_idx, zod, target=0.60, n_back=500):
+    """十套公式交集：十套公式各自出的号，返回号码→被几套选中的 Counter。
+    每套按“近 n_back 期回测达到 target 所需最少号数（至少8个）”自动配号；
+    只用基准期及之前的数据，避免未来数据。"""
+    from collections import Counter as _Cmm
+    hist = data[:int(upto_idx) + 1]
+    try:
+        B = _ten_build(side, int(ball), hist, zod)
+        rt = _ten_rank_table(B, int(n_back))
+        kmap = {m: max(8, _ten_min_k(rt["ranks"][m], float(target)))
+                for m in _TEN_METHODS}
+        sets = _ten_sets_at(B, len(hist), kmap)
+    except Exception:
+        return _Cmm()
+    c = _Cmm()
+    for m in _TEN_METHODS:
+        c.update(sets.get(m) or [])
+    return c
+
+
 def render_multi_merge(df_data):
     from collections import Counter as _Cnt
     import lab_page
     import fusion_cross as fc
     st.title("🧩 多源合并（单球推演主导）")
-    st.caption("候选以「单球推演·最终剩余」为主；再与 属性融合 / 频率39 / 杀号剩余 / 多维杀号 "
-               "取交集，交集越多排越前。多维杀号快 = 多维必杀号 ∪ 被杀次数>7 的号码；"
+    st.caption("候选以「单球推演·最终剩余」为主；再与 属性融合 / 频率39 / 频率分球 / "
+               "十套公式交集 / 杀号剩余 / 多维杀号 取交集，交集越多排越前。"
+               "交集分 = 16个来源中实际有几个包含该号（每被一个来源选中+1，不设权重；满分16）；"
+               "十套公式的10套分别算1个来源。"
+               "多维杀号快 = 多维必杀号 ∪ 被杀次数>7 的号码；"
                "10不中、多维杀号、手填绝杀 一律剔除。")
     with st.expander("📖 说明书 · 整合规则（系统可读）", expanded=False):
         st.markdown(
             "**流程**：\n"
             "1. 选方向（升序/按序）、基准期 → 预测下一期；\n"
             "2. 1~7 球各自取号码池；\n"
-            "3. 5 个来源各自出一份清单：单球剩余 / 融合前20 / 频率39 / 杀号剩余 / 多维剩余；\n"
+            "3. 共 16 个来源各自出一份清单：单球剩余 / 融合前20 / 频率39 / 频率分球 / "
+            "杀号剩余 / 多维剩余 + 十套公式的 10 套（每套1个来源）；\n"
             "4. 剔除：10不中、多维杀号（多维必杀号 ∪ 被杀次数>7）、手填绝杀、杀号剩余外的号（升序）；\n"
-            "5. 对剩余号码算**交集分**（命中几个来源得几分，满分 5）；\n"
+            "5. 对剩余号码算**交集分**（实际交集次数：16个来源里有多少个包含它就得几分，"
+            "每交一次得1分，满分16；不设权重、不按来源大小额外给分）；\n"
             "6. 按 交集分→融合票数→号码 排序；括号里就是交集分，★=实际开奖号。\n\n"
             "**多维死规则**：生肖≥5 / 尾数≥5 / 数字五行≥7 / 颜色肖·波色·福禄寿·大小肖≥12 / "
             "物象·四宝·方位≥10 / 相生相克≥15 必杀；参考杀 颜色肖·波色·福禄寿·大小肖≥11 / "
@@ -16437,7 +16484,9 @@ def render_multi_merge(df_data):
             "当前为空（候选门槛经两窗口复验未达标，未启用）。\n\n"
             "**源参数**：单球推演 `_uni_compute(hard_thresh=RULES, basis=F1234, "
             "per_ball_n=AUTO, cold_kill=PB)`；融合前20（属性融合页面清单口径，生肖，"
-            "d=lab_q_depth，取票数前20）；频率39（W=1000，前39）；杀号剩余 "
+            "d=lab_q_depth，取票数前20）；频率39（W=1000，前39）；频率分球（升序球1~6用频率预测页"
+            "窄池、第7球用1-49，按序全1-49；W=1000，前8）；十套公式（每球10套公式分别出号，"
+            "按近500期回测达到60%所需最少号数、至少8个，逐套计票）；杀号剩余 "
             "`_uni_kill_remaining`；多维 `_uni_multi_detail`（扫描 1~7 球全部列）。")
         import json as _json_mm
         st.code(_json_mm.dumps(_MM_CFG, ensure_ascii=False, indent=2),
@@ -16470,11 +16519,23 @@ def render_multi_merge(df_data):
     bn = list(data[idx][1])
     kills_tok = _mm_parse_kills(kill_txt, am)
     _mm_src = _MM_CFG["sources"]
-    freq39, _fc39 = _fx_freq_picks(data, int(_mm_src["频率39"]["W"]),
+    freq39, _fc39 = _fx_freq_picks(data[:idx + 1], int(_mm_src["频率39"]["W"]),
                                     int(_mm_src["频率39"]["topn"]))
     freq39 = set(freq39)
     rows = []
-    with st.spinner("多源合并计算中（约 30~60 秒）…"):
+    with st.spinner("多源合并计算中（含频率分球 + 十套公式，稍等）…"):
+        _mm_fb, _mm_tv = {}, {}
+        for _b0 in range(1, 8):
+            try:
+                _mm_fb[_b0] = _mm_freq_ball_set(
+                    side, _b0, data, idx, int(_mm_src["频率分球"]["W"]),
+                    int(_mm_src["频率分球"]["topn"]))
+            except Exception:
+                _mm_fb[_b0] = set()
+            _mm_tv[_b0] = _mm_ten_votes(
+                side, _b0, data, idx, zod,
+                float(_mm_src["十套公式"]["target"]),
+                int(_mm_src["十套公式"]["n_back"]))
         for ball in range(1, 8):
             _P7 = {int(_k): tuple(_v)
                    for _k, _v in _MM_CFG["pools_shengxu"].items()}
@@ -16491,8 +16552,13 @@ def render_multi_merge(df_data):
             D = _uni_kill_remaining(side, base, ball, pool) if side == "升序" else set(range(lo, hi + 1))
             _hist_thr = tuple(sorted((_MM_CFG.get("history_thresholds") or {}).items()))
             try:
-                _mc, _mrules, _mmeta = _uni_multi_detail(side, base, target, ball,
-                                                         pool, extra_thr=_hist_thr)
+                if not _hist_thr and "kill_rules" in d and "md" in d:
+                    # 单球推演内部已做过同一期同一球的多维扫描；没有额外历史门槛时直接复用
+                    _mrules = set(d.get("kill_rules") or [])
+                    _mmeta = d.get("md") or {}
+                else:
+                    _mc, _mrules, _mmeta = _uni_multi_detail(
+                        side, base, target, ball, pool, extra_thr=_hist_thr)
             except Exception:
                 _mrules, _mmeta = set(), {}
             _mtot = (_mmeta or {}).get("tot") or {}
@@ -16522,10 +16588,13 @@ def render_multi_merge(df_data):
             _excl = N10 | _mkill | _manual_kill | _d_out
             cand = [x for x in sorted(A) if x not in _excl]
             _sc = {}
+            _fb = set(_mm_fb.get(ball) or set()) & set(range(lo, hi + 1))
+            _tv = _mm_tv.get(ball) or {}
             for x in cand:
                 s = ((1 if x in A else 0) + (1 if x in B else 0)
-                     + (1 if x in freq39 else 0) + (1 if x in D else 0)
-                     + (1 if x in F else 0))
+                     + (1 if x in freq39 else 0) + (1 if x in _fb else 0)
+                     + (1 if x in D else 0) + (1 if x in F else 0)
+                     + int(_tv.get(x, 0)))
                 _sc[x] = s
             _order = sorted(cand, key=lambda x: (-_sc[x], -int(_fv.get(x, 0)), x))
             _full_order = list(_order)
@@ -16565,6 +16634,10 @@ def render_multi_merge(df_data):
                 "单球剩余": "、".join(f"{x:02d}" for x in sorted(A)) or "—",
                 "融合前20": "、".join(f"{x:02d}" for x in sorted(B)) or "—",
                 "频率39∩池": "、".join(f"{x:02d}" for x in sorted(freq39 & set(range(lo, hi + 1)))) or "—",
+                "频率分球": "、".join(f"{x:02d}" for x in sorted(_fb)) or "—",
+                "十套公式票数": "、".join(f"{x:02d}({int(c)}票)"
+                                          for x, c in sorted(_tv.items())
+                                          if int(c) > 0) or "—",
                 "杀号剩余": "、".join(f"{x:02d}" for x in sorted(D)) or "—",
                 "多维杀号": "、".join(f"{x:02d}" for x in sorted(_mkill)) or "—",
                 "10不中": "、".join(f"{x:02d}" for x in sorted(N10)) or "—",
@@ -16577,7 +16650,9 @@ def render_multi_merge(df_data):
                 rows[-1]["史鉴门槛杀号"] = "、".join(
                     f"{x:02d}" for x in sorted(_hkill)) or "—"
     st.markdown(f"### 对象期 {target}（基准 {base}）· {side}")
-    st.caption("交集分 = 单球剩余/融合前20/频率39/杀号剩余/多维剩余 各 1 分（共 5 分）。"
+    st.caption("交集分 = 实际交集次数：16个来源（单球剩余/融合前20/频率39/频率分球/"
+               "杀号剩余/多维剩余/十套公式的10套）中，有几个包含该号就得几分；"
+               "每交一次+1，满分16。"
                "剔除：10不中 / 手填绝杀 / 多维杀号（多维必杀号 ∪ 被杀>7次）/ 不在杀号剩余内（升序）。"
                " 排序=交集分。"
                + ((" 每球只显示前%s名（其余候选仍参与统计；被截断可在未中原因中看到）。" % _mm_topk)
@@ -16625,17 +16700,20 @@ def render_multi_merge(df_data):
                "@media print{body{padding:0}}</style>"
                f"<h3>🧩 多源合并 ｜ 对象期 {target}（基准 {base}）｜{side}</h3>",
                "<table><tr><th>球位</th><th>最终号码</th><th>候选数</th>"
-               "<th>单球剩余</th><th>融合前20</th><th>频率39</th><th>杀号剩余</th>"
+               "<th>单球剩余</th><th>融合前20</th><th>频率39</th><th>频率分球</th>"
+               "<th>十套公式票数</th><th>杀号剩余</th>"
                "<th>多维杀号</th><th>10不中</th><th>绝杀剔除</th><th>交集分</th></tr>"]
         for _r6 in rows:
             _ph.append("<tr><td>" + str(_r6["球位"]) + "</td><td><b>"
                        + _hm6.escape(str(_r6["最终号码"])) + "</b></td><td>"
                        + str(_r6["候选数"]) + "</td>"
                        + "".join("<td>" + _hm6.escape(str(_r6.get(c, ""))) + "</td>"
-                                 for c in ("单球剩余", "融合前20", "频率39∩池", "杀号剩余",
+                                 for c in ("单球剩余", "融合前20", "频率39∩池", "频率分球",
+                                           "十套公式票数", "杀号剩余",
                                            "多维杀号", "10不中", "绝杀剔除"))
                        + "<td>" + _hm6.escape(str(_r6["最终候选（排序）"])) + "</td></tr>")
-        _ph.append("</table><p style='font-size:12px'>交集分 = 单球剩余+融合前20+频率39+杀号剩余+多维剩余（各1分）；"
+        _ph.append("</table><p style='font-size:12px'>交集分 = 单球剩余+融合前20+频率39+频率分球+杀号剩余+多维剩余（各1分）"
+                   "+十套公式（10套各1分），满分16；"
                    "10不中/多维杀号（必杀号∪被杀>7次）/手填绝杀 一律剔除</p>"
                    "<p><button onclick='window.print()'>🖨 打印</button></p></html>")
         st.download_button("🖨 打印（HTML）", "".join(_ph).encode("utf-8"),
@@ -16650,7 +16728,8 @@ def render_multi_merge(df_data):
     with bc1:
         _bt_ball = st.selectbox("回测球位", list(range(1, 8)), index=0, key="mm_bt_ball")
     with bc2:
-        _bt_n = st.selectbox("回测期数", [10, 20, 30, 50], index=1, key="mm_bt_n")
+        _bt_n = st.selectbox("回测期数", [10, 20, 30, 50, 100, 200, 300, 500],
+                             index=1, key="mm_bt_n")
     with bc3:
         st.write("")
         _bt_go = st.button("▶ 开始逐期回测", use_container_width=True, key="mm_bt_go")
@@ -16676,16 +16755,36 @@ def render_multi_merge(df_data):
                     _D = _uni_kill_remaining(side, _b_i, int(_bt_ball), (_lo, _hi))
                 except Exception:
                     _D = set(range(_lo, _hi + 1))
+                _mm = {}
+                _bt_exthr = tuple(sorted((_MM_CFG.get("history_thresholds") or {}).items()))
                 try:
-                    _mc, _mrules, _mm = _uni_multi_detail(
-                        side, _b_i, _t_i, int(_bt_ball), (_lo, _hi),
-                        extra_thr=tuple(sorted((_MM_CFG.get("history_thresholds") or {}).items())))
+                    if not _bt_exthr and "kill_rules" in _dd and "md" in _dd:
+                        _mrules = set(_dd.get("kill_rules") or [])
+                        _mm = _dd.get("md") or {}
+                    else:
+                        _mc, _mrules, _mm = _uni_multi_detail(
+                            side, _b_i, _t_i, int(_bt_ball), (_lo, _hi),
+                            extra_thr=_bt_exthr)
                 except Exception:
                     _mrules = set()
                 _f39, _ = _fx_freq_picks(data[:_i + 1],
                                           int(_MM_CFG["sources"]["频率39"]["W"]),
                                           int(_MM_CFG["sources"]["频率39"]["topn"]))
                 _f39 = set(_f39)
+                try:
+                    _fball_i = _mm_freq_ball_set(
+                        side, int(_bt_ball), data, _i,
+                        int(_MM_CFG["sources"]["频率分球"]["W"]),
+                        int(_MM_CFG["sources"]["频率分球"]["topn"]))
+                except Exception:
+                    _fball_i = set()
+                try:
+                    _tv_i = _mm_ten_votes(
+                        side, int(_bt_ball), data, _i, zod,
+                        float(_MM_CFG["sources"]["十套公式"]["target"]),
+                        int(_MM_CFG["sources"]["十套公式"]["n_back"]))
+                except Exception:
+                    _tv_i = {}
                 _zr_i = zod.get(_b_i) or []
                 _bn_i = list(data[_i][1])
                 try:
@@ -16715,8 +16814,11 @@ def render_multi_merge(df_data):
                 _sc_i = {}
                 for _x in _cand_i:
                     _sc_i[_x] = ((1 if _x in _A else 0) + (1 if _x in _B_i else 0)
-                                 + (1 if _x in _f39 else 0) + (1 if _x in _D else 0)
-                                 + (1 if _x in _F_i else 0))
+                                 + (1 if _x in _f39 else 0)
+                                 + (1 if _x in _fball_i else 0)
+                                 + (1 if _x in _D else 0)
+                                 + (1 if _x in _F_i else 0)
+                                 + int(_tv_i.get(_x, 0)))
                 _order_i = sorted(_cand_i, key=lambda _x: (-_sc_i[_x], -int(_fv_i.get(_x, 0)), _x))
                 _ok = _act_i in _order_i
                 _ok3 = _act_i in _order_i[:3]
@@ -16727,7 +16829,8 @@ def render_multi_merge(df_data):
                 _rows_bt.append({
                     "期号": _t_i,
                     "候选（★=实际）": "、".join(
-                        (f"★{x:02d}" if x == _act_i else f"{x:02d}") for x in _order_i) or "（无）",
+                        (f"★{x:02d}({_sc_i[x]})" if x == _act_i
+                         else f"{x:02d}({_sc_i[x]})") for x in _order_i) or "（无）",
                     "候选数": len(_order_i),
                     "实际": f"{_act_i:02d}",
                     "结果": "✅ 命中" if _ok else "❌ 未中",
@@ -19187,9 +19290,18 @@ def _ten_build(side, ball, data, zod):
                 G[t, int(x) - 1] += 1
     cG = _np.cumsum(G, axis=0)
     zseq = []
-    for p in per:
+    for _t, p in enumerate(per):
         zr = zod.get(p)
-        zseq.append(zr[int(ball) - 1] if (zr and len(zr) >= int(ball)) else "")
+        if not zr:
+            zseq.append("")
+            continue
+        if side == "按序" and int(ball) != 7:
+            # 按序：前6球按开出顺序，但生肖表前6项按升序排，所以要按号码排序后再对应
+            _srt = sorted(int(v) for v in A[_t][:6])
+            _mp = {num: zr[j] for j, num in enumerate(_srt) if j < len(zr)}
+            zseq.append(_mp.get(int(A[_t, int(ball) - 1]), ""))
+        else:
+            zseq.append(zr[int(ball) - 1] if len(zr) >= int(ball) else "")
     t49 = next((i for i, p in enumerate(per) if str(p) >= "2002001"), 0)
     return {"per": per, "A": A, "lo": lo, "hi": hi, "nums": nums, "c": c, "lb": lb,
             "last": last.copy(), "cG": cG, "zseq": zseq, "t49": t49, "zod": zod,
@@ -19231,7 +19343,8 @@ def _ten_scores_raw(B, t):
     zr_prev = B["zod"].get(B["per"][t - 1])
     zmap = {}
     if zr_prev and zr_prev[0] in _TEN_ZOD:
-        off = _TEN_ZOD.index(zr_prev[0]) + int(B["A"][t - 1, 0]) - 1
+        _prev_min = min(int(v) for v in B["A"][t - 1][:6])
+        off = _TEN_ZOD.index(zr_prev[0]) + _prev_min - 1
         zmap = {x: _TEN_ZOD[(off - (x - 1)) % 12] for x in range(1, 50)}
     h0 = max(0, t - 50)
     zcnt = _C(x for x in B["zseq"][h0:t] if x)
@@ -21323,9 +21436,21 @@ def _bt_zodiac_shifts():
     return out
 
 
+_BT_SHIFT_MEMO = {"data": None, "ts": 0.0}
+
+
 def _bt_shift_for_period(period):
-    """某期生肖位移；目标期不在数据里（未开奖预测期）→ 沿用最新已知期的位移"""
-    m = _bt_zodiac_shifts() or {}
+    """某期生肖位移；目标期不在数据里（未开奖预测期）→ 沿用最新已知期的位移。
+    进程内再缓存一份，避免逐号判断时反复走 Streamlit 缓存。"""
+    import time as _tm
+    _now = _tm.time()
+    if _BT_SHIFT_MEMO["data"] is None or _now - _BT_SHIFT_MEMO["ts"] > 600:
+        try:
+            _BT_SHIFT_MEMO["data"] = _bt_zodiac_shifts() or {}
+        except Exception:
+            _BT_SHIFT_MEMO["data"] = {}
+        _BT_SHIFT_MEMO["ts"] = _now
+    m = _BT_SHIFT_MEMO["data"] or {}
     p = str(period or "").strip()
     if p in m:
         return int(m[p])
