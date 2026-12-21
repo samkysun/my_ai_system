@@ -16191,6 +16191,9 @@ def render_multi_merge(df_data):
          "放宽（只剔 10不中 + 手填绝杀；不设AUTO上限）"],
         index=0, key="mm_mode", horizontal=False)
     _mm_strict = _mm_mode.startswith("严格")
+    _mm_precise = st.checkbox(
+        "精准排序（数据修正：回测发现 融合前20/频率39 在候选内命中率低于候选均值 → 排序时当反向信号）",
+        value=False, key="mm_precise")
     kill_txt = st.text_input("绝杀（可选，逗号/顿号分隔；如：南肖、红波、蓝波）",
                              value="", key="mm_kill")
     if not go:
@@ -16266,7 +16269,10 @@ def render_multi_merge(df_data):
                      + (1 if x in freq39 else 0) + (1 if x in D else 0)
                      + (1 if x in F else 0))
                 _sc[x] = s
-            _order = sorted(cand, key=lambda x: (-_sc[x], -int(_fv.get(x, 0)), x))
+            _scp = {x: _sc[x] - (1 if x in B else 0) - (1 if x in freq39 else 0)
+                    for x in cand}
+            _order_sc = _scp if _mm_precise else _sc
+            _order = sorted(cand, key=lambda x: (-_order_sc[x], -int(_fv.get(x, 0)), x))
             _cause_mm = "—"
             if _tidx_mm >= 0:
                 _act_mm = int(data[_tidx_mm][1][ball - 1])
@@ -16294,7 +16300,7 @@ def render_multi_merge(df_data):
                                  if _layers else "其它")
             rows.append({
                 "球位": f"第{ball}球",
-                "最终候选（交集多→少）": "、".join(f"{x:02d}({_sc[x]})" for x in _order) or "（无）",
+                "最终候选（排序）": "、".join(f"{x:02d}({_order_sc[x]})" for x in _order) or "（无）",
                 "候选数": len(_order),
                 "单球剩余": "、".join(f"{x:02d}" for x in sorted(A)) or "—",
                 "融合前20": "、".join(f"{x:02d}" for x in sorted(B)) or "—",
@@ -16315,6 +16321,8 @@ def render_multi_merge(df_data):
                + ("严格口径：剔除 10不中 / 手填绝杀 / 多维杀号（多维必杀号 ∪ 被杀>7次）/ 不在杀号剩余内（升序）。"
                   if _mm_strict else
                   "放宽口径：只剔 10不中 / 手填绝杀；多维必杀/冷号/被杀>7/杀号剩余外 仅作参考、不剔除（候选更多、命中更高）。")
+               + (" 排序=交集分（现行）。" if not _mm_precise else
+                  " 排序=精准排序（融合前20/频率39 作为反向信号；括号为排序分）。")
                + " 已开奖期会显示「未中原因」。")
     st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     # 预测区 · 逐球最终候选（已开奖→实际号高亮；未开奖→注明本期未开奖）
@@ -16326,7 +16334,7 @@ def render_multi_merge(df_data):
     for _r_now0 in rows:
         _bnum0 = int(str(_r_now0["球位"]).replace("第", "").replace("球", "") or 0)
         _act0 = int(data[_t_idx0][1][_bnum0 - 1]) if _drawn0 and 1 <= _bnum0 <= 7 else None
-        _txt0 = str(_r_now0.get("最终候选（交集多→少）", ""))
+        _txt0 = str(_r_now0.get("最终候选（排序）", ""))
         _hit0 = False
         if _act0 is not None:
             _hit0 = bool(_re8.search(rf"(?<![\d]){_act0:02d}(?=\()", _txt0))
@@ -16349,7 +16357,7 @@ def render_multi_merge(df_data):
     # 打印版（HTML）
     try:
         import html as _hm6
-        _cols = [c for c in rows[0].keys() if c not in ("最终候选（交集多→少）", "最终号码")]
+        _cols = [c for c in rows[0].keys() if c not in ("最终候选（排序）", "最终号码")]
         _ph = ["<html><meta charset='utf-8'><title>多源合并</title>"
                "<style>body{font-family:Microsoft YaHei,Arial;padding:14px}"
                "table{border-collapse:collapse;width:100%;margin-bottom:10px}"
@@ -16367,7 +16375,7 @@ def render_multi_merge(df_data):
                        + "".join("<td>" + _hm6.escape(str(_r6.get(c, ""))) + "</td>"
                                  for c in ("单球剩余", "融合前20", "频率39∩池", "杀号剩余",
                                            "多维杀号", "10不中", "绝杀剔除"))
-                       + "<td>" + _hm6.escape(str(_r6["最终候选（交集多→少）"])) + "</td></tr>")
+                       + "<td>" + _hm6.escape(str(_r6["最终候选（排序）"])) + "</td></tr>")
         _ph.append("</table><p style='font-size:12px'>交集分 = 单球剩余+融合前20+频率39+杀号剩余+多维剩余（各1分）；"
                    "10不中/多维杀号（必杀号∪被杀>7次）/手填绝杀 一律剔除</p>"
                    "<p><button onclick='window.print()'>🖨 打印</button></p></html>")
@@ -16452,7 +16460,11 @@ def render_multi_merge(df_data):
                     _sc_i[_x] = ((1 if _x in _A else 0) + (1 if _x in _B_i else 0)
                                  + (1 if _x in _f39 else 0) + (1 if _x in _D else 0)
                                  + (1 if _x in _F_i else 0))
-                _order_i = sorted(_cand_i, key=lambda _x: (-_sc_i[_x], -int(_fv_i.get(_x, 0)), _x))
+                _rank_i = _sc_i
+                if _mm_precise:
+                    _rank_i = {x: _sc_i[x] - (1 if x in _B_i else 0)
+                               - (1 if x in _f39 else 0) for x in _cand_i}
+                _order_i = sorted(_cand_i, key=lambda _x: (-_rank_i[_x], -int(_fv_i.get(_x, 0)), _x))
                 _ok = _act_i in _order_i
                 _hit += int(_ok)
                 _rows_bt.append({
@@ -16472,7 +16484,7 @@ def render_multi_merge(df_data):
             if str(_r_now.get("球位")) == f"第{_bt_ball}球":
                 _now_row = {
                     "期号": target,
-                    "候选（★=实际）": _r_now.get("最终候选（交集多→少）", ""),
+                    "候选（★=实际）": _r_now.get("最终候选（排序）", ""),
                     "候选数": _r_now.get("候选数", 0),
                     "实际": "—",
                     "结果": "⏳ 待开奖（当前基准期预测）",
