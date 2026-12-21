@@ -16957,6 +16957,10 @@ def render_md_backtest(df_data):
         if _i < len(per):
             _draw7 = [int(x) for x in data[_i][1]]
         _draw7_txt = ("、".join(f"{x:02d}" for x in _draw7) if _draw7 else "未开奖")
+        _draw7_hl = ("、".join(
+            (f"<span style='background:#ffe066;color:#000;font-weight:bold'>{x:02d}</span>"
+             if i == int(_ball) else f"{x:02d}")
+            for i, x in enumerate(_draw7, 1)) if _draw7 else "未开奖")
         _rows.append({
             "期号": _target,
             "开奖号码": _draw7_txt,
@@ -16974,7 +16978,8 @@ def render_md_backtest(df_data):
             f"<div style='font-weight:bold;font-size:14px'>【本次测期数】{_target}　"
             f"文件：{'升序全套.csv' if side == '升序' else '按序全套.csv'}"
             f"　｜ 第{_ball}球 ｜ 基准 {_base}</div>"
-            + (f"<div>本期开奖：<b>{_hmd.escape(_draw7_txt)}</b>　本球实际：<b>{_act:02d}</b>　必杀号："
+            + (f"<div>本期开奖：<b>{_draw7_hl}</b>　本球实际："
+               f"<b><span style='background:#ffe066;color:#000;padding:0 3px'>{_act:02d}</span></b>　必杀号："
                f"{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_rules)) or '无')}"
                f"　结果：{_res_txt}"
                f"　<span style='color:#8a6d00'>参考杀（按被杀次数）："
@@ -17061,14 +17066,18 @@ def render_md_backtest(df_data):
                 f"（{_hit}/{_tot}）｜平均必杀 {_kills/_n2:.1f} 个**")
     _df = pd.DataFrame(_rows)
     try:
-        st.dataframe(_df.style.map(
+        _styt = _df.style.map(
             lambda v: ("background-color:#fff3b0;color:#7a5b00;font-weight:bold"
                        if "未开奖" in str(v) else
                        ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
                         if "❌" in str(v) else
                         ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
                          if "✅" in str(v) else ""))),
-            subset=["结果"]), use_container_width=True, hide_index=True, height=300)
+            subset=["结果"]).apply(
+            lambda col: ["background-color:#ffe066;color:#000;font-weight:bold"
+                         if str(v).strip() not in ("未开奖", "—", "") else "" for v in col],
+            subset=["实际"])
+        st.dataframe(_styt, use_container_width=True, hide_index=True, height=300)
     except Exception:
         st.dataframe(_df, use_container_width=True, hide_index=True)
     st.download_button("💾 导出回测 CSV", _df.to_csv(index=False).encode("utf-8-sig"),
