@@ -4483,7 +4483,7 @@ def render_multi_analysis(df_data):
                         _txt2 = _shift_report_rows(_txt2, _shift2)
                         _blocks2 = _parse_multi_blocks(_txt2)
                         _act2 = (_bt_ball_number(_rows[_iP_], _b) if _iP_ >= 2 else 0)
-                        _av2 = _bt_actual_values(_act2)
+                        _av2 = _bt_actual_values(_act2, str(_bt_rep))
                         _det2, _badn2, _nall2 = [], 0, 0
                         for _blk2 in _blocks2:
                             _trs2 = _blk2.get("triggers") or []
@@ -4496,7 +4496,7 @@ def render_multi_analysis(df_data):
                             _tb2 = int(_trg2.get("ball") or _b)
                             _num2 = (_bt_ball_number(_rows[_iP_], _tb2)
                                      if _iP_ >= 2 else 0)
-                            _avt2 = _bt_actual_values(_num2)
+                            _avt2 = _bt_actual_values(_num2, str(_bt_rep))
                             if _iP_ >= 2:
                                 _bad2, _shown2 = _bt_judge(_blk2["attr"], _toks2, _avt2)
                                 _res2 = "❌ 误杀" if _bad2 else "✅ 杀对"
@@ -4581,7 +4581,7 @@ def render_multi_analysis(df_data):
                     return (f"【测中核对】计算目标期 {_BT['period']}（未开奖，只给推荐）"
                             f"｜基准期 {_BT['base']}"
                             f"｜达标属性 {_b['n']} 个（触发行 {_b.get('nall', _b['n'])} 条）")
-                _av = _bt_actual_values(_a)
+                _av = _bt_actual_values(_a, str(_BT["period"]))
                 _head = (f"【测中核对】计算目标期 {_BT['period']}｜实际 {_a:02d}"
                          f"｜生肖 {_av.get('生肖', '—')}"
                          f"｜尾数 {_av.get('尾数', '—')}｜数字五行 {_av.get('数字五行', '—')}"
@@ -14319,7 +14319,7 @@ def _uni_multi_detail(side, base_period, target, ball, pool, scan_attrs=None,
                 meta["thr"][attr] = thr
             toks = _bt_kill_tokens(trg)
             for x in range(pool[0], pool[1] + 1):
-                bad, _ = _bt_judge(attr, toks, _bt_actual_values(x))
+                bad, _ = _bt_judge(attr, toks, _bt_actual_values(x, target))
                 if bad:
                     cnt[x] += 1
                     if thr and n >= thr:
@@ -14341,6 +14341,7 @@ def _uni_link_kills(side, base_period, ball, pool):
     rows = load_excel_data("升序全套.csv" if side == "升序" else "按序全套.csv", None) or []
     from collections import Counter as _C2
     killed = _C2()
+    _bt_tgt = next_period_label([str(base_period)])
     for kw in ("生肖", "尾数"):
         try:
             blocks = _link_blocks_for_period(base_period, side, kw, ball,
@@ -14354,7 +14355,7 @@ def _uni_link_kills(side, base_period, ball, pool):
                     continue
                 core = val.replace("肖", "").replace("尾", "").replace("门", "").replace("段", "")
                 for x in range(pool[0], pool[1] + 1):
-                    av = _bt_actual_values(x)
+                    av = _bt_actual_values(x, _bt_tgt)
                     if kw == "生肖":
                         ok = (av.get("生肖") == core)
                     elif kw == "尾数":
@@ -14404,7 +14405,7 @@ def _uni_rules_kills(side, base_period, target, ball, pool):
                 continue
             toks = _bt_kill_tokens(trg)
             for x in range(pool[0], pool[1] + 1):
-                bad, _ = _bt_judge(attr, toks, _bt_actual_values(x))
+                bad, _ = _bt_judge(attr, toks, _bt_actual_values(x, target))
                 if bad:
                     killed.add(x)
     return killed
@@ -14413,16 +14414,17 @@ def _uni_rules_kills(side, base_period, target, ball, pool):
 def _uni_pattern_kills(data_use, ball, pool, kr=0, ka=0):
     """形态杀：号码连开 kr 期杀该号；生肖/尾数/3模/尾五行连开 ka 期杀该类"""
     killed = set()
+    _bt_tgt = next_period_label([str(data_use[-1][0])]) if data_use else ""
     nums = [int(r[1][ball - 1]) for r in data_use]
     if kr and len(nums) >= kr and len(set(nums[-kr:])) == 1:
         killed.add(nums[-1])
     if ka and len(nums) >= ka:
         for a in ("生肖", "尾数", "3模", "尾五行"):
-            vals = [str(_bt_actual_values(x).get(a)) for x in nums[-ka:]]
+            vals = [str(_bt_actual_values(x, _bt_tgt).get(a)) for x in nums[-ka:]]
             if len(set(vals)) == 1:
                 tgt = vals[0]
                 for x in range(pool[0], pool[1] + 1):
-                    if str(_bt_actual_values(x).get(a)) == tgt:
+                    if str(_bt_actual_values(x, _bt_tgt).get(a)) == tgt:
                         killed.add(x)
     return killed
 
@@ -14561,7 +14563,7 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
         elif isinstance(cold_kill, str) and cold_kill.startswith("XS:"):
             _a0, _w0, _k0 = cold_kill.split(":")[1], int(cold_kill.split(":")[2]), 5
             if len(data_use) >= _w0:
-                def _key0(x): return (str(_bt_actual_values(x).get(_a0)), x // 10)
+                def _key0(x): return (str(_bt_actual_values(x, target).get(_a0)), x // 10)
                 _c0 = Counter(_key0(int(r[1][b - 1])) for r in data_use[-_w0:])
                 _cold = set(sorted(range(pool[0], pool[1] + 1),
                                    key=lambda x: (_c0.get(_key0(x), 0), x))[:_k0])
@@ -15782,9 +15784,11 @@ def _kr_eval(sp, side, n, balls, data=None):
     start = max(310, len(data) - int(n))
     ok = tot = ksum = 0
     base = 0.0
+    _old_sh = _bt_shift_ctx()
     for i in range(start, len(data)):
         hist = data[:i]
         act = data[i][1]
+        _bt_set_shift(_bt_shift_for_period(data[i][0]))
         for b in balls:
             po = _KR_POOL[b]
             K = fn(hist, b, po)
@@ -15795,6 +15799,7 @@ def _kr_eval(sp, side, n, balls, data=None):
             tot += 1
             ksum += len(K)
             base += len(K) / (po[1] - po[0] + 1)
+    _bt_set_shift(_old_sh)
     if not tot:
         return None
     return {"n": tot, "avg": ksum / tot, "acc": ok / tot,
@@ -15813,9 +15818,11 @@ def _kr_backtest(rule_name, side, balls, n):
     rows_out = []
     ok = tot = 0
     ksum = 0
+    _old_sh = _bt_shift_ctx()
     for i in range(start, len(data)):
         hist = data[:i]
         act = data[i][1]
+        _bt_set_shift(_bt_shift_for_period(data[i][0]))
         for b in balls:
             K = fn(hist, b, _KR_POOL[b])
             if not K:
@@ -15829,6 +15836,7 @@ def _kr_backtest(rule_name, side, balls, n):
             ok += good
             tot += 1
             ksum += len(K)
+    _bt_set_shift(_old_sh)
     return rows_out, {"acc": ok / tot if tot else 0, "n": tot,
                       "avg": ksum / tot if tot else 0}
 
@@ -16704,6 +16712,7 @@ def _md_tally(text, side="升序"):
         attr = blk.get("attr", "")
         if attr in ("门数", "段数"):
             continue
+        _bt_p = str(blk.get("period") or "")
         ball = int(blk.get("ball") or 1)
         order = blk.get("order") or side
         pool = _P.get(ball, (1, 49)) if order == "升序" else (1, 49)
@@ -16734,7 +16743,7 @@ def _md_tally(text, side="升序"):
             kn = []
             for x in range(pool[0], pool[1] + 1):
                 try:
-                    bad, _ = _bt_judge(attr, toks, _bt_actual_values(x))
+                    bad, _ = _bt_judge(attr, toks, _bt_actual_values(x, _bt_p))
                 except Exception:
                     bad = False
                 if bad:
@@ -16855,6 +16864,7 @@ def _md_annotate_text(raw_text, pool):
         attr = blk.get("attr", "")
         if attr in ("门数", "段数"):
             continue
+        _bt_p = str(blk.get("period") or "")
         kill_thr = _UNI_KILL_RULES.get(attr)
         if kill_thr is None and ("相生" in attr or "相克" in attr):
             kill_thr = 15
@@ -16880,7 +16890,7 @@ def _md_annotate_text(raw_text, pool):
             kn = []
             for x in range(pool[0], pool[1] + 1):
                 try:
-                    bad, _ = _bt_judge(attr, toks, _bt_actual_values(x))
+                    bad, _ = _bt_judge(attr, toks, _bt_actual_values(x, _bt_p))
                 except Exception:
                     bad = False
                 if bad:
@@ -17017,7 +17027,7 @@ def render_md_backtest(df_data):
                f"　结果：未开奖"
                f"　<span style='color:#8a6d00'>参考杀（按被杀次数）："
                f"{_hmd.escape(_ref_txt)}</span></div>"))
-        _av = _bt_actual_values(_act) if _act is not None else {}
+        _av = _bt_actual_values(_act, str(_target)) if _act is not None else {}
         for _blk in _blocks:
             _attr = _blk.get("attr", "")
             _detail_html.append(
@@ -17050,7 +17060,7 @@ def render_md_backtest(df_data):
                 _knums = []
                 for _x in range(_lo, _hi + 1):
                     try:
-                        _bx, _ = _bt_judge(_attr, _toks, _bt_actual_values(_x))
+                        _bx, _ = _bt_judge(_attr, _toks, _bt_actual_values(_x, str(_target)))
                     except Exception:
                         _bx = False
                     if _bx:
@@ -21129,12 +21139,88 @@ def _multi_report_for_period(period, order, ball, all_rows, min_l=4, max_l=17,
     return text, _parse_multi_blocks(text), j, shift
 
 
-def _bt_actual_values(num):
-    """号码 → {属性: 值}"""
+# ---- 按当期生肖取属性（生肖必须过春节才更换；历史期/春节前不能用固定 2026 表） ----
+import threading as _bt_threading
+_BT_SHIFT_TLS = _bt_threading.local()
+
+
+@st.cache_data(show_spinner=False, ttl=3600)
+def _bt_zodiac_shifts():
+    """期号 → 生肖位移 k（号码 n 的生肖 = _KILL_ZOD[(n-1+k)%12]）：
+    由升序全套.csv 每一行的 7 个号码 + 7 个生肖列拟合，随数据自动更新。"""
+    rows = load_excel_data("升序全套.csv", None) or []
+    out = {}
+    for r in rows:
+        try:
+            if len(r) <= 213:
+                continue
+            p = _bt_period_key(r)
+            if not p or not p.isdigit():
+                continue
+            nums = [_bt_ball_number(r, b) for b in range(1, 8)]
+            zs = [str(r[30 * b + 6]).strip() for b in range(7)]
+            if not all(nums) or not all(zs):
+                continue
+            for k in range(12):
+                if all(_KILL_ZOD[(n - 1 + k) % 12] == z for n, z in zip(nums, zs)):
+                    out[p] = k
+                    break
+        except Exception:
+            continue
+    return out
+
+
+def _bt_shift_for_period(period):
+    """某期生肖位移；目标期不在数据里（未开奖预测期）→ 沿用最新已知期的位移"""
+    m = _bt_zodiac_shifts() or {}
+    p = str(period or "").strip()
+    if p in m:
+        return int(m[p])
+    if m:
+        return int(m[max(m)])
+    return 0
+
+
+def _bt_set_shift(k):
+    """线程内设置当前生肖位移（给杀号/回测批量循环用；默认不设=固定表）"""
+    _BT_SHIFT_TLS.shift = k
+
+
+def _bt_shift_ctx():
+    return getattr(_BT_SHIFT_TLS, "shift", None)
+
+
+def _bt_actual_values(num, period=None):
+    """号码 → {属性: 值}。period 给定→按该期生肖表；未给定→用 _bt_set_shift 上下文（默认固定表）"""
     if not num:
         return {}
     vec = calculate_all_attributes(num)
-    return {a: (vec[i] if i < len(vec) else "") for i, a in enumerate(_BT_ATTR_ORDER)}
+    out = {a: (vec[i] if i < len(vec) else "") for i, a in enumerate(_BT_ATTR_ORDER)}
+    try:
+        n = int(num)
+    except Exception:
+        return out
+    sh = _bt_shift_for_period(period) if period is not None else _bt_shift_ctx()
+    if sh is None or not (1 <= n <= 49):
+        return out
+    z = _KILL_ZOD[(n - 1 + int(sh)) % 12]
+    out["生肖"] = z
+    out["生肖五行"] = ZODIAC_WUXING.get(z, "")
+    out["颜色肖"] = ZODIAC_COLOR.get(z, "")
+    out["四宝"] = ZODIAC_FOUR_TREASURES.get(z, "")
+    out["物象"] = ZODIAC_OBJECT_IMAGE.get(z, "")
+    out["方位"] = ZODIAC_DIRECTION.get(z, "")
+    out["福禄寿"] = ZODIAC_FU_LU_SHOU.get(z, "")
+    out["大小肖"] = ZODIAC_SIZE.get(z, "")
+    out["阴阳"] = "阳" if z in YANG_ZODIACS else "阴"
+    out["家野"] = "家" if z in JIA_ZODIACS else "野"
+    out["天地"] = "天" if z in TIAN_ZODIACS else "地"
+    out["阴阳天地"] = out["阴阳"] + out["天地"]
+    out["吉凶"] = "凶" if z in XIONG_ZODIACS else "吉"
+    out["男女"] = "男" if z in NAN_ZODIACS else "女"
+    out["单双笔"] = "单笔" if z in ["鼠", "龙", "蛇", "马", "鸡", "猪"] else "双笔"
+    out["独合字"] = "独字" if z in ["鼠", "牛", "虎", "兔", "马", "羊"] else "合字"
+    return out
 
 
 def _bt_norm_token(tok):
