@@ -16194,6 +16194,8 @@ def render_multi_merge(df_data):
     _mm_precise = st.checkbox(
         "精准排序（数据修正：回测发现 融合前20/频率39 在候选内命中率低于候选均值 → 排序时当反向信号）",
         value=False, key="mm_precise")
+    _mm_topk = st.selectbox("每球最多显示", ["全部", 1, 2, 3, 5, 8], index=0,
+                            key="mm_topk")
     kill_txt = st.text_input("绝杀（可选，逗号/顿号分隔；如：南肖、红波、蓝波）",
                              value="", key="mm_kill")
     if not go:
@@ -16273,11 +16275,16 @@ def render_multi_merge(df_data):
                     for x in cand}
             _order_sc = _scp if _mm_precise else _sc
             _order = sorted(cand, key=lambda x: (-_order_sc[x], -int(_fv.get(x, 0)), x))
+            _full_order = list(_order)
+            if _mm_topk != "全部":
+                _order = _order[:int(_mm_topk)]
             _cause_mm = "—"
             if _tidx_mm >= 0:
                 _act_mm = int(data[_tidx_mm][1][ball - 1])
                 if _act_mm in set(_order):
                     _cause_mm = "✅ 命中"
+                elif _act_mm in set(_full_order) and _mm_topk != "全部":
+                    _cause_mm = "被TopK截断（只显示前%s名）" % _mm_topk
                 else:
                     _layers = []
                     if _act_mm in N10:
@@ -16323,6 +16330,8 @@ def render_multi_merge(df_data):
                   "放宽口径：只剔 10不中 / 手填绝杀；多维必杀/冷号/被杀>7/杀号剩余外 仅作参考、不剔除（候选更多、命中更高）。")
                + (" 排序=交集分（现行）。" if not _mm_precise else
                   " 排序=精准排序（融合前20/频率39 作为反向信号；括号为排序分）。")
+               + ((" 每球只显示前%s名（其余候选仍参与统计；被截断可在未中原因中看到）。" % _mm_topk)
+                  if _mm_topk != "全部" else "")
                + " 已开奖期会显示「未中原因」。")
     st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     # 预测区 · 逐球最终候选（已开奖→实际号高亮；未开奖→注明本期未开奖）
