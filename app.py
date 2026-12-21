@@ -16148,13 +16148,55 @@ _MM_CFG = {
 }
 
 
+_ATTR_DERIVED_TAIL5 = None
+_ATTR_DERIVED_PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47}
+
+
+def _attr_tail5_map():
+    global _ATTR_DERIVED_TAIL5
+    if _ATTR_DERIVED_TAIL5 is None:
+        _m = {}
+        for _x in range(1, 50):
+            _m.setdefault(_x % 10, _bt_actual_values(_x).get("尾五行"))
+        _ATTR_DERIVED_TAIL5 = _m
+    return _ATTR_DERIVED_TAIL5
+
+
+def _attr_val(x, attr):
+    """号码的属性取值（含自定义/派生属性）"""
+    _v = _bt_actual_values(x) or {}
+    if attr == "质合":
+        return "质" if x in _ATTR_DERIVED_PRIMES else ("一" if x == 1 else "合")
+    if attr == "头数":
+        return str((x - 1) // 10 + 1) + "头"
+    if attr == "头五行":
+        return _attr_tail5_map().get(((x - 1) // 10 + 1) % 10)
+    if attr == "合五行":
+        return _attr_tail5_map().get(sum(int(c) for c in str(x)) % 10)
+    if attr == "尾大小":
+        return "大尾" if x % 10 >= 5 else "小尾"
+    if attr == "尾单双":
+        return "单尾" if (x % 10) % 2 else "双尾"
+    if attr == "五行波色":
+        return str(_v.get("数字五行")) + str(_v.get("波色"))
+    if attr == "肖五行波色":
+        return str(_v.get("生肖五行")) + str(_v.get("波色"))
+    if attr == "尾五行单双":
+        return str(_v.get("尾五行")) + ("单" if x % 2 else "双")
+    if attr == "方位波色":
+        return str(_v.get("方位")) + str(_v.get("波色"))
+    if attr == "尾数五行":
+        return str(x % 10) + str(_v.get("数字五行"))
+    return _v.get(attr)
+
+
 @st.cache_data(show_spinner=False, ttl=3600)
 def _attr_streak_stats(ball, attr, side="升序"):
     """属性连开：某球位某属性连续 L 期后，下一期继续同属性的概率（只取 2002 年起的 49 号时代）"""
     from collections import Counter as _C
     data = _uni_rows_data(side)[1]
     rows = [r for r in data if r[0][:4] >= "2002"]
-    series = [_bt_actual_values(int(r[1][int(ball) - 1])).get(attr) for r in rows]
+    series = [_attr_val(int(r[1][int(ball) - 1]), attr) for r in rows]
     n = len(series)
     c = _C(x for x in series if x is not None)
     p = {k: v / n for k, v in c.items()} if n else {}
@@ -16600,7 +16642,9 @@ def render_multi_merge(df_data):
         st.caption("属性：金木水火土/生肖/四宝/物象/方位/大小肖/颜色肖/波色/福禄寿/尾数/门数/段数… 都是人为给号码定的分类；"
                    "只看 2002 年起（49 号时代）。比较的是『该属性边际概率』，不是随机线。")
         _ak_attrs = ["生肖", "数字五行", "生肖五行", "四宝", "物象", "方位", "尾五行", "颜色肖",
-                     "波色", "福禄寿", "大小肖", "尾数", "3模", "单双组合", "门数", "段数", "阴阳天地"]
+                     "波色", "福禄寿", "大小肖", "尾数", "3模", "单双组合", "门数", "段数", "阴阳天地",
+                     "质合", "头数", "尾大小", "尾单双", "合五行", "头五行", "五行波色", "肖五行波色",
+                     "尾五行单双", "方位波色", "尾数五行"]
         _ak1, _ak2 = st.columns(2)
         with _ak1:
             _ak_ball = st.selectbox("球位", list(range(1, 8)),
