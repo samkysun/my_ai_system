@@ -9879,6 +9879,43 @@ def render_freq_page():
                     ("：" + "、".join(f"**{v:02d}**" for v in _sfhits) if _sfhits else ""))
         else:
             st.info("该期未开奖（预测）；开奖后按实际号核对。")
+        _sfpush1, _sfpush2 = st.columns(2)
+        with _sfpush1:
+            if st.button("📨 分球位推送看板（1~6球）", key="fq_sys_push_ball"):
+                try:
+                    _sf_t = str(_sfr["target"])
+                    _sf_npush = 0
+                    for _b in range(1, 7):
+                        _nums_pb = "、".join(f"{v:02d}" for v in sorted(_sfr["pb"][_b]))
+                        _btxt = (f"频率预测·分球位\n"
+                                 f"对象期 {_sf_t}｜第{_b}球（{_P[_b][0]}~{_P[_b][1]}）｜"
+                                 f"窗口 {_sfr['W']} 期｜每球取 {_sfr['K']} 个\n"
+                                 f"预测：{_nums_pb}")
+                        if _sfr.get("drawn"):
+                            _act_b = int(_sfr["act6"][_b - 1])
+                            _btxt += (f"\n实开：{_act_b:02d} → "
+                                      + ("✅ 命中" if _act_b in _sfr["pb"][_b] else "❌ 未中"))
+                        _board_add("频率预测", f"{_sf_t} 分球位 第{_b}球", _btxt, target=_sf_t)
+                        _sf_npush += 1
+                    st.success(f"已按球位推送 {_sf_npush} 条到看板（来源：频率预测）")
+                except Exception as e:
+                    st.error(f"推送失败：{e}")
+        with _sfpush2:
+            if st.button("📨 整体1~6球推送看板", key="fq_sys_push_global"):
+                try:
+                    _sf_t = str(_sfr["target"])
+                    _gtxt = (f"频率预测·整体1~6球\n对象期 {_sf_t}｜窗口 {_sfr['W']} 期｜"
+                             f"取 {_sfr['N']} 个号\n预测："
+                             + "、".join(f"{v:02d}" for v in sorted(_sfr["gp"])))
+                    if _sfr.get("drawn"):
+                        _hits = sorted(set(_sfr["gp"]) & set(_sfr["act6"]))
+                        _gtxt += ("\n1~6球实开："
+                                  + "、".join(f"{v:02d}" for v in sorted(_sfr["act6"]))
+                                  + f" → 命中 {len(_hits)} 个")
+                    _board_add("频率预测", f"{_sf_t} 整体1~6球", _gtxt, target=_sf_t)
+                    st.success("已推送整体1~6球到看板（来源：频率预测）")
+                except Exception as e:
+                    st.error(f"推送失败：{e}")
         st.markdown("#### ③ 内测：分球位系统（走步）")
         if _sfr["nper"]:
             _sfn = _sfr["nper"]
