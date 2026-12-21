@@ -5123,6 +5123,8 @@ def render(df_data, H):
          "结论档案", "清理", "🧩 多源合并研究"])
     with tabd:
         _exp_docs()
+        st.divider()
+        _exp_mm_research(H)
     with tabh:
         _exp_six_pick(H)
     with tabl:
