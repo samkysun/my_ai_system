@@ -9298,351 +9298,225 @@ _APP_BUILD = "2026-12-02 20:55 build-2"
 
 
 
-def _pipeline_fuse_kill():
-    """流水线：主导（候选号码）＋ 辅助（杀号）都从汇总看板自由选择"""
+def _pipeline_intersect():
+    """流水线整合（交集统计版）：看板所有文件按球位拆分 → 选择同一球位的文件 →
+    统计每个号码被多少个所选文件包含（每被包含 1 次记 1 分），交集越多越靠前。
+    注意：交集分 ≠ 杀号；本区不做删号/杀号，只做交集统计与排序。"""
     import re as _re
+    from collections import Counter as _Cpipe
+    from collections import defaultdict as _Dpipe
 
     st.markdown("---")
-    st.markdown("## 🧩 流水线整合：属性融合 × 多维分析")
-    st.caption("主导 = 提供候选号码的条目（从汇总看板任选）；"
-               "辅助 = 提供杀号的条目（从汇总看板任选，可多选）。"
-               "最后从主导候选里删掉被杀的号，输出剩余高概率号码。")
+    st.markdown("## 🧩 流水线整合：看板文件 · 按球位交集统计")
+    st.caption("① 选球位 → ② 选该球位要参与统计的文件（看板里的各来源，可多选/全选）"
+               " → ③ 开始统计。一个号码被几个文件包含就得几分（每被包含 1 次 +1），"
+               "**交集越多越靠前**。多维分析、10不中、多源合并、单球推演、频率预测、"
+               "十套公式、推荐10号等来源的号码一起统计。")
+    st.caption("⚠️ **交集分不是杀号**：这里只是交集统计/排序，不删除任何号码。"
+               "多维分析来源按死规则先「杀完」：**必杀号 + 被杀次数>6 的号码剔除**，"
+               "用剩余号码参与交集；其它来源按文件里的号码直接参与统计。")
 
     items = _board_sync_load() or []
     if not items:
-        st.info("汇总看板为空：先到属性融合 / 多维分析里算一次并推送到看板")
+        st.info("汇总看板为空：先到各页面算一次并推送到看板。")
         return
+
+    _PP = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43),
+           5: (15, 47), 6: (22, 49), 7: (1, 49)}
 
     def _txt(e):
         return str(e.get("text") or "")
 
     def _lab(i):
         e = items[i]
-        src = str(e.get("source") or "?")
-        t = str(e.get("title") or "未命名")
-        return f"{src}｜{t}"
+        return f"{e.get('source', '?')}｜{e.get('title', '未命名')}"
 
-    def _ball_of(e):
-        blob = str(e.get("title") or "") + " " + _txt(e)[:300]
-        m = _re.search(r"第\s*(\d)\s*球", blob)
+    def _period_of(e):
+        m = _re.search(r"(\d{7})", str(e.get("title") or "") + " " + _txt(e)[:200])
+        return m.group(1) if m else ""
+
+    def _tb(e):
+        m = _re.search(r"第\s*(\d)\s*球", str(e.get("title") or ""))
         return int(m.group(1)) if m else 0
 
-    _def_dom = None
-    for i, e in enumerate(items):
-        if "推荐" in _txt(e):
-            _def_dom = i
-    _def_dom = _def_dom if _def_dom is not None else len(items) - 1
+    def _nums_from_text(text, lo, hi):
+        t = text or ""
+        t = t.replace("，", " ").replace(",", " ")
+        t = _re.sub(r"第\s*\d\s*球", " ", t)
+        t = _re.sub(r"(?:候选数|剩余数|总个数|个数|号数|取号数|相交次数|行数|触发行数|"
+                    r"交集分|满分|共)\s*[:：]?\s*\d+", " ", t)
+        t = _re.sub(r"(?:号池|池|区间|范围|门数|段数)\s*[:：]?\s*\d{1,2}\s*[-–~—]\s*\d{1,2}",
+                    " ", t)
+        t = _re.sub(r"[A-Za-z]+\d+\s*[-–~—]\s*[A-Za-z]*\d*", " ", t)
+        t = _re.sub(r"\d{3,}", " ", t)
+        out = set()
+        for m in _re.finditer(r"(?<![\d])(\d{1,2})(?![\d])", t):
+            x = int(m.group(1))
+            if not (lo <= x <= hi):
+                continue
+            _before = t[:m.start()].rstrip()
+            prev = _before[-1:] if _before else ""
+            nxt = t[m.end():].lstrip()[:1]
+            if prev in "第≥≤><=~-/—–":
+                continue
+            if nxt in "-–—~/":
+                continue
+            if nxt in "次行期套条个票号球尾肖组注场%元倍月日时点分秒两":
+                continue
+            out.add(x)
+        return out
 
-    c1, c2 = st.columns([1, 2])
-    with c1:
-        _di = st.selectbox("★ 主导：候选号码来源（看板任选）",
-                           list(range(len(items))),
-                           index=_def_dom,
-                           format_func=_lab, key="pipe_dom")
-    dom = items[_di]
-    _bdom = _ball_of(dom)
+    def _entry_nums(e, b, lo, hi):
+        t = _txt(e)
+        tb = _tb(e)
+        marks = {int(m.group(1)) for m in _re.finditer(r"第\s*([1-7])\s*球", t)}
+        if tb == b:
+            return _nums_from_text(t, lo, hi)
+        if tb and tb != b:
+            return None
+        if b in marks:
+            seg, lines = [], t.splitlines()
+            for k, ln in enumerate(lines):
+                if _re.search(rf"第\s*{b}\s*球", ln):
+                    seg.append(ln)
+                    for ln2 in lines[k + 1:]:
+                        if _re.search(r"第\s*[1-7]\s*球", ln2):
+                            break
+                        seg.append(ln2)
+            return _nums_from_text("\n".join(seg), lo, hi)
+        if marks and b not in marks:
+            return None
+        return _nums_from_text(t, lo, hi)
 
-    with c2:
-        # 「杀号参考」的杀：条目只放佐证，不放辅助
-        _aux_opts = [i for i, e in enumerate(items)
-                     if not _parse_kill_notes(_txt(e))]
-        _def_aux = [i for i in _aux_opts
-                    if "基准行排列" in _txt(items[i])
-                    and (_bdom == 0 or _ball_of(items[i]) == _bdom)]
-        if not _def_aux:
-            _def_aux = [i for i in _aux_opts if "基准行排列" in _txt(items[i])]
-        _aux = st.multiselect("辅助：杀号来源（看板任选，可多选）",
-                              _aux_opts,
-                              default=_def_aux,
-                              format_func=_lab, key="pipe_aux")
+    _md_cache = {}
 
-    _def_corr = [i for i in _def_aux if i not in (_aux or [])]
-    # 「杀号参考」推送的条目（含「杀：属性 类」）默认归到佐证
-    _note_items = [i for i, e in enumerate(items)
-                   if _parse_kill_notes(_txt(e))
-                   and (_bdom == 0 or _ball_of(e) in (0, _bdom))]
-    _def_corr = sorted(set(_def_corr) | set(_note_items))
-    _corr = st.multiselect("佐证：加强杀号的分析报告（可多选，与辅助一起巩固结果）",
-                           list(range(len(items))),
-                           default=_def_corr,
-                           format_func=_lab, key="pipe_corr",
-                           help="① 含【基准行排列】+触发行的核算报告；"
-                                "② 杀号参考推来的「杀：属性 类」条目（默认已勾选）")
+    def _md_remain(e, b, lo, hi):
+        """多维分析来源：按死规则算出「杀完后剩余号码」= 池 − 必杀号 − 被杀次数>6"""
+        target = _period_of(e)
+        if not target:
+            return None
+        _tt0 = str(e.get("title") or "")
+        side = ("按序" if ("按序" in _tt0 or "按序" in _txt(e)[:300]) else "升序")
+        try:
+            data = _uni_rows_data(side)[1]
+            per = [p for p, _ in data]
+            if target in per:
+                i = per.index(target)
+                base = per[i - 1] if i > 0 else str(int(target) - 1)
+            else:
+                base = per[-1]
+                try:
+                    target = str(int(per[-1]) + 1)
+                except Exception:
+                    return None
+            key = (side, base, target, int(b))
+            if key in _md_cache:
+                return _md_cache[key]
+            _c2, _rules, _meta = _uni_multi_detail(side, base, target, int(b), (lo, hi))
+            tot = (_meta or {}).get("tot") or {}
+            rem = {x for x in range(lo, hi + 1)
+                   if x not in set(_rules) and int(tot.get(x, 0)) <= 6}
+            _md_cache[key] = rem
+            return rem
+        except Exception:
+            return None
 
-    ball = _bdom or 1
-    lo, hi = _range_of(f"第{ball}球")
-
-    # ---------- 主导：候选号码 ----------
-    t1 = _txt(dom)
-    cand, votes = set(), {}
-    # 主导候选号码：兼容多种写法（频率预测推的是「选号：…」）
-    for _pat in (r"推荐\s*[：:]\s*([0-9、，,\s]{4,})",
-                 r"最终号码\s*[：:]\s*([0-9、，,\s]{4,})",
-                 r"^\s*选号\s*[：:]\s*([0-9、，,\s]{4,})",
-                 r"^\s*号码\s*[：:]\s*([0-9、，,\s]{4,})",
-                 r"个号\s*[：:]\s*([0-9、，,\s]{4,})"):
-        m = _re.search(_pat, t1, _re.M)
-        if m:
-            for x in _re.findall(r"\d{1,2}", m.group(1)):
-                cand.add(int(x))
-            if cand:
-                break
-    for line in t1.splitlines():
-        p = line.split()
-        if len(p) == 3 and p[0] == "推荐" and p[1].isdigit():
-            votes[int(p[1])] = int(p[2]) if p[2].isdigit() else 0
-    cand = {x for x in cand if 1 <= x <= 49}
-    if not cand:
-        st.warning("主导条目里没解析到号码（需要含「推荐：…」「最终号码：…」"
-                   "「选号：…」或「N 个号：…」）")
+    _c1, _c2 = st.columns([1, 1])
+    with _c1:
+        ball = st.selectbox("球位", list(range(1, 8)),
+                            format_func=lambda z: f"第{z}球", key="pipe_ball")
+    lo, hi = _PP.get(int(ball), (1, 49))
+    _all_nums = {}
+    for _i, _e in enumerate(items):
+        try:
+            _all_nums[_i] = _entry_nums(_e, int(ball), lo, hi)
+        except Exception:
+            _all_nums[_i] = None
+    _opts = [i for i in range(len(items)) if _all_nums.get(i) is not None]
+    if not _opts:
+        st.info("看板里没有找到该球位的号码文件。")
         return
+    _per_opts = sorted({_period_of(items[i]) for i in _opts if _period_of(items[i])},
+                       reverse=True)
+    with _c2:
+        _per_sel = st.selectbox("期数筛选", ["全部"] + _per_opts, key="pipe_period")
+    _opts2 = [i for i in _opts
+              if _per_sel == "全部" or _period_of(items[i]) == _per_sel]
+    _sel = st.multiselect("选择文件（同一球位；可多选/全选）", _opts2,
+                          default=_opts2, format_func=_lab,
+                          key=f"pipe_files_{ball}_{_per_sel}")
+    st.caption(f"该球位号码池 {lo}–{hi}｜可参与的文件 {len(_opts2)} 个｜已选 {len(_sel)} 个。"
+               "提示：可只选同一目标期的文件再统计。")
+    if st.button("▶ 开始交集统计", type="primary", key="pipe_stat"):
+        votes, bynum, frows = _Cpipe(), _Dpipe(list), []
+        for _i in _sel:
+            _src_i = str(items[_i].get("source") or "")
+            if "多维" in _src_i:
+                _mr = _md_remain(items[_i], ball, lo, hi)
+                _ns = _mr if _mr is not None else (_all_nums.get(_i) or set())
+            else:
+                _ns = _all_nums.get(_i) or set()
+            frows.append({"文件": _lab(_i), "号码数": len(_ns),
+                          "号码": "、".join(f"{x:02d}" for x in sorted(_ns)) or "（无）"})
+            for x in _ns:
+                votes[x] += 1
+                bynum[x].append(_i)
+        pos = sorted([x for x in range(lo, hi + 1) if votes.get(x, 0) > 0],
+                     key=lambda x: (-votes.get(x, 0), x))
+        zero = [x for x in range(lo, hi + 1) if votes.get(x, 0) == 0]
+        st.markdown(f"### 第{ball}球 · 交集统计结果（{len(_sel)} 个文件参与）")
+        _m1, _m2, _m3 = st.columns(3)
+        _m1.metric("有交集分的号码", f"{len(pos)} 个")
+        _m2.metric("最高交集分", f"{votes[pos[0]] if pos else 0} 分")
+        _m3.metric("0 分（未出现）", f"{len(zero)} 个")
+        st.caption("**交集分 = 该号码被几个所选文件包含（每被包含1次+1分）；交集越多越靠前。**"
+                   "这不是杀号：0 分的号码只是“没有被这些文件提到”，**没有被删除/杀死**。")
+        if pos:
+            st.dataframe(pd.DataFrame([{
+                "排名": _r + 1, "号码": f"{x:02d}", "交集分": votes.get(x, 0),
+                "出现在哪些文件": "；".join(_lab(_i) for _i in bynum.get(x, []))
+            } for _r, x in enumerate(pos)]), use_container_width=True,
+                hide_index=True, height=min(760, 40 + 28 * len(pos)))
+            st.success("按交集分排序：" + " ".join(
+                f"{x:02d}({votes.get(x, 0)})" for x in pos))
+        else:
+            st.info("所选文件里没有提取到该球位号码。")
+        if zero:
+            st.caption("0 分号码（未出现在所选文件中，未删除，仅 0 分）："
+                       + "、".join(f"{x:02d}" for x in zero))
+        with st.expander(f"参与统计的文件与各自提取的号码（{len(_sel)} 个文件）",
+                         expanded=False):
+            st.dataframe(pd.DataFrame(frows), use_container_width=True,
+                         hide_index=True, height=min(520, 40 + 30 * len(frows)))
+        _per_txt = _per_sel if _per_sel != "全部" else (
+            _period_of(items[_sel[0]]) if _sel else "")
+        _lines = [f"流水线整合·交集统计｜{_per_txt}｜第{ball}球｜"
+                  f"池 {lo}-{hi}｜参与文件 {len(_sel)} 个",
+                  "交集分 = 被几个文件包含（不是杀号；不删号）", ""]
+        _lines += [f"{x:02d}　{votes.get(x, 0)}分　"
+                   + "；".join(_lab(_i) for _i in bynum.get(x, [])) for x in pos]
+        if zero:
+            _lines += ["", "0分（未出现在所选文件，未删除）："
+                       + "、".join(f"{x:02d}" for x in zero)]
+        _ptxt = "\n".join(_lines)
+        _b1, _b2 = st.columns(2)
+        with _b1:
+            st.download_button("💾 保存交集统计（TXT）", _ptxt.encode("utf-8-sig"),
+                               file_name=f"流水线交集_{_per_txt}_第{ball}球.txt",
+                               mime="text/plain", key="pipe_save")
+        with _b2:
+            if st.button("📨 推送看板", key="pipe_push"):
+                try:
+                    _board_add("流水线整合", f"{_per_txt} 第{ball}球 交集统计",
+                               _ptxt, target=(_per_txt or None))
+                    st.success("已推送到汇总看板（来源：流水线整合）")
+                except Exception as e:
+                    st.error(f"推送失败：{e}")
 
-    # ---------- 辅助：杀号 ----------
-    amap = _load_attr_map() or {}
 
-    def _collect_rules(blocks, _src_tag="辅助"):
-        """属性组+杀值 -> 具体规则明细（属性、球位、触发行、上值、杀值）"""
-        from collections import defaultdict
-        info = defaultdict(list)
-        for b in blocks:
-            grp = _attr_group(b["attr"])
-            for tg in b["triggers"]:
-                items, from_paren = _kill_items(grp, tg.get("up", ""),
-                                                tg.get("kill", ""))
-                for it in items:
-                    if not it:
-                        continue
-                    if from_paren:
-                        g2 = ("生肖" if it.endswith("肖")
-                              else ("数字五行" if it.endswith("号") else grp))
-                    else:
-                        g2 = grp
-                    info[(g2, it)].append({
-                        "来源": _src_tag,
-                        "球": b["ball"], "属性": b["attr"],
-                        "触发行": tg.get("row", ""),
-                        "行数": tg.get("n", 0),
-                        "上值": tg.get("up", ""),
-                        "杀值": tg.get("kill", "") or it,
-                        "自身": bool(tg.get("self")),
-                    })
-        return info
-
-    killed_vals = []          # (属性组, 杀值, 次数, 来源条目)
-    rules = {}
-    _all_blocks = []
-    _n_note_rules = 0
-    _src_list = ([("辅助", i) for i in (_aux or [])]
-                 + [("佐证", i) for i in (_corr or [])])
-    for _tag, i in _src_list:
-        _ti = _txt(items[i])
-        # ① 杀号参考推来的条目：一行一条「杀：属性 类」
-        _notes = _parse_kill_notes(_ti)
-        if _notes:
-            for _nb, _na, _nv in _notes:
-                if _nb and _nb != ball:
-                    continue
-                _item = _kill_val_to_item(_na, _nv)
-                if not _item:
-                    continue
-                killed_vals.append((_na, _item, 1, f"{_tag}｜" + _lab(i)))
-                _n_note_rules += 1
-            continue
-        # ② 触发行核算报告
-        if "基准行排列" not in _ti:
-            continue
-        try:
-            blocks = _parse_multi_blocks(_ti)
-            _all_blocks.extend(blocks)
-            for g, v, n, d in kill_summary(blocks):
-                killed_vals.append((g, v, n, f"{_tag}｜" + _lab(i)))
-            for k, v in _collect_rules(blocks, _tag).items():
-                rules.setdefault(k, []).extend(v)
-        except Exception:
-            continue
-
-    # ⚡必杀判定（死规则）：门槛行数 / 相生相克 15 行 / 近7期一致
-    _must_set, _must_info = (_must_kill_flags(_all_blocks)
-                             if "_must_kill_flags" in globals() else (set(), {}))
-    _must_nums = set()
-    for _g0, _v0 in _must_set:
-        try:
-            for _x0 in kill_to_numbers(_v0, amap):
-                if lo <= int(_x0) <= hi:
-                    _must_nums.add(int(_x0))
-        except Exception:
-            continue
-
-    killed_nums = set()
-    kill_by_num = {}          # 号码 -> [(属性组, 杀值, 次数), ...]
-    for g, v, n, src_lab in killed_vals:
-        try:
-            for x in kill_to_numbers(v, amap):
-                x = int(x)
-                if lo <= x <= hi:
-                    killed_nums.add(x)
-                    kill_by_num.setdefault(x, []).append((g, v, n))
-        except Exception:
-            continue
-
-    remain = sorted(cand - killed_nums, key=lambda z: (-votes.get(z, 0), z))
-    removed = sorted(cand & killed_nums)
-
-    # 全杀（或剩余不足）时：按「被杀次数最少」回补备用号码
-    _backup = []
-    if removed and (not remain or len(remain) < 1):
-        _bk_n = st.number_input("全杀后备用号码个数（按被杀次数最少回补）",
-                                1, 15, 5, 1, key="pipe_backup_n")
-        _bk_pool = [x for x in removed if x not in _must_nums]
-        _backup = sorted(
-            _bk_pool,
-            key=lambda x: (len(kill_by_num.get(x, [])), -votes.get(x, 0), x)
-        )[:int(_bk_n)]
-
-    _n_aux = sum(1 for g, v, n, s in killed_vals if str(s).startswith("辅助"))
-    _n_corr = sum(1 for g, v, n, s in killed_vals if str(s).startswith("佐证"))
-    m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("主导候选", f"{len(cand)} 个")
-    m2.metric("辅助规则", f"{_n_aux} 条")
-    m5.metric("佐证规则", f"{_n_corr} 条")
-    m3.metric("被杀", f"{len(removed)} 个")
-    m4.metric("剩余", f"{len(remain)} 个")
-    if _n_note_rules:
-        st.caption(f"🧩 已从「杀号参考」推来的条目识别出 **{_n_note_rules}** 条「杀：属性 类」"
-                   f"（只取第 {ball} 球那部分，与主导球位对齐）")
-
-    if killed_vals:
-        with st.expander(f"📋 采用的杀号规则（{len(killed_vals)} 条）", expanded=False):
-            st.dataframe(pd.DataFrame(
-                [{"属性组": g, "杀值": v, "次数": n, "来源": s}
-                 for g, v, n, s in killed_vals]),
-                use_container_width=True, hide_index=True, height=260)
-    else:
-        st.info("辅助没有可解析的杀号内容，本次只输出主导候选")
-
-    _reason_rows = []
-    st.success("剩余高概率号码：" + ("、".join(
-        f"{x}({votes.get(x, 0)})" for x in remain) or "无"))
-    if removed:
-        st.error("被删除的号码：" + "、".join(str(x) for x in removed))
-
-    if _must_nums:
-        st.error("⚡ 必杀号码（这些永不作备用）："
-                 + "、".join(f"{x:02d}" for x in sorted(_must_nums)))
-
-    if not remain and removed and not _backup:
-        st.error("⚠️ 全部被杀了，且剩下的都是⚡必杀号码 → 本期不提供备用号码")
-
-    if _backup:
-        st.warning("⚠️ 全部被杀了：按「被杀次数最少」回补备用号码 → "
-                   + "、".join(f"{x}({len(kill_by_num.get(x, []))}因素)"
-                              for x in _backup))
-        st.caption("备用号码仍然是被杀的号，只是杀它的因素最少、最弱，"
-                   "作为保底参考，不建议全部下注。")
-
-    if removed:
-        with st.expander(f"🔍 被杀原因明细（{len(removed)} 个号，逐个核对）",
-                         expanded=True):
-            for x in removed:
-                _facs = kill_by_num.get(x, [])
-                _parts = []
-                for g, v, n in _facs:
-                    _r = rules.get((g, v)) or []
-                    if _r:
-                        _s = _r[0]
-                        _parts.append(
-                            f"[{_s.get('来源', '辅助')}]{g}={v}"
-                            f"｜条件：{str(_s['属性'])}·第{_s['球']}球"
-                            f" 触发行{_s['触发行']}({_s['行数']}行) "
-                            f"上:{_s['上值']} → 杀:{_s['杀值']}"
-                            + ("（自身参考）" if _s["自身"] else "")
-                            + f"｜共{n}条")
-                    else:
-                        _parts.append(f"{g}={v}（共{n}条，明细缺失）")
-                _reason_rows.append({"号码": f"{x:02d}",
-                                     "票数": votes.get(x, 0),
-                                     "被杀因素数": len(_facs),
-                                     "必杀": "⚡" if x in _must_nums else "",
-                                     "杀它的原因 / 条件 / 规则": "；".join(_parts)
-                                     or "（区间边界规则）"})
-            st.dataframe(pd.DataFrame(_reason_rows), use_container_width=True,
-                         hide_index=True,
-                         height=min(430, 40 + 30 * len(_reason_rows)))
-            st.caption("因素含义：属性组 + 杀值 + 该杀值被几个触发行支持。"
-                       "想复核某条，可在「辅助」下拉里打开对应报告查看触发行。")
-    st.caption(f"球位区间 {lo}~{hi}　｜　括号内为该号在主导条目里的票数")
-
-    rows = [{"号码": f"{x:02d}", "票数": votes.get(x, 0), "状态": "保留"}
-            for x in remain]
-    rows += [{"号码": f"{x:02d}", "票数": votes.get(x, 0), "状态": "被杀"}
-             for x in removed]
-    if rows:
-        st.dataframe(pd.DataFrame(rows), use_container_width=True,
-                     hide_index=True, height=min(430, 40 + 26 * len(rows)))
-
-    _per = ""
-    mm = _re.search(r"(\d{5,8})", str(dom.get("title") or "") + _txt(dom)[:80])
-    if mm:
-        _per = mm.group(1)
-    _out = (f"流水线整合　{_per} 第{ball}球\n"
-            f"主导：{_lab(_di)}\n"
-            f"辅助：{' | '.join(_lab(i) for i in (_aux or [])) or '无'}\n"
-            f"佐证：{' | '.join(_lab(i) for i in (_corr or [])) or '无'}\n"
-            f"主导候选：{'、'.join(str(x) for x in sorted(cand))}\n"
-            f"被杀：{'、'.join(str(x) for x in removed) or '无'}\n"
-            f"剩余：{'、'.join(str(x) for x in remain)}\n"
-            f"备用（全杀回补）：{'、'.join(str(x) for x in _backup) or '无'}\n")
-    _html = ("<!doctype html><html><head><meta charset='utf-8'>"
-             "<title>流水线整合结果</title><style>"
-             "body{font-family:'Microsoft YaHei',sans-serif;margin:14px;}"
-             "h2{margin:0 0 8px;font-size:18px;}"
-             ".box{font-size:13px;line-height:1.8;}"
-             ".ok{color:#0a6b2d;font-weight:bold;}"
-             ".bad{color:#a11;}"
-             "table{border-collapse:collapse;margin-top:8px;}"
-             "td,th{border:1px solid #888;padding:4px 10px;font-size:13px;}"
-             "th{background:#eee;}"
-             "@media print{@page{size:A4;margin:10mm;}}"
-             "</style></head><body>"
-             f"<h2>流水线整合 · {_per} 第{ball}球</h2>"
-             f"<div class='box'>主导：{_lab(_di)}<br>"
-             f"辅助：{' | '.join(_lab(i) for i in (_aux or [])) or '无'}<br>"
-             f"佐证：{' | '.join(_lab(i) for i in (_corr or [])) or '无'}<br>"
-             f"候选 {len(cand)} 个　被杀 {len(removed)} 个　剩余 {len(remain)} 个<br>"
-             f"<span class='ok'>剩余高概率："
-             f"{'、'.join(str(x) for x in remain) or '无'}</span><br>"
-             f"<span class='bad'>被杀："
-             f"{'、'.join(str(x) for x in removed) or '无'}</span><br>"
-             f"<span style='color:#b36b00;font-weight:bold;'>备用（全杀回补）："
-             f"{'、'.join(str(x) for x in _backup) or '无'}</span>"
-             "</div>"
-             + "<h3 style='font-size:15px;margin:12px 0 4px;'>被杀原因 / 条件 / 规则</h3>"
-             + (pd.DataFrame(_reason_rows).to_html(index=False)
-                if _reason_rows else "<div>无被杀号码</div>")
-             + "<h3 style='font-size:15px;margin:12px 0 4px;'>采用的杀号规则</h3>"
-             + (pd.DataFrame([{"属性组": g, "杀值": v, "次数": n, "来源": s}
-                              for g, v, n, s in killed_vals]).to_html(index=False)
-                if killed_vals else "<div>无</div>")
-             + "<h3 style='font-size:15px;margin:12px 0 4px;'>号码状态</h3>"
-             + (pd.DataFrame(rows).to_html(index=False) if rows else "")
-             + "</body></html>")
-
-    b1, b2, b3 = st.columns(3)
-    with b1:
-        st.download_button("🖨 打印结果（HTML）", _html.encode("utf-8"),
-                           file_name=f"流水线_{_per}_第{ball}球.html",
-                           mime="text/html", key="pipe_print")
-    with b2:
-        st.download_button("💾 保存结果（TXT）", _out.encode("utf-8-sig"),
-                           file_name=f"流水线_{_per}_第{ball}球.txt",
-                           mime="text/plain", key="pipe_save")
-    with b3:
-        if st.button("📨 推送看板", key="pipe_push"):
-            try:
-                _board_add("流水线整合", f"{_per} 第{ball}球", _out)
-                st.success("已推送到汇总看板")
-            except Exception as e:
-                st.error(f"推送失败：{e}")
+def _pipeline_fuse_kill():
+    """旧版入口保留，指向新版交集统计（原主导+杀号整合已按用户要求改为交集统计）。"""
+    _pipeline_intersect()
 
 
 def _verify_any_report():
