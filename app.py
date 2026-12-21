@@ -9420,6 +9420,40 @@ def _pipeline_intersect():
         except Exception:
             return None
 
+    def _source_result_nums(e, b, lo, hi):
+        """正向来源只取各自的结果号码（不取报告里的杀号/10不中/明细列表）"""
+        src = str(e.get("source") or "")
+        t = _txt(e)
+        if "多维" in src:
+            return _md_remain(e, b, lo, hi)
+        if "十套公式" in src:
+            vals = set()
+            for m in _re.finditer(r"(?m)^\s*(\d{1,2})\s*相交\s*(\d+)\s*次", t):
+                x = int(m.group(1))
+                if lo <= x <= hi:
+                    vals.add(x)
+            if vals:
+                return vals
+        if "属性融合" in src:
+            m = _re.search(r"推荐(?:（\d+\s*个）)?\s*[：:]\s*([^\n]*)", t)
+            if m:
+                return _nums_from_text(m.group(1), lo, hi)
+        if ("预测报告" in src) or ("单球推演" in src) or ("多源合并" in src):
+            for _pat in (r"最终剩余[^\n:：]*[:：]\s*([^\n]*)",
+                         r"最终号码[^\n:：]*[:：]\s*([^\n]*)",
+                         r"最终候选[^\n:：]*[:：]\s*([^\n]*)"):
+                m = _re.search(_pat, t)
+                if m:
+                    return _nums_from_text(m.group(1), lo, hi)
+        if "频率预测" in src:
+            for _pat in (r"预测\s*[:：]\s*([^\n]*)",
+                         r"推荐\s*[:：]\s*([^\n]*)",
+                         r"选号\s*[:：]\s*([^\n]*)"):
+                m = _re.search(_pat, t)
+                if m:
+                    return _nums_from_text(m.group(1), lo, hi)
+        return _entry_nums(e, b, lo, hi)
+
     _c1, _c2 = st.columns([1, 1])
     with _c1:
         ball = st.selectbox("球位", list(range(1, 8)),
@@ -9470,7 +9504,8 @@ def _pipeline_intersect():
                     })
                 _ns = _mr if _mr is not None else (_all_nums.get(_i) or set())
             else:
-                _ns = _all_nums.get(_i) or set()
+                _ns = (_source_result_nums(items[_i], ball, lo, hi)
+                       or set())
             frows.append({"文件": _lab(_i), "号码数": len(_ns),
                           "号码": "、".join(f"{x:02d}" for x in sorted(_ns)) or "（无）"})
             for x in _ns:
@@ -9485,7 +9520,10 @@ def _pipeline_intersect():
         _m2.metric("最高交集分", f"{votes[pos[0]] if pos else 0} 分")
         _m3.metric("0 分（未出现）", f"{len(zero)} 个")
         st.caption("**交集分 = 该号码被几个所选文件包含（每被包含1次+1分）；交集越多越靠前。**"
-                   "这不是杀号：0 分的号码只是“没有被这些文件提到”，**没有被删除/杀死**。")
+                   "这不是杀号：0 分的号码只是“没有被这些文件提到”，**没有被删除/杀死**。"
+                   "各来源只取结果号码：多源合并=最终号码，单球推演=最终剩余，"
+                   "频率预测=预测，十套公式=交集排序(相交≥1)，属性融合=推荐，"
+                   "多维分析=死规则杀完剩余。")
         if _md_rows:
             st.markdown("#### 🧮 多维分析 · 死规则杀完后剩余号码（这些号码进入交集）")
             st.caption("剔除规则：>死规则门槛的必杀号 + 被杀次数>6 的号码；剩余号码参与交集统计。")
