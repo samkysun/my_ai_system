@@ -9777,6 +9777,8 @@ def render_freq_page():
     st.caption("分球位：第1~6球各自按近 W 期该球位出现频率取 K 个号；"
                "整体1~6球：1~6球合并频率取 N 个号（不含第7球）。"
                "内测走步：每期只用当期之前 W 期，不用未来数据。")
+    st.caption("提示：统计窗口 W 越大，排名越稳定（W=1000 时第1/6球前8名可能连续几十期不变）；"
+               "要看逐期变化请把窗口调到 100/200/300。")
     _sf1, _sf2, _sf3, _sf4 = st.columns(4)
     with _sf1:
         _sf_k = st.selectbox("分球位每球取号数", [5, 8, 10], index=1, key="fq_sys_k")
@@ -9842,8 +9844,14 @@ def render_freq_page():
             "pb": _sf_pb, "gp": _sf_gp,
             "nper": _sf_cnt, "bh": _sf_bh, "dist": _sf_dist,
             "gh": _sf_gh, "all6": _sf_all6, "ge3": _sf_ge3, "ge4": _sf_ge4,
+            "cfg": (int(_sf_k), int(_sf_n), str(_sf_p), int(_W), int(_sf_back)),
         }
     _sfr = st.session_state.get("fq_sys_res")
+    _sf_cfg_now = (int(_sf_k), int(_sf_n), str(_sf_p), int(_W), int(_sf_back))
+    if _sfr and _sfr.get("cfg") != _sf_cfg_now:
+        _sfr = None
+        st.info("参数/对象期已改变：请重新点『🚀 计算分球位 + 整体1~6球 + 内测』；"
+                "否则不会显示新参数下的结果。")
     if _sfr:
         _sfK, _sfN, _sfW = _sfr["K"], _sfr["N"], _sfr["W"]
         st.caption(f"上次计算 {_sfr['ts']}｜对象期 {_sfr['target']}｜每球 {_sfK} 个｜"
@@ -10028,6 +10036,8 @@ def render_freq_page():
     import pandas as _pdf
     _df = _pdf.DataFrame(_rows2)
     st.dataframe(_df, use_container_width=True, hide_index=True)
+    st.caption("↑ 这是最近 W 期的固定窗口排名（静态），不是逐期回测；"
+               "逐期结果看下面「回测这套方法」或「分球位系统」区间。")
 
     with st.expander("📊 各球号频次明细", expanded=False):
         for b in range(1, 7):
@@ -10084,6 +10094,9 @@ def render_freq_page():
                         _detail.append({"期号": _seq[i][0],
                                         "球位": f"第{b}球",
                                         "实开": f"{act:02d}",
+                                        "预测5号": "、".join(f"{v:02d}" for v in sorted(order[:5])),
+                                        "预测8号": "、".join(f"{v:02d}" for v in sorted(order[:8])),
+                                        "预测10号": "、".join(f"{v:02d}" for v in sorted(order[:10])),
                                         "前5": "✅" if act in order[:5] else "",
                                         "前8": "✅" if act in order[:8] else "",
                                         "前10": "✅" if act in order[:10] else ""})
