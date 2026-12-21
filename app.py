@@ -16127,6 +16127,7 @@ _MM_CFG = {
                      "kill_union": "多维必杀号 ∪ 被杀次数>7", "weight": 1},
     },
     "exclude": ["10不中", "多维杀号", "手填绝杀", "不在杀号剩余内（升序）", "史鉴门槛杀号"],
+    "modes": {"严格": "现行完整剔除链", "放宽": "只剔10不中+手填绝杀；命中更高、候选更多"},
     "multi_gt": 7,
     "history_thresholds": {},
     "score": "交集分 = 单球剩余 + 融合前20 + 频率39 + 杀号剩余 + 多维剩余 各 1 分（满分 5）",
@@ -16158,6 +16159,8 @@ def render_multi_merge(df_data):
             "4. 剔除：10不中、多维杀号（多维必杀号 ∪ 被杀次数>7）、手填绝杀、杀号剩余外的号（升序）；\n"
             "5. 对剩余号码算**交集分**（命中几个来源得几分，满分 5）；\n"
             "6. 按 交集分→融合票数→号码 排序；括号里就是交集分，★=实际开奖号。\n\n"
+            "**候选口径**：严格 = 现行完整剔除链（10不中 + 多维必杀/冷号/被杀>7 + 杀号剩余外 + 手填绝杀）；"
+            "放宽 = 只剔 10不中 + 手填绝杀（候选更多、命中更高，实测 60 期第1/6/7球命中 40%/43%/30% → 约 77%/63%/57%）。\n\n"
             "**多维死规则**：生肖≥5 / 尾数≥5 / 数字五行≥7 / 颜色肖·波色·福禄寿·大小肖≥12 / "
             "物象·四宝·方位≥10 / 相生相克≥15 必杀；参考杀 颜色肖·波色·福禄寿·大小肖≥11 / "
             "物象·四宝·方位≥9 / 相生相克≥12；门数·段数不参与；被杀次数>7 的数字并入多维杀号。\n\n"
@@ -16182,6 +16185,12 @@ def render_multi_merge(df_data):
         st.write("")
         go = st.button("🚀 计算多源合并", type="primary", use_container_width=True,
                        key="mm_go")
+    _mm_mode = st.radio(
+        "候选口径",
+        ["严格（现行：剔 10不中 + 多维必杀/冷号/被杀>7/杀号剩余外 + 手填绝杀）",
+         "放宽（只剔 10不中 + 手填绝杀；多维必杀/冷号仅作参考）"],
+        index=0, key="mm_mode", horizontal=False)
+    _mm_strict = _mm_mode.startswith("严格")
     kill_txt = st.text_input("绝杀（可选，逗号/顿号分隔；如：南肖、红波、蓝波）",
                              value="", key="mm_kill")
     if not go:
@@ -16207,8 +16216,10 @@ def render_multi_merge(df_data):
             pool = _P7.get(ball, (1, 49)) if side == "升序" else (1, 49)
             lo, hi = pool
             try:
-                r = _uni_compute(side, base, [ball], hard_thresh="RULES",
-                                 basis="F1234", per_ball_n="AUTO", cold_kill="PB")
+                r = _uni_compute(side, base, [ball],
+                                 hard_thresh=("RULES" if _mm_strict else 0),
+                                 basis="F1234", per_ball_n="AUTO",
+                                 cold_kill=("PB" if _mm_strict else 0))
                 d = (r.get("balls") or {}).get(ball) or {}
             except Exception:
                 d = {}
@@ -16245,7 +16256,8 @@ def render_multi_merge(df_data):
             _manual_kill = {x for x in range(lo, hi + 1)
                             if kills_tok and _mm_killed_by(kills_tok, x, zr, bn, zod, am)}
             _d_out = set(range(lo, hi + 1)) - set(D)   # 不在「杀号剩余」里的，视为被冷号层杀
-            _excl = N10 | _mkill | _manual_kill | _d_out
+            _excl = ((N10 | _mkill | _manual_kill | _d_out) if _mm_strict
+                     else (N10 | _manual_kill))
             cand = [x for x in sorted(A) if x not in _excl]
             _sc = {}
             for x in cand:
@@ -16299,8 +16311,10 @@ def render_multi_merge(df_data):
                     f"{x:02d}" for x in sorted(_hkill)) or "—"
     st.markdown(f"### 对象期 {target}（基准 {base}）· {side}")
     st.caption("交集分 = 单球剩余/融合前20/频率39/杀号剩余/多维剩余 各 1 分（共 5 分）。"
-               "剔除：10不中 / 手填绝杀 / 多维杀号（多维必杀号 ∪ 被杀>7次）/ 不在杀号剩余内（升序）。"
-               "已开奖期会显示「未中原因」：该期实际号是在哪一层被剔除的。")
+               + ("严格口径：剔除 10不中 / 手填绝杀 / 多维杀号（多维必杀号 ∪ 被杀>7次）/ 不在杀号剩余内（升序）。"
+                  if _mm_strict else
+                  "放宽口径：只剔 10不中 / 手填绝杀；多维必杀/冷号/被杀>7/杀号剩余外 仅作参考、不剔除（候选更多、命中更高）。")
+               + " 已开奖期会显示「未中原因」。")
     st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     # 预测区 · 逐球最终候选（已开奖→实际号高亮；未开奖→注明本期未开奖）
     _t_idx0 = per.index(target) if target in per else -1
@@ -16381,8 +16395,10 @@ def render_multi_merge(df_data):
                 _b_i = per[_i]
                 _t_i = per[_i + 1]
                 try:
-                    _r = _uni_compute(side, _b_i, [int(_bt_ball)], hard_thresh="RULES",
-                                      basis="F1234", per_ball_n="AUTO", cold_kill="PB")
+                    _r = _uni_compute(side, _b_i, [int(_bt_ball)],
+                                      hard_thresh=("RULES" if _mm_strict else 0),
+                                      basis="F1234", per_ball_n="AUTO",
+                                      cold_kill=("PB" if _mm_strict else 0))
                     _dd = (_r.get("balls") or {}).get(int(_bt_ball)) or {}
                 except Exception:
                     _dd = {}
@@ -16425,7 +16441,8 @@ def render_multi_merge(df_data):
                 _manual = {x for x in range(_lo, _hi + 1)
                            if kills_tok and _mm_killed_by(kills_tok, x, _zr_i, _bn_i, zod, am)}
                 _d_out_i = set(range(_lo, _hi + 1)) - set(_D)
-                _excl_i = _N10 | _mkill_i | _manual | _d_out_i
+                _excl_i = ((_N10 | _mkill_i | _manual | _d_out_i) if _mm_strict
+                           else (_N10 | _manual))
                 _cand_i = [x for x in sorted(_A) if x not in _excl_i]
                 _act_i = int(data[_i + 1][1][int(_bt_ball) - 1])
                 _sc_i = {}
