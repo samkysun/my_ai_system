@@ -4475,6 +4475,14 @@ def render_multi_analysis(df_data):
                         _prog.progress(_k / len(_bt_balls), text=f"第{_b}球完成")
                     _prog.empty()
                     try:
+                        if _iP >= 2:
+                            _store["draw"] = {int(_bb): int(_bt_ball_number(_bt_rows[_iP], _bb))
+                                              for _bb in range(1, 8)}
+                        else:
+                            _store["draw"] = {}
+                    except Exception:
+                        _store["draw"] = {}
+                    try:
                         _src = ("云端 GitHub" if st.secrets.get("GITHUB_TOKEN")
                                 else "本地文件")
                     except Exception:
@@ -4518,6 +4526,22 @@ def render_multi_analysis(df_data):
             st.markdown(f"##### 回测结果：计算目标期 **{_BT['period']}**（{_mode_txt}）"
                         f"｜基准期 {_BT['base']}｜{_BT['order']}"
                         f"｜生成于 {_BT['ts']}")
+            _dr7 = _BT.get("draw") or {}
+            if _dr7:
+                _sel_balls = {int(b["ball"]) for b in _BT["balls"]}
+                _chips7 = []
+                for _bb7 in range(1, 8):
+                    _vv7 = _dr7.get(_bb7, 0)
+                    _hl7 = _bb7 in _sel_balls
+                    _bg7 = "#ffe066" if _hl7 else "#eef2ff"
+                    _chips7.append(
+                        f"<span style='display:inline-block;padding:2px 8px;margin:2px;"
+                        f"border-radius:5px;background:{_bg7};font-weight:700'>"
+                        f"第{_bb7}球 {_vv7:02d}</span>")
+                st.markdown("**本期开奖号码（高亮 = 本次核算球位）**："
+                            + " ".join(_chips7), unsafe_allow_html=True)
+            else:
+                st.caption("本期开奖号码：未开奖")
             _sum = [{"球位": f"第{b['ball']}球",
                      "实际号": f"{b['actual']:02d}" if b["actual"] else "—",
                      "达标属性": b["n"], "触发行": b.get("nall", b["n"]),
@@ -4569,8 +4593,12 @@ def render_multi_analysis(df_data):
                     continue
                 _bt_txt_parts.append(b["text"] + "\n" + _bt_verify_text(b))
             # 报告正文只放结果，不放对账/修复等技术信息（对账状态在页面单独提示）
+            _draw_line = ("本期开奖号码："
+                          + " ".join(f"第{k}球{v:02d}" for k, v in sorted((_BT.get("draw") or {}).items()))
+                          if (_BT.get("draw") or {}) else "本期开奖号码：未开奖")
             _bt_all_txt = (f"计算目标期：{_BT['period']}（基准期 {_BT['base']}）"
-                           f"｜{_BT['order']}｜生成：{_BT['ts']}\n\n"
+                           f"｜{_BT['order']}｜生成：{_BT['ts']}\n"
+                           + _draw_line + "\n\n"
                            + "\n\n".join(_bt_txt_parts))
             # key 跟随本次核算时间戳：每次重算都换新 key，避免 Streamlit 保留旧文本框内容
             st.text_area("回测报告（可复制）", _bt_all_txt, height=320,
@@ -16834,8 +16862,13 @@ def render_md_backtest(df_data):
         else:
             _killed = None
             _res_txt = "未开奖"
+        _draw7 = None
+        if _i < len(per):
+            _draw7 = [int(x) for x in data[_i][1]]
+        _draw7_txt = ("、".join(f"{x:02d}" for x in _draw7) if _draw7 else "未开奖")
         _rows.append({
             "期号": _target,
+            "开奖号码": _draw7_txt,
             "必杀": "、".join(f"{x:02d}" for x in sorted(_rules)) or "无",
             "参考杀": _ref_txt,
             "实际": f"{_act:02d}" if _act is not None else "未开奖",
@@ -16850,7 +16883,7 @@ def render_md_backtest(df_data):
             f"<div style='font-weight:bold;font-size:14px'>【本次测期数】{_target}　"
             f"文件：{'升序全套.csv' if side == '升序' else '按序全套.csv'}"
             f"　｜ 第{_ball}球 ｜ 基准 {_base}</div>"
-            + (f"<div>实际开奖：<b>{_act:02d}</b>　必杀号："
+            + (f"<div>本期开奖：<b>{_hmd.escape(_draw7_txt)}</b>　本球实际：<b>{_act:02d}</b>　必杀号："
                f"{_hmd.escape('、'.join(f'{x:02d}' for x in sorted(_rules)) or '无')}"
                f"　结果：{_res_txt}"
                f"　<span style='color:#8a6d00'>参考杀（按被杀次数）："
