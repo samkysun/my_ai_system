@@ -16156,6 +16156,22 @@ def render_single_predict(df_data):
         st.write("")
         go = st.button("🚀 生成推演", type="primary", use_container_width=True,
                        key="sp_go")
+    _spc1, _spc2 = st.columns([1, 1])
+    with _spc1:
+        go_all = st.button("🧮 全部球位一次性计算（1~7球）",
+                           use_container_width=True, key="sp_go_all")
+    with _spc2:
+        st.caption("一次算出 1~7 球；算完可在下方📨分球位推送看板。")
+    if go_all:
+        with st.spinner("一次计算 1~7 球…"):
+            try:
+                _res_all = _uni_compute(side, base, list(range(1, 8)),
+                                        hard_thresh="RULES", basis="F1234",
+                                        per_ball_n="AUTO", cold_kill="PB")
+            except Exception as e:
+                _res_all = {"error": f"{type(e).__name__}: {e}"}
+        st.session_state["sp_all_res"] = _res_all
+        st.session_state["sp_all_sig"] = f"{side}|{base}"
     if go:
         with st.spinner("计算中…"):
             try:
@@ -16257,6 +16273,43 @@ def render_single_predict(df_data):
                     except Exception as e:
                         st.error(f"保存失败：{e}")
 
+    _res_all = st.session_state.get("sp_all_res")
+    if _res_all and st.session_state.get("sp_all_sig") == f"{side}|{base}":
+        if _res_all.get("error"):
+            st.error(_res_all["error"])
+        else:
+            st.markdown(f"### {_res_all['target']} 期（基准 {_res_all['base']}）"
+                        f"· 全部球位（1~7球）")
+            _sp_all_rows = []
+            for _b9 in range(1, 8):
+                _d9 = (_res_all.get("balls") or {}).get(_b9) or {}
+                _a9 = _d9.get("actual")
+                _h9 = (_a9 in set(_d9.get("rem") or [])) if _a9 is not None else None
+                _sp_all_rows.append({
+                    "球位": f"第{_b9}球",
+                    "最终剩余": "、".join(f"{x:02d}" for x in (_d9.get("rem") or []))
+                                or "（无）",
+                    "剩余数": len(_d9.get("rem") or []),
+                    "特别危险": "、".join(f"{x:02d}" for x in (_d9.get("d_super") or []))
+                                or "无",
+                    "实际": f"{int(_a9):02d}" if _a9 is not None else "未开奖",
+                    "命中": (("✅" if _h9 else "❌") if _h9 is not None else "—"),
+                })
+            st.dataframe(pd.DataFrame(_sp_all_rows), use_container_width=True,
+                         hide_index=True)
+            if st.button("📨 分球位推送看板（1~7球）", key="sp_push_all"):
+                try:
+                    _sp_npush = 0
+                    for _b9 in range(1, 8):
+                        _t9 = _pred_report_text(_res_all, side, _b9)
+                        _board_add("预测报告",
+                                   f"单球推演｜{side} {_res_all['target']}期 第{_b9}球",
+                                   _t9, target=_res_all["target"],
+                                   base=_res_all["base"], prefix=False)
+                        _sp_npush += 1
+                    st.success(f"已按球位推送 {_sp_npush} 条到看板（来源：预测报告）")
+                except Exception as _e9:
+                    st.error(f"推送失败：{_e9}")
     st.divider()
     st.subheader("📉 逐期回测")
     b1, b2, b3 = st.columns(3)
