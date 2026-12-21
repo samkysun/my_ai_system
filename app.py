@@ -9449,10 +9449,18 @@ def _pipeline_intersect():
                "提示：可只选同一目标期的文件再统计。")
     if st.button("▶ 开始交集统计", type="primary", key="pipe_stat"):
         votes, bynum, frows = _Cpipe(), _Dpipe(list), []
+        _md_rows = []
         for _i in _sel:
             _src_i = str(items[_i].get("source") or "")
             if "多维" in _src_i:
                 _mr = _md_remain(items[_i], ball, lo, hi)
+                if _mr is not None:
+                    _md_rows.append({
+                        "文件": _lab(_i),
+                        "杀完剩余数": len(_mr),
+                        "杀完剩余号码（进入交集）":
+                            "、".join(f"{x:02d}" for x in sorted(_mr)) or "（无）",
+                    })
                 _ns = _mr if _mr is not None else (_all_nums.get(_i) or set())
             else:
                 _ns = _all_nums.get(_i) or set()
@@ -9471,6 +9479,11 @@ def _pipeline_intersect():
         _m3.metric("0 分（未出现）", f"{len(zero)} 个")
         st.caption("**交集分 = 该号码被几个所选文件包含（每被包含1次+1分）；交集越多越靠前。**"
                    "这不是杀号：0 分的号码只是“没有被这些文件提到”，**没有被删除/杀死**。")
+        if _md_rows:
+            st.markdown("#### 🧮 多维分析 · 死规则杀完后剩余号码（这些号码进入交集）")
+            st.caption("剔除规则：>死规则门槛的必杀号 + 被杀次数>6 的号码；剩余号码参与交集统计。")
+            st.dataframe(pd.DataFrame(_md_rows), use_container_width=True,
+                         hide_index=True)
         if pos:
             st.dataframe(pd.DataFrame([{
                 "排名": _r + 1, "号码": f"{x:02d}", "交集分": votes.get(x, 0),
