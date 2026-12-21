@@ -4491,7 +4491,10 @@ def render_multi_analysis(df_data):
                             else:
                                 _bad2, _shown2, _res2 = False, "—", "待开奖"
                             _badn2 += 1 if _bad2 else 0
-                            _det2.append({"球位": f"第{_tb2}球", "属性": _blk2["attr"],
+                            _det2.append({"球位": f"第{_tb2}球",
+                                          "核算球开奖": (f"{_act2:02d}" if _iP_ >= 2 and _act2 else "—"),
+                                          "触发球开奖": (f"{_num2:02d}" if _iP_ >= 2 and _num2 else "—"),
+                                          "属性": _blk2["attr"],
                                           "杀的对象": "、".join(_toks2) or "—",
                                           "实际值": _shown2 or "—",
                                           "触发行": _trg2.get("row") or "",
@@ -4617,8 +4620,20 @@ def render_multi_analysis(df_data):
             _all_det = [d for b in _BT["balls"] for d in b["detail"]]
             if _all_det:
                 st.markdown("##### 逐条明细（每个属性的杀对象 vs 实际）")
-                st.dataframe(pd.DataFrame(_all_det), use_container_width=True,
-                             hide_index=True)
+                _dfdet = pd.DataFrame(_all_det)
+                try:
+                    _stydet = _dfdet.style.map(
+                        lambda v: ("background-color:#ffd6d6;color:#8b1a1a;font-weight:bold"
+                                   if "❌" in str(v) else
+                                   ("background-color:#d4f8d4;color:#0a6b2d" if "✅" in str(v) else "")),
+                        subset=["结果"]).apply(
+                        lambda col: ["background-color:#ffe066;color:#000;font-weight:bold"
+                                     if str(v).strip() not in ("—", "", "未开奖") else ""
+                                     for v in col],
+                        subset=[c for c in ("核算球开奖", "触发球开奖") if c in _dfdet.columns])
+                    st.dataframe(_stydet, use_container_width=True, hide_index=True)
+                except Exception:
+                    st.dataframe(_dfdet, use_container_width=True, hide_index=True)
 
             _aud = _BT.get("audit") or {}
             _aud_bad = _aud.get("bad") or []
