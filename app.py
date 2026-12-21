@@ -18557,6 +18557,33 @@ def render_global6():
 
 
 def render_kill_research():
+    # 多源合并·自升级研究（mm_research.json，云端自动写入）
+    try:
+        import json as _jmr
+        _rtext = _gh_read_text("mm_research.json")
+        if _rtext:
+            _rd = _jmr.loads(_rtext)
+            st.markdown("#### 🧩 多源合并 · 自升级研究（自动写入）")
+            st.caption(f"最近更新 {_rd.get('updated','')}｜数据截至 {_rd.get('data_until','')}｜"
+                       f"实验 {len(_rd.get('experiments') or [])} 个｜定律 {len(_rd.get('laws') or [])} 条")
+            _laws_r = _rd.get("laws") or []
+            if _laws_r:
+                st.markdown("**已验证规律/定律**")
+                for _l in _laws_r:
+                    st.markdown("- " + str(_l))
+            with st.expander("🧪 研究实验（点击展开：样本/结果/结论）", expanded=False):
+                for _e in (_rd.get("experiments") or []):
+                    st.markdown(f"**{_e.get('id','')} {_e.get('name','')}** · {_e.get('verdict','')}")
+                    if _e.get("desc"):
+                        st.caption(_e["desc"])
+                    _rr = _e.get("result")
+                    if _rr is not None:
+                        st.code(_rr if isinstance(_rr, str) else
+                                _jmr.dumps(_rr, ensure_ascii=False, indent=2), language="json")
+            with st.expander("📦 完整研究记录 JSON", expanded=False):
+                st.code(_rtext, language="json")
+    except Exception:
+        pass
     st.subheader("🩸 杀号规则研究（逐期回测 · 自动入库）")
     st.caption("准确率 = 被杀号没有开出的比例；随机基线 ≈ 1 − 杀号数/号码池。"
                "每跑一批，结果自动写入 kill_rules.json（研究中心长期积累）。")
