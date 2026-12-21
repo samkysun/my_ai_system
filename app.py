@@ -3847,6 +3847,10 @@ def _scan_one_file(file_key, rows, balls, attrs, runner, fake, progress_cb=None)
 
     fake.ctrl["file"] = file_key
     fake.session_state["current_file"] = file_key
+    # 与「全自动核算」同一套对比行数；不设会被 _ScanST.__getattr__ 返回函数 → 引擎报错、扫描结果为空
+    fake.min_len = 4
+    fake.max_len = 17
+    fake.ctrl["period"] = None
 
     detail, problems = [], []
     detail_meta = {}
@@ -3864,6 +3868,14 @@ def _scan_one_file(file_key, rows, balls, attrs, runner, fake, progress_cb=None)
             fake.session_state["multi_result_text"] = ""
             fake.session_state["multi_results_dict"] = {}
             fake.session_state["last_multi_signature"] = None
+            # 清掉页面上次的文档槽；否则页面开头会把旧的 text_single 赋回 multi_result_text，
+            # 当前属性无匹配时会拿上一条报告来核对（假结果/假通过）。
+            for _k in ("text_single", "text_all", "full_scan_results",
+                       "auto_doc", "auto_doc_ball"):
+                try:
+                    fake.session_state[_k] = [] if _k == "full_scan_results" else ""
+                except Exception:
+                    pass
             fake.errors.clear()
             try:
                 with _NoComp():
