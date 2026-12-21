@@ -18639,6 +18639,16 @@ def render_kill_research():
                 st.markdown("**已验证规律/定律**")
                 for _l in _laws_r:
                     st.markdown("- " + str(_l))
+            _usage_r = _rd.get("usage")
+            if isinstance(_usage_r, dict):
+                with st.expander("📖 功能与用法（多源合并）", expanded=False):
+                    for _k, _v in _usage_r.items():
+                        if isinstance(_v, (list, tuple)):
+                            st.markdown("**" + str(_k) + "**")
+                            for _it in _v:
+                                st.markdown("- " + str(_it))
+                        else:
+                            st.markdown("**" + str(_k) + "**：" + str(_v))
             with st.expander("🧪 研究实验（点击展开：样本/结果/结论）", expanded=False):
                 for _e in (_rd.get("experiments") or []):
                     st.markdown(f"**{_e.get('id','')} {_e.get('name','')}** · {_e.get('verdict','')}")
