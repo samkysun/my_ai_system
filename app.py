@@ -9441,11 +9441,19 @@ def _pipeline_intersect():
         _per_sel = st.selectbox("期数筛选", ["全部"] + _per_opts, key="pipe_period")
     _opts2 = [i for i in _opts
               if _per_sel == "全部" or _period_of(items[i]) == _per_sel]
-    _sel = st.multiselect("选择文件（同一球位；可多选/全选）", _opts2,
-                          default=_opts2, format_func=_lab,
-                          key=f"pipe_files_{ball}_{_per_sel}")
+    def _is_reverse(i):
+        _s = str(items[i].get("source") or "")
+        return ("10不中" in _s) or ("杀号参考" in _s)
+
+    _default_sel = [i for i in _opts2 if not _is_reverse(i)]
+    _sel = st.multiselect(
+        "选择文件（同一球位；可多选/全选；『10不中 / 杀号参考』是反向来源，默认不选）",
+        _opts2, default=_default_sel, format_func=_lab,
+        key=f"pipe_files_{ball}_{_per_sel}")
     st.caption(f"该球位号码池 {lo}–{hi}｜可参与的文件 {len(_opts2)} 个｜已选 {len(_sel)} 个。"
-               "提示：可只选同一目标期的文件再统计。")
+               "提示：可只选同一目标期的文件再统计。"
+               "『10不中』『杀号参考』是**反向来源（说的是不出的号）**，为避免相逆冲突默认不勾选；"
+               "需要时可手动勾上（仍按“被几个文件包含=几分”计，不做反向）。")
     if st.button("▶ 开始交集统计", type="primary", key="pipe_stat"):
         votes, bynum, frows = _Cpipe(), _Dpipe(list), []
         _md_rows = []
