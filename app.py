@@ -16148,6 +16148,41 @@ _MM_CFG = {
 }
 
 
+@st.cache_data(show_spinner=False, ttl=3600)
+def _attr_streak_stats(ball, attr, side="升序"):
+    """属性连开：某球位某属性连续 L 期后，下一期继续同属性的概率（只取 2002 年起的 49 号时代）"""
+    from collections import Counter as _C
+    data = _uni_rows_data(side)[1]
+    rows = [r for r in data if r[0][:4] >= "2002"]
+    series = [_bt_actual_values(int(r[1][int(ball) - 1])).get(attr) for r in rows]
+    n = len(series)
+    c = _C(x for x in series if x is not None)
+    p = {k: v / n for k, v in c.items()} if n else {}
+    base = sum(x * x for x in p.values())
+    Ls = [1] * n
+    for t in range(1, n):
+        Ls[t] = Ls[t - 1] + 1 if series[t] == series[t - 1] else 1
+    stat = {}
+    for t in range(n - 1):
+        if series[t] is None:
+            continue
+        L = min(Ls[t], 8)
+        stat.setdefault(L, [0, 0])
+        stat[L][0] += int(series[t + 1] == series[t])
+        stat[L][1] += 1
+    cur_val = series[-1] if series else None
+    cv = {}
+    for t in range(n - 1):
+        if series[t] == cur_val:
+            L = min(Ls[t], 8)
+            cv.setdefault(L, [0, 0])
+            cv[L][0] += int(series[t + 1] == cur_val)
+            cv[L][1] += 1
+    return {"period": rows[-1][0] if rows else "", "n": n, "base": base,
+            "stat": stat, "cur": cur_val, "cur_streak": (Ls[-1] if n else 0),
+            "curstat": cv, "cur_base": p.get(cur_val, 0.0)}
+
+
 def render_multi_merge(df_data):
     from collections import Counter as _Cnt
     import lab_page
@@ -16561,6 +16596,44 @@ def render_multi_merge(df_data):
             "| 精准Top5 | 1.59 | 19.2% | 4.8% | 0% | 0% | 0% | 52,609 |\n")
         st.warning("复式全候选约 254 万注/期（每注 2 元 ≈ 500 万元），不现实；"
                    "从数据看：想提高『同时中多个球位』的次数，代价是注数指数增长；请按预算理性娱乐。")
+    with st.expander("🧬 属性连开分析（人为分类）：连续开同属性后，下一期还会继续吗？", expanded=False):
+        st.caption("属性：金木水火土/生肖/四宝/物象/方位/大小肖/颜色肖/波色/福禄寿/尾数/门数/段数… 都是人为给号码定的分类；"
+                   "只看 2002 年起（49 号时代）。比较的是『该属性边际概率』，不是随机线。")
+        _ak_attrs = ["生肖", "数字五行", "生肖五行", "四宝", "物象", "方位", "尾五行", "颜色肖",
+                     "波色", "福禄寿", "大小肖", "尾数", "3模", "单双组合", "门数", "段数", "阴阳天地"]
+        _ak1, _ak2 = st.columns(2)
+        with _ak1:
+            _ak_ball = st.selectbox("球位", list(range(1, 8)),
+                                    format_func=lambda z: f"第{z}球", key="ak_ball")
+        with _ak2:
+            _ak_attr = st.selectbox("属性", _ak_attrs,
+                                    index=_ak_attrs.index("数字五行"), key="ak_attr")
+        try:
+            _ak = _attr_streak_stats(_ak_ball, _ak_attr, side)
+        except Exception:
+            _ak = None
+        if _ak:
+            st.markdown(f"最新一期 **{_ak['period']}**：第{_ak_ball}球 **{_ak_attr} = {_ak['cur']}**，"
+                        f"已连续 **{_ak['cur_streak']}** 期　（样本 2002 年起 {_ak['n']} 期）")
+            _ak_rows = []
+            for _L, _v in sorted(_ak["stat"].items()):
+                _cc, _nn = _v
+                _ak_rows.append({"连开L期": ("8+" if _L == 8 else _L), "样本数": _nn,
+                                 "下一期继续同属性": f"{_cc/_nn*100:.1f}%",
+                                 "该属性边际基线": f"{_ak['base']*100:.1f}%",
+                                 "差": f"{( _cc/_nn - _ak['base'] )*100:+.1f}pp"})
+            st.dataframe(pd.DataFrame(_ak_rows), use_container_width=True, hide_index=True)
+            st.markdown(f"**当前值专项**：{_ak_attr}={_ak['cur']}（边际 {_ak['cur_base']*100:.1f}%）——"
+                        f"历史上连开 L 期该值后，下一期继续为 {_ak['cur']} 的概率：")
+            _ak_rows2 = []
+            for _L, _v in sorted(_ak["curstat"].items()):
+                _cc, _nn = _v
+                _ak_rows2.append({"连开L期": ("8+" if _L == 8 else _L), "样本数": _nn,
+                                  "下一期继续该值": f"{_cc/_nn*100:.1f}%",
+                                  "该值边际": f"{_ak['cur_base']*100:.1f}%",
+                                  "差": f"{(_cc/_nn - _ak['cur_base'])*100:+.1f}pp"})
+            st.dataframe(pd.DataFrame(_ak_rows2), use_container_width=True, hide_index=True)
+            st.caption("例：第1球 数字五行 连开5期火后，下一期仍为火的概率 vs 火号边际 31%——见上表。")
 
 
 
