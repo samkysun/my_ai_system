@@ -16416,6 +16416,7 @@ def render_multi_merge(df_data):
         _hit = 0
         _h3 = 0
         _h5 = 0
+        _stats = {"交集分": [0, 0, 0, 0], "精准": [0, 0, 0, 0]}
         with st.spinner(f"回测第{_bt_ball}球 {_bt_n} 期（每期约 5 秒）…"):
             for _i in range(max(320, len(per) - int(_bt_n)), len(per) - 1):
                 _b_i = per[_i]
@@ -16477,17 +16478,23 @@ def render_multi_merge(df_data):
                     _sc_i[_x] = ((1 if _x in _A else 0) + (1 if _x in _B_i else 0)
                                  + (1 if _x in _f39 else 0) + (1 if _x in _D else 0)
                                  + (1 if _x in _F_i else 0))
-                _rank_i = _sc_i
-                if _mm_precise:
-                    _rank_i = {x: _sc_i[x] - (1 if x in _B_i else 0)
-                               - (1 if x in _f39 else 0) for x in _cand_i}
-                _order_i = sorted(_cand_i, key=lambda _x: (-_rank_i[_x], -int(_fv_i.get(_x, 0)), _x))
+                _ord_cur = sorted(_cand_i, key=lambda _x: (-_sc_i[_x], -int(_fv_i.get(_x, 0)), _x))
+                _rank_p = {x: _sc_i[x] - (1 if x in _B_i else 0)
+                           - (1 if x in _f39 else 0) for x in _cand_i}
+                _ord_pre = sorted(_cand_i, key=lambda _x: (-_rank_p[_x], -int(_fv_i.get(_x, 0)), _x))
+                _order_i = _ord_pre if _mm_precise else _ord_cur
                 _ok = _act_i in _order_i
                 _ok3 = _act_i in _order_i[:3]
                 _ok5 = _act_i in _order_i[:5]
                 _hit += int(_ok)
                 _h3 += int(_ok3)
                 _h5 += int(_ok5)
+                for _lbl_s, _oo_s in (("交集分", _ord_cur), ("精准", _ord_pre)):
+                    _st_s = _stats[_lbl_s]
+                    _st_s[0] += int(_act_i in _oo_s)
+                    _st_s[1] += int(_act_i in _oo_s[:1])
+                    _st_s[2] += int(_act_i in _oo_s[:3])
+                    _st_s[3] += int(_act_i in _oo_s[:5])
                 _rows_bt.append({
                     "期号": _t_i,
                     "候选（★=实际）": "、".join(
@@ -16503,7 +16510,15 @@ def render_multi_merge(df_data):
                     f" = {_hit/max(1,_n_bt)*100:.1f}%　｜　前3名 {_h3}/{_n_bt}"
                     f" = {_h3/max(1,_n_bt)*100:.1f}%　｜　前5名 {_h5}/{_n_bt}"
                     f" = {_h5/max(1,_n_bt)*100:.1f}%**")
-        st.caption("排序口径跟随上方『精准排序』勾选；前3/前5 = 该期排序后的前3/前5名是否含实际号。")
+        _nS = max(1, _n_bt)
+        _ac = _stats["交集分"]; _ap = _stats["精准"]
+        st.markdown(
+            "- **排序对照（同一批候选）**：交集分 top1/top3/top5 = "
+            f"{_ac[1]/_nS*100:.1f}% / {_ac[2]/_nS*100:.1f}% / {_ac[3]/_nS*100:.1f}%"
+            "　｜　精准排序 = "
+            f"{_ap[1]/_nS*100:.1f}% / {_ap[2]/_nS*100:.1f}% / {_ap[3]/_nS*100:.1f}%")
+        st.caption("排序口径跟随上方『精准排序』勾选；前3/前5 = 该期排序后的前3/前5名是否含实际号。"
+                   "『排序对照』两种排序同时算，方便直接比较。")
         # 当前基准期的下一期（预测行）置顶高亮
         _now_row = None
         for _r_now in rows:
