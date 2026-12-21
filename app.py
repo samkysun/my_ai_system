@@ -4212,6 +4212,10 @@ def render_multi_analysis(df_data):
                 _rowsa_use, _shifta = _rowsa, 0
             _tbl, _txts = [], []
             _prog = st.progress(0.0, text="正在核算…")
+            try:
+                _tbl_draw = {pp: nn for pp, nn in _uni_rows_data(_ord)[1]}.get(str(selected_period))
+            except Exception:
+                _tbl_draw = None
             for _bi, _ball in enumerate([f"第{i}球" for i in range(1, 8)], 1):
                 try:
                     _t, _s, _in = _auto_run(
@@ -4224,7 +4228,9 @@ def render_multi_analysis(df_data):
                 _nb = sum(1 for l in _t.splitlines() if l.startswith("========="))
                 _nl = sum(1 for l in _t.splitlines() if l.startswith("触发行："))
                 _keep = sum(x[2] for x in _s)
-                _tbl.append({"球位": _ball, "属性数": _nb, "触发行": _nl,
+                _tbl.append({"球位": _ball,
+                             "开奖号码": (f"{_tbl_draw[_bi - 1]:02d}" if _tbl_draw else "未开奖"),
+                             "属性数": _nb, "触发行": _nl,
                              "达标": _keep,
                              "达标率": f"{(_keep/_nl*100 if _nl else 0):.0f}%"})
                 if _t:
@@ -4254,6 +4260,10 @@ def render_multi_analysis(df_data):
                 import pandas as _pdz_t
                 _btally = _md_tally(_abt, _ord2)
                 _trows = []
+                try:
+                    _dmt = {pp: nn for pp, nn in _uni_rows_data(_ord2)[1]}.get(str(selected_period))
+                except Exception:
+                    _dmt = None
                 for _bb in sorted(_btally):
                     _bd = _btally[_bb]
                     _items = sorted(_bd["tot"].items(), key=lambda z: (-z[1], z[0]))
@@ -4262,6 +4272,7 @@ def render_multi_analysis(df_data):
                                  key=lambda z: (-z[1], z[0]))
                     _trows.append({
                         "球位": f"第{_bb}球",
+                        "开奖号码": (f"{_dmt[_bb - 1]:02d}" if _dmt else "未开奖"),
                         "被杀次数总统计（由多到少）":
                             "、".join(f"{x:02d}({c}次)" for x, c in _items) or "无",
                         "必杀号": "、".join(f"{x:02d}" for x in sorted(_bd["rules"])) or "无",
@@ -4270,8 +4281,14 @@ def render_multi_analysis(df_data):
                     })
                 if _trows:
                     st.markdown("#### 📊 各球位 · 被杀次数总统计（按球位分开）")
-                    st.dataframe(_pdz_t.DataFrame(_trows), use_container_width=True,
-                                 hide_index=True)
+                    _dft = _pdz_t.DataFrame(_trows)
+                    try:
+                        _dftst = _dft.style.apply(
+                            lambda col: ["background-color:#ffe066;color:#000;font-weight:bold"] * len(col),
+                            subset=["开奖号码"])
+                        st.dataframe(_dftst, use_container_width=True, hide_index=True)
+                    except Exception:
+                        st.dataframe(_dft, use_container_width=True, hide_index=True)
             except Exception as _et:
                 st.caption(f"球位总统计失败：{_et}")
             _chunks = re.split(r"【第(\d)球】", _abt)
@@ -4300,7 +4317,13 @@ def render_multi_analysis(df_data):
         if st.session_state.get("all_balls_tbl"):
             import pandas as _pdz
             _d = _pdz.DataFrame(st.session_state["all_balls_tbl"])
-            st.dataframe(_d, use_container_width=True, hide_index=True)
+            try:
+                _dsty = _d.style.apply(
+                    lambda col: ["background-color:#ffe066;color:#000;font-weight:bold"] * len(col),
+                    subset=["开奖号码"])
+                st.dataframe(_dsty, use_container_width=True, hide_index=True)
+            except Exception:
+                st.dataframe(_d, use_container_width=True, hide_index=True)
             _pdl1, _pdl2 = st.columns(2)
             with _pdl1:
                 st.download_button(
@@ -4613,7 +4636,15 @@ def render_multi_analysis(df_data):
             else:
                 st.caption(f"合计：{len(_BT['balls'])} 球｜达标属性 {_tot_n} 个｜"
                            f"该期未开奖，出推荐后到期再回测即可核对")
-            st.dataframe(pd.DataFrame(_sum), use_container_width=True, hide_index=True)
+            try:
+                _dfsum = pd.DataFrame(_sum)
+                _stysum = _dfsum.style.apply(
+                    lambda col: ["background-color:#ffe066;color:#000;font-weight:bold"
+                                 if str(v).strip() not in ("—", "") else "" for v in col],
+                    subset=["实际号"])
+                st.dataframe(_stysum, use_container_width=True, hide_index=True)
+            except Exception:
+                st.dataframe(pd.DataFrame(_sum), use_container_width=True, hide_index=True)
 
             _all_det = [d for b in _BT["balls"] for d in b["detail"]]
             if _all_det:
