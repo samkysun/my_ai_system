@@ -9343,6 +9343,7 @@ def _pipeline_intersect():
         t = text or ""
         t = t.replace("，", " ").replace(",", " ")
         t = _re.sub(r"第\s*\d\s*球", " ", t)
+        t = _re.sub(r"10\s*不中", " ", t)
         t = _re.sub(r"(?:候选数|剩余数|总个数|个数|号数|取号数|相交次数|行数|触发行数|"
                     r"交集分|满分|共)\s*[:：]?\s*\d+", " ", t)
         t = _re.sub(r"(?:号池|池|区间|范围|门数|段数)\s*[:：]?\s*\d{1,2}\s*[-–~—]\s*\d{1,2}",
@@ -9421,11 +9422,29 @@ def _pipeline_intersect():
             return None
 
     def _source_result_nums(e, b, lo, hi):
-        """正向来源只取各自的结果号码（不取报告里的杀号/10不中/明细列表）"""
+        """各来源的结果号码：正向取结果；反向（多维/10不中/杀号参考）取『杀完剩余』"""
         src = str(e.get("source") or "")
         t = _txt(e)
         if "多维" in src:
             return _md_remain(e, b, lo, hi)
+        if "10不中" in src:
+            _tt = str(e.get("title") or "")
+            _pb = ((1, 49) if ("按序" in _tt or "按序" in t[:300])
+                   else _KILL_POOL_UP.get(int(b), (1, 49)))
+            _killed = _nums_from_text(t, 1, 49)
+            return set(range(int(_pb[0]), int(_pb[1]) + 1)) - _killed
+        if "杀号" in src:
+            _m = _re.search(r"剩余号\s*[：:]\s*([^\n]*)", t)
+            if _m:
+                return _nums_from_text(_m.group(1), 1, 49)
+            _m = _re.search(r"杀号并集\s*[：:]\s*([^\n]*)", t)
+            if _m:
+                _killed = _nums_from_text(_m.group(1), 1, 49)
+                return {x for x in range(lo, hi + 1) if x not in _killed}
+            _m = _re.search(r"累计杀号次数\s*[：:]\s*([^\n]*)", t)
+            if _m:
+                _killed = _nums_from_text(_m.group(1), 1, 49)
+                return {x for x in range(lo, hi + 1) if x not in _killed}
         if "十套公式" in src:
             vals = set()
             for m in _re.finditer(r"(?m)^\s*(\d{1,2})\s*相交\s*(\d+)\s*次", t):
@@ -9475,37 +9494,29 @@ def _pipeline_intersect():
         _per_sel = st.selectbox("期数筛选", ["全部"] + _per_opts, key="pipe_period")
     _opts2 = [i for i in _opts
               if _per_sel == "全部" or _period_of(items[i]) == _per_sel]
-    def _is_reverse(i):
-        _s = str(items[i].get("source") or "")
-        return ("10不中" in _s) or ("杀号参考" in _s)
-
-    _default_sel = [i for i in _opts2 if not _is_reverse(i)]
     _sel = st.multiselect(
-        "选择文件（同一球位；可多选/全选；『10不中 / 杀号参考』是反向来源，默认不选）",
-        _opts2, default=_default_sel, format_func=_lab,
+        "选择文件（同一球位；可多选/全选）",
+        _opts2, default=_opts2, format_func=_lab,
         key=f"pipe_files_{ball}_{_per_sel}")
     st.caption(f"该球位号码池 {lo}–{hi}｜可参与的文件 {len(_opts2)} 个｜已选 {len(_sel)} 个。"
                "提示：可只选同一目标期的文件再统计。"
-               "『10不中』『杀号参考』是**反向来源（说的是不出的号）**，为避免相逆冲突默认不勾选；"
-               "需要时可手动勾上（仍按“被几个文件包含=几分”计，不做反向）。")
+               "『10不中 / 杀号参考 / 多维分析』是反向来源：系统先算**杀完剩下什么号码**，"
+               "再用剩余号码参与交集（与正向来源一致计分，不是杀号）。")
     if st.button("▶ 开始交集统计", type="primary", key="pipe_stat"):
         votes, bynum, frows = _Cpipe(), _Dpipe(list), []
         _md_rows = []
         for _i in _sel:
             _src_i = str(items[_i].get("source") or "")
-            if "多维" in _src_i:
-                _mr = _md_remain(items[_i], ball, lo, hi)
-                if _mr is not None:
-                    _md_rows.append({
-                        "文件": _lab(_i),
-                        "杀完剩余数": len(_mr),
-                        "杀完剩余号码（进入交集）":
-                            "、".join(f"{x:02d}" for x in sorted(_mr)) or "（无）",
-                    })
-                _ns = _mr if _mr is not None else (_all_nums.get(_i) or set())
-            else:
-                _ns = (_source_result_nums(items[_i], ball, lo, hi)
-                       or set())
+            _is_rev_i = (("多维" in _src_i) or ("10不中" in _src_i)
+                         or ("杀号" in _src_i))
+            _ns = _source_result_nums(items[_i], ball, lo, hi) or set()
+            if _is_rev_i:
+                _md_rows.append({
+                    "文件": _lab(_i),
+                    "杀完剩余数": len(_ns),
+                    "杀完剩余号码（进入交集）":
+                        "、".join(f"{x:02d}" for x in sorted(_ns)) or "（无）",
+                })
             frows.append({"文件": _lab(_i), "号码数": len(_ns),
                           "号码": "、".join(f"{x:02d}" for x in sorted(_ns)) or "（无）"})
             for x in _ns:
@@ -9522,11 +9533,14 @@ def _pipeline_intersect():
         st.caption("**交集分 = 该号码被几个所选文件包含（每被包含1次+1分）；交集越多越靠前。**"
                    "这不是杀号：0 分的号码只是“没有被这些文件提到”，**没有被删除/杀死**。"
                    "各来源只取结果号码：多源合并=最终号码，单球推演=最终剩余，"
-                   "频率预测=预测，十套公式=交集排序(相交≥1)，属性融合=推荐，"
-                   "多维分析=死规则杀完剩余。")
+                   "频率预测=预测，十套公式=交集排序(相交≥1)，属性融合=推荐；"
+                   "反向来源（10不中/杀号参考/多维分析）已自动换算为『杀完剩余号码』后参与交集。")
         if _md_rows:
-            st.markdown("#### 🧮 多维分析 · 死规则杀完后剩余号码（这些号码进入交集）")
-            st.caption("剔除规则：>死规则门槛的必杀号 + 被杀次数>6 的号码；剩余号码参与交集统计。")
+            st.markdown("#### 🔁 反向来源 · 杀完剩余号码（这些号码进入交集）")
+            st.caption("多维分析：死规则必杀号（生肖≥5、尾数≥5、数字五行≥7、颜色肖/波色/福禄寿/大小肖≥12、"
+                       "物象/四宝/方位≥10、相生相克≥15）+ 被杀次数>6 的号码剔除后，剩余号码参与交集；"
+                       "10不中：号码池 − 它列的10个『不中』号；杀号参考：用文件里的『剩余号』"
+                       "（或池 − 杀号并集）。")
             st.dataframe(pd.DataFrame(_md_rows), use_container_width=True,
                          hide_index=True)
         if pos:
