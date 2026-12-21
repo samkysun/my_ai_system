@@ -4201,13 +4201,23 @@ def render_multi_analysis(df_data):
                     else "按序全套.csv")
             _rowsa = load_excel_data(_tfa, None)
             _ord = "升序" if selected_file_type == "升序全套" else "按序"
+            try:
+                _ja = _bt_find_period(_rowsa, str(_base_m))
+                if _ja >= 2:
+                    _rowsa_use = list(_rowsa[:2]) + list(_rowsa[_ja:])
+                    _shifta = max(0, _ja - 2)
+                else:
+                    _rowsa_use, _shifta = _rowsa, 0
+            except Exception:
+                _rowsa_use, _shifta = _rowsa, 0
             _tbl, _txts = [], []
             _prog = st.progress(0.0, text="正在核算…")
             for _bi, _ball in enumerate([f"第{i}球" for i in range(1, 8)], 1):
                 try:
                     _t, _s, _in = _auto_run(
-                        _tfa.replace(".csv", ""), _rowsa, _ball, show_attrs,
+                        _tfa.replace(".csv", ""), _rowsa_use, _ball, show_attrs,
                         _ra, _fa, period=selected_period, order=_ord)
+                    _t = _shift_report_rows(_t, _shifta)
                     _t = _md_annotate_report_text(_t, _ord)
                 except Exception as _e:
                     _t, _s = "", [("（异常）", 0, 0)]
@@ -4221,8 +4231,15 @@ def render_multi_analysis(df_data):
                     _txts.append(f"【{_ball}】" + "\n" + _t)
                 _prog.progress(_bi / 7, text=f"{_ball} 完成（{_bi}/7）")
             _prog.empty()
+            try:
+                _drawa = {pp: nn for pp, nn in _uni_rows_data(_ord)[1]}.get(str(selected_period))
+            except Exception:
+                _drawa = None
+            _dlinea = (("【本期开奖号码】" + "、".join(
+                        f"第{i}球{x:02d}" for i, x in enumerate(_drawa, 1)))
+                       if _drawa else "【本期开奖号码】未开奖")
             st.session_state["all_balls_text"] = (
-                f"【本次期数】{selected_period}　文件：{_tfa}\n"
+                f"【本次期数】{selected_period}　文件：{_tfa}\n" + _dlinea + "\n"
                 + "\n".join(_txts))
             st.session_state["all_balls_tbl"] = _tbl
             st.success(f"完成：{sum(x['属性数'] for x in _tbl)} 个属性块、"
@@ -4302,12 +4319,30 @@ def render_multi_analysis(df_data):
                     _ar, _af = _scan_build_runner()
                     _tf = "升序全套.csv" if selected_file_type == "升序全套" else "按序全套.csv"
                     _arows = load_excel_data(_tf, None)
+                    _ordz = ("升序" if selected_file_type == "升序全套" else "按序")
+                    try:
+                        _jz = _bt_find_period(_arows, str(_base_m))
+                        if _jz >= 2:
+                            _arows_use = list(_arows[:2]) + list(_arows[_jz:])
+                            _shiftz = max(0, _jz - 2)
+                        else:
+                            _arows_use, _shiftz = _arows, 0
+                    except Exception:
+                        _arows_use, _shiftz = _arows, 0
                     _atext, _astat, _ain = _auto_run(
-                        _tf.replace(".csv", ""), _arows, ball_str, show_attrs, _ar, _af,
-                        period=selected_period,
-                        order=("升序" if selected_file_type == "升序全套" else "按序"))
-                    _atext = _md_annotate_report_text(
-                        _atext, "升序" if selected_file_type == "升序全套" else "按序")
+                        _tf.replace(".csv", ""), _arows_use, ball_str, show_attrs, _ar, _af,
+                        period=selected_period, order=_ordz)
+                    _atext = _shift_report_rows(_atext, _shiftz)
+                    _atext = _md_annotate_report_text(_atext, _ordz)
+                    try:
+                        _drawz = {pp: nn for pp, nn in _uni_rows_data(_ordz)[1]}.get(str(selected_period))
+                    except Exception:
+                        _drawz = None
+                    if _atext:
+                        _dzline = (("【本期开奖号码】" + "、".join(
+                                    f"第{i}球{x:02d}" for i, x in enumerate(_drawz, 1)))
+                                   if _drawz else "【本期开奖号码】未开奖")
+                        _atext = _dzline + "\n" + _atext
                     st.session_state["auto_stats"] = _astat
                     st.session_state["auto_text"] = _atext
                     if _atext:
@@ -5065,6 +5100,14 @@ def render_multi_analysis(df_data):
                             + " ".join(_parts_m) + "</div>")
                 if _chips_m:
                     st.markdown("".join(_chips_m), unsafe_allow_html=True)
+                _hl_html = _md_highlight_report_html(
+                    clean_text, _ordm, str(selected_period))
+                if _hl_html:
+                    with st.expander("🖍️ 高亮视图（对应球位开奖号码 → 黄色高亮）", expanded=True):
+                        st.markdown(
+                            "<div style=\"font-family:Consolas,'Microsoft YaHei',monospace;"
+                            "font-size:13px;line-height:1.9;white-space:pre-wrap\">"
+                            + _hl_html + "</div>", unsafe_allow_html=True)
             except Exception:
                 pass
             st.markdown("#### 🤖 自动算号（按死规则）")
@@ -16762,6 +16805,47 @@ def _md_annotate_report_text(text, side="升序"):
                 + " → 杀号：" + ("、".join(f"{x:02d}" for x in _kn) or "—"))
         out.append("")
     return "\n".join(out)
+
+
+def _md_highlight_report_html(text, order, period):
+    """把报告文本转成 HTML：对应球位的开奖号码黄色高亮（只在高亮杀号/统计片段上标）"""
+    import html as _hmh, re as _rh
+    try:
+        _dm = {p: nums for p, nums in _uni_rows_data(order)[1]}
+        _nums = _dm.get(str(period))
+    except Exception:
+        _nums = None
+    if not _nums:
+        return _hmh.escape(text).replace("\n", "<br>")
+    out = []
+    cur_ball = None
+    for ln in text.splitlines():
+        m = _rh.search(r"=========.*?-(\d)球=======", ln)
+        if m:
+            cur_ball = int(m.group(1))
+        b = cur_ball
+        mt = _rh.search(r"触发行：(\d)球", ln)
+        if mt:
+            b = int(mt.group(1))
+        seg = None
+        if "杀号：" in ln:
+            seg = ln[ln.index("杀号："):]
+            head = ln[:ln.index("杀号：")]
+        elif ("被杀次数总统计" in ln or "必杀号" in ln or "参考杀" in ln):
+            seg = ln
+            head = ""
+        if seg is None or b is None or not (1 <= b <= 7):
+            out.append(_hmh.escape(ln))
+            continue
+        target = int(_nums[b - 1])
+        tgt = f"{target:02d}"
+        esc = _hmh.escape(seg)
+        esc = _rh.sub(r"(?<![0-9])(\d{2})(?![0-9])",
+                      lambda mm: ("<mark style='background:#ffe066;color:#000;"
+                                  "font-weight:bold'>" + mm.group(1) + "</mark>")
+                      if mm.group(1) == tgt else mm.group(1), esc)
+        out.append(_hmh.escape(head) + esc)
+    return "<br>".join(out)
 
 
 def _md_annotate_text(raw_text, pool):
