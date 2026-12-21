@@ -5067,6 +5067,20 @@ def _exp_mm_research(H):
         st.markdown(f"**最近更新**：{d.get('updated')}　**数据截至**：{d.get('data_until','')}")
     if d.get("summary"):
         st.markdown(d["summary"])
+    _usage = d.get("usage")
+    if _usage:
+        with st.expander("📖 功能与用法（多源合并）", expanded=True):
+            if isinstance(_usage, dict):
+                for _k, _v in _usage.items():
+                    if isinstance(_v, (list, tuple)):
+                        st.markdown("**" + str(_k) + "**")
+                        for _it in _v:
+                            st.markdown("- " + str(_it))
+                    else:
+                        st.markdown("**" + str(_k) + "**：" + str(_v))
+            else:
+                for _it in (_usage if isinstance(_usage, (list, tuple)) else [_usage]):
+                    st.markdown("- " + str(_it))
     for e in (d.get("experiments") or []):
         _v = e.get("verdict") or ""
         with st.expander(f"{e.get('id','')}　{e.get('name','')}　{e.get('verdict','')}".strip(),
