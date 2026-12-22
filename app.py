@@ -17950,12 +17950,46 @@ def render_fusion_multi(df_data):
         if r["实际"]:
             _lines.append(f"实际：{r['实际']:02d} → " + ("✅ 测中" if r["命中"] else "❌ 未中"))
     _txt = "\n".join(_lines)
-    _b1, _b2 = st.columns(2)
+    try:
+        import html as _hm_fm2
+        _h2 = ["<!doctype html><html><head><meta charset='utf-8'><title>属性融合Ⅱ</title>"
+               "<style>body{font-family:'Microsoft YaHei',Arial;margin:14px;font-size:13px}"
+               "table{border-collapse:collapse;width:100%;margin-top:8px}"
+               "th,td{border:1px solid #999;padding:4px 6px;vertical-align:top;text-align:left}"
+               "th{background:#eef}"
+               "@media print{@page{size:A4;margin:10mm}body{padding:0}}"
+               "</style></head><body>",
+               "<h2>🧬 属性融合Ⅱ · 多尺度衍生（d=1+2 加权）</h2>",
+               f"<p>方向 {_hm_fm2.escape(str(side))}｜基准 {_hm_fm2.escape(str(base))} → "
+               f"目标 {_hm_fm2.escape(str(tgt))}｜联动 d=1+2（0.6/0.4）｜"
+               f"最终号码=联合概率Top{int(fn)}" + (" ∪ 支持度≥11" if _hs else "") + "</p>",
+               "<table><tr><th>球位</th><th>池</th><th>最终号码</th><th>号数</th>"
+               "<th>实际</th><th>命中</th></tr>"]
+        for _r in _res:
+            _h2.append(
+                "<tr><td>第" + str(_r["球"]) + "球</td><td>" + str(_r["池"]) + "</td><td>"
+                + _hm_fm2.escape("、".join(f"{x:02d}" for x in _r["号码"]) or "（无）")
+                + "</td><td>" + str(len(_r["号码"])) + "</td><td>"
+                + (f"{_r['实际']:02d}" if _r["实际"] else "—") + "</td><td>"
+                + (("✅ 测中" if _r["命中"] else "❌ 未中") if _r["命中"] is not None else "—")
+                + "</td></tr>")
+        _h2.append("</table><p style='margin-top:12px'>🖨 下载后用浏览器打开，"
+                   "点按钮或 Ctrl+P 打印。</p>"
+                   "<p><button onclick='window.print()'>🖨 打印</button></p></body></html>")
+        _h2 = "".join(_h2)
+    except Exception as _e_h2:
+        _h2 = ""
+    _b1, _b2, _b3 = st.columns(3)
     with _b1:
         st.download_button("💾 保存（TXT）", _txt.encode("utf-8-sig"),
                            file_name=f"属性融合Ⅱ_{base}_{tgt}.txt",
                            mime="text/plain", key="fm_dl")
     with _b2:
+        if _h2:
+            st.download_button("🖨 打印（HTML）", _h2.encode("utf-8"),
+                               file_name=f"属性融合Ⅱ_{base}_{tgt}.html",
+                               mime="text/html", key="fm_print")
+    with _b3:
         if st.button("📨 按球位推送看板（7球）", key="fm_push",
                      use_container_width=True):
             try:
