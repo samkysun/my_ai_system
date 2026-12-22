@@ -9314,16 +9314,18 @@ def _pipeline_intersect():
     st.caption("① 选球位 → ② 选该球位要参与统计的文件（看板里的各来源，可多选/全选）"
                " → ③ 开始统计。一个号码被几个文件包含就得几分（每被包含 1 次 +1），"
                "**交集越多越靠前**。多维分析、10不中、多源合并、单球推演、频率预测、"
-               "十套公式、推荐10号等来源的号码一起统计。")
+               "十套公式、全源综合、推荐10号等来源的号码一起统计。")
     st.caption("⚠️ **交集分不是杀号**：这里只是交集统计/排序，不删除任何号码。"
                "多维分析来源按死规则先「杀完」：**必杀号 + 被杀次数>6 的号码剔除**，"
                "用剩余号码参与交集；其它来源按文件里的号码直接参与统计。")
 
-    with st.expander("📊 内测概率 · 最近100期 · 看板7文件口径（折叠，点击展开）",
+    with st.expander("📊 内测概率 · 最近100期 · 7文件口径（未含全源综合；折叠，点击展开）",
                      expanded=False):
         st.caption("口径：2026035→2026134（最近100个完整期）× 每球位独立；"
                    "文件=单球推演/多维分析/十套公式交集/属性融合/频率预测/10不中/杀号参考"
-                   "（第7球无频率预测→6个文件）。交集分 k=开奖号被几个文件包含；"
+                   "（第7球无频率预测→6个文件；此表是加入『全源综合』之前的口径；"
+                   "看板若加全源综合按球位文件，交集满分变为8分/第7球7分）。"
+                   "交集分 k=开奖号被几个文件包含；"
                    "实开占比=实开号落 k 的期数/100；单号概率=实开落 k 次数/该k在49个号码中的个数。"
                    "注：这些概率是内测统计，不是杀号；0分也不删号。")
         for _bb in range(1, 8):
@@ -9485,6 +9487,25 @@ def _pipeline_intersect():
                     vals.add(x)
             if vals:
                 return vals
+        if "全源综合" in src:
+            _bt0 = _re.search(r"第\s*(\d)\s*球", str(e.get("title") or ""))
+            _bt0 = int(_bt0.group(1)) if _bt0 else 0
+            _seg0 = t
+            if _bt0 != b:
+                _ls0 = t.splitlines()
+                _seg0 = []
+                for _ii0, _ln0 in enumerate(_ls0):
+                    if _re.search(rf"第\s*{b}\s*球", _ln0):
+                        _seg0.append(_ln0)
+                        for _ln1 in _ls0[_ii0 + 1:]:
+                            if _re.search(r"第\s*[1-7]\s*球", _ln1):
+                                break
+                            _seg0.append(_ln1)
+                        break
+                _seg0 = "\n".join(_seg0)
+            _m0 = _re.search(r"最终剩余\s*[：:]\s*([^\n]*)", _seg0)
+            if _m0:
+                return _nums_from_text(_m0.group(1), 1, 49)
         if "属性融合" in src:
             m = _re.search(r"推荐(?:（\d+\s*个）)?\s*[：:]\s*([^\n]*)", t)
             if m:
@@ -15323,6 +15344,31 @@ def render_unified_calc(df_data):
                 _board_add("全源综合", f"全源综合｜{_R['side']} {_R['target']}期",
                            _txt, target=_R["target"], base=_R["base"], prefix=False)
                 st.success("已推送看板（来源：全源综合）")
+        if st.button("📨 按球位推送看板（7球·各球最终剩余）", key="uni_push_balls",
+                     use_container_width=True):
+            try:
+                _uni_npb = 0
+                for _ub in sorted(_R["balls"]):
+                    _ud = _R["balls"][_ub]
+                    _ul = [f"全源综合计算｜{_R['side']}｜基准 {_R['base']} → 目标 {_R['target']}"
+                           f"｜候选 {_basis_lab2.get(_R.get('basis'), '两方共有')}",
+                           f"球位：第{_ub}球（池 {_ud['pool'][0]}~{_ud['pool'][1]}）",
+                           f"融合：{'、'.join(f'{x:02d}' for x in _ud['F']) or '无'}",
+                           f"频率：{'、'.join(f'{x:02d}' for x in _ud['G']) or '无'}",
+                           f"杀号剩余：{'、'.join(f'{x:02d}' for x in _ud['K']) or '无'}",
+                           f"10不中：{'、'.join(f'{x:02d}' for x in _ud['N']) or '无'}",
+                           f"多维必杀：{'、'.join(f'{x:02d}' for x in (_ud.get('MD') or [])) or '无'}",
+                           f"深度杀：{'、'.join(f'{x:02d}' for x in _ud['D']) or '无'}",
+                           f"最终剩余：{'、'.join(f'{x:02d}' for x in _ud['rem']) or '无'}"]
+                    if _ud.get("actual"):
+                        _ul.append(f"实际：{_ud['actual']:02d} → "
+                                   + ("✅ 测中" if _ud["hit"] else "❌ 未中"))
+                    _board_add("全源综合", f"{_R['target']} {_R['side']} 第{_ub}球",
+                               "\n".join(_ul), target=_R["target"], base=_R["base"])
+                    _uni_npb += 1
+                st.success(f"已按球位推送 {_uni_npb} 条到看板（来源：全源综合）")
+            except Exception as _e_ub:
+                st.error(f"推送失败：{_e_ub}")
 
 
 # =====================================================================
