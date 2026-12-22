@@ -16688,148 +16688,163 @@ def render_multi_merge(df_data):
                             key="mm_topk")
     kill_txt = st.text_input("绝杀（可选，逗号/顿号分隔；如：南肖、红波、蓝波）",
                              value="", key="mm_kill")
-    if not go:
+    _mm_sig = (side, base, _mm_topk, kill_txt.strip(),
+               len(data), data[-1][0] if data else "")
+    _mm_cache = st.session_state.get("mm_result")
+    if not go and not (_mm_cache and _mm_cache.get("sig") == _mm_sig):
         return
-    idx = per.index(base)
-    target = per[idx + 1] if idx + 1 < len(per) else str(int(str(base)) + 1)
-    _tidx_mm = per.index(target) if target in per else -1
-    zod = {r[0]: r[1:8] for r in (lab_page._load_zodiac({"load_excel_data": load_excel_data}) or [])}
-    za = lab_page._load_zodiac_attrs({"load_excel_data": load_excel_data})
-    am = lab_page._load_attr_map({"load_excel_data": load_excel_data}) or {}
-    zr = zod.get(base) or []
-    bn = list(data[idx][1])
-    kills_tok = _mm_parse_kills(kill_txt, am)
-    _mm_src = _MM_CFG["sources"]
-    freq39, _fc39 = _fx_freq_picks(data[:idx + 1], int(_mm_src["频率39"]["W"]),
-                                    int(_mm_src["频率39"]["topn"]))
-    freq39 = set(freq39)
-    rows = []
-    with st.spinner("多源合并计算中（含频率分球 + 十套公式，稍等）…"):
-        _mm_fb, _mm_tv = {}, {}
-        for _b0 in range(1, 8):
-            try:
-                _mm_fb[_b0] = _mm_freq_ball_set(
-                    side, _b0, data, idx, int(_mm_src["频率分球"]["W"]),
-                    int(_mm_src["频率分球"]["topn"]))
-            except Exception:
-                _mm_fb[_b0] = set()
-            _mm_tv[_b0] = _mm_ten_votes(
-                side, _b0, data, idx, zod,
-                float(_mm_src["十套公式"]["target"]),
-                int(_mm_src["十套公式"]["n_back"]))
-        for ball in range(1, 8):
-            _P7 = {int(_k): tuple(_v)
-                   for _k, _v in _MM_CFG["pools_shengxu"].items()}
-            pool = _P7.get(ball, (1, 49)) if side == "升序" else (1, 49)
-            lo, hi = pool
-            try:
-                r = _uni_compute(side, base, [ball], hard_thresh="RULES",
-                                 basis="F1234", per_ball_n="AUTO", cold_kill="PB")
-                d = (r.get("balls") or {}).get(ball) or {}
-            except Exception:
-                d = {}
-            A = set(d.get("rem") or [])
-            N10 = set(d.get("N") or [])
-            D = _uni_kill_remaining(side, base, ball, pool) if side == "升序" else set(range(lo, hi + 1))
-            _hist_thr = tuple(sorted((_MM_CFG.get("history_thresholds") or {}).items()))
-            try:
-                if not _hist_thr and "kill_rules" in d and "md" in d:
-                    # 单球推演内部已做过同一期同一球的多维扫描；没有额外历史门槛时直接复用
-                    _mrules = set(d.get("kill_rules") or [])
-                    _mmeta = d.get("md") or {}
-                else:
-                    _mc, _mrules, _mmeta = _uni_multi_detail(
-                        side, base, target, ball, pool, extra_thr=_hist_thr)
-            except Exception:
-                _mrules, _mmeta = set(), {}
-            _mtot = (_mmeta or {}).get("tot") or {}
-            _m7 = {x for x, c in _mtot.items()
-                   if int(c) > int(_MM_CFG.get("multi_gt", 7))}
-            _hkill = set((_mmeta or {}).get("hist") or set())
-            _mkill = set(_mrules) | _m7 | _hkill
-            F = set(range(lo, hi + 1)) - _mkill
-            # 属性融合（票数）——只用页面清单口径
-            try:
-                _fout = fc.panel_lists(lab_page, data, zod, za, am, idx, ball,
-                                       list(fc.CFG), fc.CFG, "生肖",
-                                       int(st.session_state.get("lab_q_depth", 1)))
-                _fv = _Cnt()
-                for _a, _vals in _fout.items():
-                    for _x in range(lo, hi + 1):
-                        if fc.num_attr(_x, _a, zr, bn, zod, am) in _vals:
-                            _fv[_x] += 1
-                B = set(sorted((_x for _x in range(lo, hi + 1) if _fv.get(_x, 0) > 0),
-                               key=lambda _x: (-_fv.get(_x, 0), _x))[:int(_mm_src["融合前20"]["topn"])])
-            except Exception:
-                B, _fv = set(), {}
-            # 绝杀（手填 + 多维必杀）
-            _manual_kill = {x for x in range(lo, hi + 1)
-                            if kills_tok and _mm_killed_by(kills_tok, x, zr, bn, zod, am)}
-            _d_out = set(range(lo, hi + 1)) - set(D)   # 不在「杀号剩余」里的，视为被冷号层杀
-            _excl = N10 | _mkill | _manual_kill | _d_out
-            cand = [x for x in sorted(A) if x not in _excl]
-            _sc = {}
-            _fb = set(_mm_fb.get(ball) or set()) & set(range(lo, hi + 1))
-            _tv = _mm_tv.get(ball) or {}
-            for x in cand:
-                s = ((1 if x in A else 0) + (1 if x in B else 0)
-                     + (1 if x in freq39 else 0) + (1 if x in _fb else 0)
-                     + (1 if x in D else 0) + (1 if x in F else 0)
-                     + int(_tv.get(x, 0)))
-                _sc[x] = s
-            _order = sorted(cand, key=lambda x: (-_sc[x], -int(_fv.get(x, 0)), x))
-            _full_order = list(_order)
-            if _mm_topk != "全部":
-                _order = _order[:int(_mm_topk)]
-            _cause_mm = "—"
-            if _tidx_mm >= 0:
-                _act_mm = int(data[_tidx_mm][1][ball - 1])
-                if _act_mm in set(_order):
-                    _cause_mm = "✅ 命中"
-                elif _act_mm in set(_full_order) and _mm_topk != "全部":
-                    _cause_mm = "被TopK截断（只显示前%s名）" % _mm_topk
-                else:
-                    _layers = []
-                    if _act_mm in N10:
-                        _layers.append("10不中")
-                    if _act_mm in set(_mrules):
-                        _layers.append("多维必杀")
-                    elif _act_mm in set(d.get("hard") or []):
-                        _layers.append("冷号/硬杀")
-                    if _act_mm not in set(d.get("C") or []):
-                        _layers.append("不在单球C集")
-                    elif _act_mm not in A:
-                        _layers.append("单球上限截断")
-                    if _act_mm in _d_out:
-                        _layers.append("不在杀号剩余")
-                    if _act_mm in _manual_kill:
-                        _layers.append("手填绝杀")
-                    if _act_mm in _mkill and _act_mm not in set(_mrules):
-                        _layers.append("多维杀号(被杀>7)")
-                    _cause_mm = ("命中多个剔除层：" + " + ".join(_layers)
-                                 if _layers else "其它")
-            rows.append({
-                "球位": f"第{ball}球",
-                "最终候选（排序）": "、".join(f"{x:02d}({_sc[x]})" for x in _order) or "（无）",
-                "候选数": len(_order),
-                "单球剩余": "、".join(f"{x:02d}" for x in sorted(A)) or "—",
-                "融合前20": "、".join(f"{x:02d}" for x in sorted(B)) or "—",
-                "频率39∩池": "、".join(f"{x:02d}" for x in sorted(freq39 & set(range(lo, hi + 1)))) or "—",
-                "频率分球": "、".join(f"{x:02d}" for x in sorted(_fb)) or "—",
-                "十套公式票数": "、".join(f"{x:02d}({int(c)}票)"
-                                          for x, c in sorted(_tv.items())
-                                          if int(c) > 0) or "—",
-                "杀号剩余": "、".join(f"{x:02d}" for x in sorted(D)) or "—",
-                "多维杀号": "、".join(f"{x:02d}" for x in sorted(_mkill)) or "—",
-                "10不中": "、".join(f"{x:02d}" for x in sorted(N10)) or "—",
-                "绝杀剔除": "、".join(f"{x:02d}" for x in sorted(_manual_kill)) or "—",
-                "交集分": "、".join(f"{x:02d}({_sc[x]})" for x in _order) or "—",
-                "最终号码": "、".join(f"{x:02d}" for x in _order) or "（无）",
-                "未中原因": _cause_mm,
-            })
-            if _hist_thr:
-                rows[-1]["史鉴门槛杀号"] = "、".join(
-                    f"{x:02d}" for x in sorted(_hkill)) or "—"
+    if go:
+        idx = per.index(base)
+        target = per[idx + 1] if idx + 1 < len(per) else str(int(str(base)) + 1)
+        _tidx_mm = per.index(target) if target in per else -1
+        zod = {r[0]: r[1:8] for r in (lab_page._load_zodiac({"load_excel_data": load_excel_data}) or [])}
+        za = lab_page._load_zodiac_attrs({"load_excel_data": load_excel_data})
+        am = lab_page._load_attr_map({"load_excel_data": load_excel_data}) or {}
+        zr = zod.get(base) or []
+        bn = list(data[idx][1])
+        kills_tok = _mm_parse_kills(kill_txt, am)
+        _mm_src = _MM_CFG["sources"]
+        freq39, _fc39 = _fx_freq_picks(data[:idx + 1], int(_mm_src["频率39"]["W"]),
+                                        int(_mm_src["频率39"]["topn"]))
+        freq39 = set(freq39)
+        rows = []
+        with st.spinner("多源合并计算中（含频率分球 + 十套公式，稍等）…"):
+            _mm_fb, _mm_tv = {}, {}
+            for _b0 in range(1, 8):
+                try:
+                    _mm_fb[_b0] = _mm_freq_ball_set(
+                        side, _b0, data, idx, int(_mm_src["频率分球"]["W"]),
+                        int(_mm_src["频率分球"]["topn"]))
+                except Exception:
+                    _mm_fb[_b0] = set()
+                _mm_tv[_b0] = _mm_ten_votes(
+                    side, _b0, data, idx, zod,
+                    float(_mm_src["十套公式"]["target"]),
+                    int(_mm_src["十套公式"]["n_back"]))
+            for ball in range(1, 8):
+                _P7 = {int(_k): tuple(_v)
+                       for _k, _v in _MM_CFG["pools_shengxu"].items()}
+                pool = _P7.get(ball, (1, 49)) if side == "升序" else (1, 49)
+                lo, hi = pool
+                try:
+                    r = _uni_compute(side, base, [ball], hard_thresh="RULES",
+                                     basis="F1234", per_ball_n="AUTO", cold_kill="PB")
+                    d = (r.get("balls") or {}).get(ball) or {}
+                except Exception:
+                    d = {}
+                A = set(d.get("rem") or [])
+                N10 = set(d.get("N") or [])
+                D = _uni_kill_remaining(side, base, ball, pool) if side == "升序" else set(range(lo, hi + 1))
+                _hist_thr = tuple(sorted((_MM_CFG.get("history_thresholds") or {}).items()))
+                try:
+                    if not _hist_thr and "kill_rules" in d and "md" in d:
+                        # 单球推演内部已做过同一期同一球的多维扫描；没有额外历史门槛时直接复用
+                        _mrules = set(d.get("kill_rules") or [])
+                        _mmeta = d.get("md") or {}
+                    else:
+                        _mc, _mrules, _mmeta = _uni_multi_detail(
+                            side, base, target, ball, pool, extra_thr=_hist_thr)
+                except Exception:
+                    _mrules, _mmeta = set(), {}
+                _mtot = (_mmeta or {}).get("tot") or {}
+                _m7 = {x for x, c in _mtot.items()
+                       if int(c) > int(_MM_CFG.get("multi_gt", 7))}
+                _hkill = set((_mmeta or {}).get("hist") or set())
+                _mkill = set(_mrules) | _m7 | _hkill
+                F = set(range(lo, hi + 1)) - _mkill
+                # 属性融合（票数）——只用页面清单口径
+                try:
+                    _fout = fc.panel_lists(lab_page, data, zod, za, am, idx, ball,
+                                           list(fc.CFG), fc.CFG, "生肖",
+                                           int(st.session_state.get("lab_q_depth", 1)))
+                    _fv = _Cnt()
+                    for _a, _vals in _fout.items():
+                        for _x in range(lo, hi + 1):
+                            if fc.num_attr(_x, _a, zr, bn, zod, am) in _vals:
+                                _fv[_x] += 1
+                    B = set(sorted((_x for _x in range(lo, hi + 1) if _fv.get(_x, 0) > 0),
+                                   key=lambda _x: (-_fv.get(_x, 0), _x))[:int(_mm_src["融合前20"]["topn"])])
+                except Exception:
+                    B, _fv = set(), {}
+                # 绝杀（手填 + 多维必杀）
+                _manual_kill = {x for x in range(lo, hi + 1)
+                                if kills_tok and _mm_killed_by(kills_tok, x, zr, bn, zod, am)}
+                _d_out = set(range(lo, hi + 1)) - set(D)   # 不在「杀号剩余」里的，视为被冷号层杀
+                _excl = N10 | _mkill | _manual_kill | _d_out
+                cand = [x for x in sorted(A) if x not in _excl]
+                _sc = {}
+                _fb = set(_mm_fb.get(ball) or set()) & set(range(lo, hi + 1))
+                _tv = _mm_tv.get(ball) or {}
+                for x in cand:
+                    s = ((1 if x in A else 0) + (1 if x in B else 0)
+                         + (1 if x in freq39 else 0) + (1 if x in _fb else 0)
+                         + (1 if x in D else 0) + (1 if x in F else 0)
+                         + int(_tv.get(x, 0)))
+                    _sc[x] = s
+                _order = sorted(cand, key=lambda x: (-_sc[x], -int(_fv.get(x, 0)), x))
+                _full_order = list(_order)
+                if _mm_topk != "全部":
+                    _order = _order[:int(_mm_topk)]
+                _cause_mm = "—"
+                if _tidx_mm >= 0:
+                    _act_mm = int(data[_tidx_mm][1][ball - 1])
+                    if _act_mm in set(_order):
+                        _cause_mm = "✅ 命中"
+                    elif _act_mm in set(_full_order) and _mm_topk != "全部":
+                        _cause_mm = "被TopK截断（只显示前%s名）" % _mm_topk
+                    else:
+                        _layers = []
+                        if _act_mm in N10:
+                            _layers.append("10不中")
+                        if _act_mm in set(_mrules):
+                            _layers.append("多维必杀")
+                        elif _act_mm in set(d.get("hard") or []):
+                            _layers.append("冷号/硬杀")
+                        if _act_mm not in set(d.get("C") or []):
+                            _layers.append("不在单球C集")
+                        elif _act_mm not in A:
+                            _layers.append("单球上限截断")
+                        if _act_mm in _d_out:
+                            _layers.append("不在杀号剩余")
+                        if _act_mm in _manual_kill:
+                            _layers.append("手填绝杀")
+                        if _act_mm in _mkill and _act_mm not in set(_mrules):
+                            _layers.append("多维杀号(被杀>7)")
+                        _cause_mm = ("命中多个剔除层：" + " + ".join(_layers)
+                                     if _layers else "其它")
+                rows.append({
+                    "球位": f"第{ball}球",
+                    "最终候选（排序）": "、".join(f"{x:02d}({_sc[x]})" for x in _order) or "（无）",
+                    "候选数": len(_order),
+                    "单球剩余": "、".join(f"{x:02d}" for x in sorted(A)) or "—",
+                    "融合前20": "、".join(f"{x:02d}" for x in sorted(B)) or "—",
+                    "频率39∩池": "、".join(f"{x:02d}" for x in sorted(freq39 & set(range(lo, hi + 1)))) or "—",
+                    "频率分球": "、".join(f"{x:02d}" for x in sorted(_fb)) or "—",
+                    "十套公式票数": "、".join(f"{x:02d}({int(c)}票)"
+                                              for x, c in sorted(_tv.items())
+                                              if int(c) > 0) or "—",
+                    "杀号剩余": "、".join(f"{x:02d}" for x in sorted(D)) or "—",
+                    "多维杀号": "、".join(f"{x:02d}" for x in sorted(_mkill)) or "—",
+                    "10不中": "、".join(f"{x:02d}" for x in sorted(N10)) or "—",
+                    "绝杀剔除": "、".join(f"{x:02d}" for x in sorted(_manual_kill)) or "—",
+                    "交集分": "、".join(f"{x:02d}({_sc[x]})" for x in _order) or "—",
+                    "最终号码": "、".join(f"{x:02d}" for x in _order) or "（无）",
+                    "未中原因": _cause_mm,
+                })
+                if _hist_thr:
+                    rows[-1]["史鉴门槛杀号"] = "、".join(
+                        f"{x:02d}" for x in sorted(_hkill)) or "—"
+        st.session_state["mm_result"] = {
+            "sig": _mm_sig, "rows": rows, "target": target, "base": base,
+            "side": side, "_mm_topk": _mm_topk, "kills_tok": kills_tok,
+            "zod": zod, "za": za, "am": am, "_P7": _P7,
+        }
+    else:
+        _Cmm = _mm_cache
+        rows = _Cmm["rows"]; target = _Cmm["target"]; base = _Cmm["base"]
+        side = _Cmm["side"]; _mm_topk = _Cmm["_mm_topk"]
+        kills_tok = _Cmm["kills_tok"]; zod = _Cmm["zod"]; za = _Cmm["za"]
+        am = _Cmm["am"]; _P7 = _Cmm["_P7"]
     st.markdown(f"### 对象期 {target}（基准 {base}）· {side}")
     st.caption("交集分 = 实际交集次数：16个来源（单球剩余/融合前20/频率39/频率分球/"
                "杀号剩余/多维剩余/十套公式的10套）中，有几个包含该号就得几分；"
@@ -17845,9 +17860,15 @@ def render_fusion_multi(df_data):
         fn = st.number_input("最终号码个数（联合概率TopN）", 1, 30, 20, 1, key="fm_n")
     with c4:
         _hs = st.checkbox("支持度≥11兜底", value=True, key="fm_hs")
-    if not st.button("🚀 计算（衍生）", type="primary", key="fm_go",
-                     use_container_width=True):
+    _fm2_go = st.button("🚀 计算（衍生）", type="primary", key="fm_go",
+                        use_container_width=True)
+    _fm2_sig = (side, base, int(fn), bool(_hs),
+                len(data), data[-1][0] if data else "")
+    # 点「推送看板 / 保存 / 打印」会触发 rerun（届时计算按钮为 False）：
+    # 只要参数没变且之前算过，就自动重算并继续显示结果（避免结果一按按钮就消失）
+    if not _fm2_go and st.session_state.get("fm2_last_sig") != _fm2_sig:
         return
+    st.session_state["fm2_last_sig"] = _fm2_sig
     idx = per.index(base)
     tgt = per[idx + 1] if idx + 1 < len(per) else str(int(str(base)) + 1)
     zod = {r[0]: r[1:8] for r in
