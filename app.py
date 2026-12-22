@@ -9314,7 +9314,7 @@ def _pipeline_intersect():
     st.caption("① 选球位 → ② 选该球位要参与统计的文件（看板里的各来源，可多选/全选）"
                " → ③ 开始统计。一个号码被几个文件包含就得几分（每被包含 1 次 +1），"
                "**交集越多越靠前**。多维分析、10不中、多源合并、单球推演、频率预测、"
-               "十套公式、全源综合、推荐10号等来源的号码一起统计。")
+               "十套公式、全源综合、属性融合Ⅱ、推荐10号等来源的号码一起统计。")
     st.caption("⚠️ **交集分不是杀号**：这里只是交集统计/排序，不删除任何号码。"
                "多维分析来源按死规则先「杀完」：**必杀号 + 被杀次数>6 的号码剔除**，"
                "用剩余号码参与交集；其它来源按文件里的号码直接参与统计。")
@@ -9331,11 +9331,13 @@ def _pipeline_intersect():
             "属性融合 = 推荐（联合概率Top20∪支持度≥11）\n"
             "- **全源综合 = 最终剩余**（它就是 融合∪频率∪杀号剩余∪10不中∪多维∪深度 六来源合并后的剩余）；"
             "看板里『全源综合』按球位拆出的文件，只取『最终剩余』那一行参与交集\n"
+            "- **属性融合Ⅱ · 多尺度衍生 = 推荐号码**（同原版属性融合规则，联动 d=1+2 按 0.6/0.4 合并概率；"
+            "看板按球位推送的文件只取『推荐』号码参与交集）\n"
             "- 反向来源先杀完再取剩余：多维分析 = 按死规则必杀号 + 被杀次数>6 剔除后的剩余；"
             "10不中 = 该来源窄池 − 它列的10个不中号；杀号参考 = 文件里的『剩余号』（或池−杀号并集）\n\n"
             "**文件数**：看板按球位现有 单球推演/多维分析/十套公式交集/属性融合/频率预测/10不中/杀号参考"
             "（第1~6球 7 个；第7球无频率预测=6 个）；**再加全源综合** → 第1~6球 8 个（满分8）、"
-            "第7球 7 个（满分7）；若也推了多源合并按球位文件，就再多 1 个。\n\n"
+            "第7球 7 个（满分7）；若也推了多源合并、属性融合Ⅱ 的按球位文件，各自再多 1 个。\n\n"
             "**推送入口**：全源综合页 →「🚀 计算」→「📨 按球位推送看板（7球·各球最终剩余）」；"
             "其它页各有自己的『按球位/分球位推送看板』。\n\n"
             "**内测概率**：下面折叠表是 2026035→2026134 最近100期、**7文件口径（未含全源综合）**；"
@@ -17798,6 +17800,182 @@ def render_parlay(df_data):
                    "655 倍也不足以覆盖；请以平台实际扣注为准。")
 
 
+def render_fusion_multi(df_data):
+    """🧬 属性融合Ⅱ · 多尺度衍生：d=1(0.6)+d=2(0.4) 合并每个属性的下一期分布；
+    其余规则（18属性、推荐个数=融合锁定设置、支持度、联合概率、TopN∪支持度≥11）同原版属性融合。"""
+    import lab_page as _lp_fm
+    import fusion_cross as _fc_fm
+    from collections import Counter as _Cfm
+    import math as _mfm
+
+    st.title("🧬 属性融合Ⅱ · 多尺度衍生（d=1+2 加权）")
+    st.caption("衍生自「属性融合」原规则：仍是每个属性用最近 d 期序列去历史找相同排列 → "
+               "统计下一期该属性值分布（+0.5平滑），各属性取推荐个数 → 号码支持度；"
+               "号码联合概率=各属性概率对数求和；按联合概率排序取 TopN（可加支持度≥11兜底）。"
+               "区别：同时用 d=1 与 d=2 两档联动（权重 0.6/0.4）合并该属性的概率；原版只用 d=1。")
+    _ATTRS = ["生肖", "尾数", "3模", "数字合", "四宝", "物象", "方位",
+              "数字五行", "尾五行", "生肖五行", "颜色肖", "阴阳天地",
+              "福禄寿", "大小肖", "波色", "波单双", "门数", "段数"]
+    _ZOD = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪"]
+    _KFM = dict(_fc_fm.CFG)
+    with st.expander("📖 规则 / 内测（最近300期，折叠）", expanded=False):
+        st.markdown(
+            "**与原版一致**：18属性各自按目标球自身序列匹配历史同序列 → 下一期值分布（+0.5平滑）；"
+            "每属性推荐个数取融合锁定设置（生肖8/尾数8/数字合8/门数3/段数5/波单双5/四宝3/物象3/方位3/"
+            "生肖五行4/数字五行4/尾五行4/阴阳天地3/颜色肖2/福禄寿2/大小肖2/波色2/3模2）；"
+            "支持度=有多少个属性推荐该号；联合概率=Σlog(各属性概率)；"
+            "最终号码=联合概率TopN ∪ 支持度≥11（可关）；池：升序按经验区间、按序1~49。\n\n"
+            "**衍生（本系统）**：每个属性把「最近1期序列」与「最近2期序列」两套匹配结果按 0.6/0.4 "
+            "加权合并成本属性下一期概率，其余完全照原版。\n\n"
+            "**内测（最近300期：2024109→2026134 × 7球位 = 2100样本）**："
+            "取前5号 原版23.86% / 衍生24.19%；前8 36.71% / 36.57%；前10 44.10% / 44.10%；"
+            "前15 61.86% / 62.38%；前20 74.95% / 75.00%（差 -0.14~+0.52pp）；"
+            "生肖取前8属性值 67.29% / 67.24%。")
+    c1, c2, c3, c4 = st.columns([1, 1, 1, 1])
+    with c1:
+        side = st.radio("方向", ["升序", "按序"], horizontal=True, key="fm_side")
+    data = _uni_rows_data(side)[1]
+    per = [p for p, _ in data]
+    with c2:
+        base = st.selectbox("基准期（预测下一期）", list(reversed(per[-100:])),
+                            index=0, key="fm_base")
+    with c3:
+        fn = st.number_input("最终号码个数（联合概率TopN）", 1, 30, 20, 1, key="fm_n")
+    with c4:
+        _hs = st.checkbox("支持度≥11兜底", value=True, key="fm_hs")
+    if not st.button("🚀 计算（衍生）", type="primary", key="fm_go",
+                     use_container_width=True):
+        return
+    idx = per.index(base)
+    tgt = per[idx + 1] if idx + 1 < len(per) else str(int(str(base)) + 1)
+    zod = {r[0]: r[1:8] for r in
+           (_lp_fm._load_zodiac({"load_excel_data": load_excel_data}) or [])}
+    za = _lp_fm._load_zodiac_attrs({"load_excel_data": load_excel_data})
+    am = _lp_fm._load_attr_map({"load_excel_data": load_excel_data}) or {}
+    if side == "升序":
+        def _pool_fm(b):
+            return _lp_fm.FUSION_RANGES.get(int(b), (1, 49))
+    else:
+        def _pool_fm(b):
+            return (1, 49)
+    zrow = zod.get(base) or []
+    base_nums = list(data[idx][1])
+
+    def _attr_val(i, ball, a):
+        v = _lp_fm._attr_of(data[i], ball, a, zod, za, am)
+        return str(v) if v is not None else ""
+
+    def _num_val(x, a):
+        if a == "生肖":
+            if zrow and zrow[0] in _ZOD:
+                off = (_ZOD.index(zrow[0]) + (base_nums[0] - 1)) % 12
+                return _ZOD[(off - (int(x) - 1)) % 12]
+            return ""
+        if a == "尾数":
+            return str(int(x) % 10)
+        if a == "3模":
+            return f"3余{(int(x) % 10) % 3}"
+        return am.get(int(x), {}).get(a, "")
+
+    _res = []
+    with st.spinner("计算衍生融合（7球）…"):
+        for ball in range(1, 8):
+            lo, hi = _pool_fm(ball)
+            probs = {}
+            for a in _ATTRS:
+                s = [_attr_val(i, ball, a) for i in range(idx + 1)]
+                uni = sorted({x for x in s if x})
+                if not uni:
+                    continue
+                p = {v: 0.0 for v in uni}
+                usedw = 0.0
+                for d, w in ((1, 0.6), (2, 0.4)):
+                    if idx < d:
+                        continue
+                    ctx = tuple(s[idx - d + 1: idx + 1])
+                    c = _Cfm()
+                    for j in range(d - 1, idx):
+                        if tuple(s[j - d + 1: j + 1]) == ctx:
+                            c[s[j + 1]] += 1
+                    if not c:
+                        continue
+                    tt = sum(c.values())
+                    for v in uni:
+                        p[v] += w * ((c.get(v, 0) + 0.5) / (tt + 0.5 * len(uni)))
+                    usedw += w
+                if usedw <= 0:
+                    continue
+                probs[a] = {v: p[v] / usedw for v in uni}
+            sets_pa = {}
+            for a, pp in probs.items():
+                kk = int(_KFM.get(a, 2))
+                top = [v for v, _ in sorted(pp.items(), key=lambda z: -z[1])][:kk]
+                sets_pa[a] = {x for x in range(lo, hi + 1) if _num_val(x, a) in top}
+            sup = _Cfm()
+            for st0 in sets_pa.values():
+                for x in st0:
+                    sup[x] += 1
+            sc = {}
+            for x in range(lo, hi + 1):
+                sc[x] = sum(_mfm.log(probs[a].get(_num_val(x, a), 1e-6))
+                            for a in probs)
+            ordered = sorted(range(lo, hi + 1), key=lambda x: -sc.get(x, 0))
+            final = ordered[:int(fn)]
+            if _hs:
+                extra = [x for x in sorted(range(lo, hi + 1),
+                                           key=lambda z: (-sup.get(z, 0), z))
+                         if sup.get(x, 0) >= 11 and x not in final]
+                final = final + extra
+            act = int(data[idx + 1][1][ball - 1]) if idx + 1 < len(data) else None
+            _res.append({"球": ball, "池": f"{lo}~{hi}", "号码": final,
+                         "实际": act,
+                         "命中": (act in final) if act is not None else None})
+    st.markdown(f"##### 基准 **{base}**（{side}） → 目标 **{tgt}**｜联动 d=1+2（0.6/0.4）"
+                f"｜最终号码 = 联合概率Top{int(fn)}" + (" ∪ 支持度≥11" if _hs else ""))
+    _rows = []
+    for r in _res:
+        _rows.append({"球位": f"第{r['球']}球", "池": r["池"],
+                      "最终号码": "、".join(f"{x:02d}" for x in r["号码"]) or "（无）",
+                      "号数": len(r["号码"]),
+                      "实际": f"{r['实际']:02d}" if r["实际"] else "—",
+                      "命中": ("✅" if r["命中"] else "❌") if r["命中"] is not None else "—"})
+    st.dataframe(pd.DataFrame(_rows), use_container_width=True, hide_index=True)
+    _lines = [f"属性融合Ⅱ·多尺度衍生｜{side}｜基准 {base} → 目标 {tgt}｜"
+              f"联动 d=1+2（0.6/0.4）｜联合概率Top{int(fn)}" + ("∪支持度≥11" if _hs else "")]
+    for r in _res:
+        _lines.append("")
+        _lines.append(f"第{r['球']}球（池 {r['池']}）")
+        _lines.append("推荐：" + "、".join(f"{x:02d}" for x in r["号码"]))
+        _lines.append(f"推荐({len(r['号码'])} 个)：" + "、".join(f"{x:02d}" for x in r["号码"]))
+        if r["实际"]:
+            _lines.append(f"实际：{r['实际']:02d} → " + ("✅ 测中" if r["命中"] else "❌ 未中"))
+    _txt = "\n".join(_lines)
+    _b1, _b2 = st.columns(2)
+    with _b1:
+        st.download_button("💾 保存（TXT）", _txt.encode("utf-8-sig"),
+                           file_name=f"属性融合Ⅱ_{base}_{tgt}.txt",
+                           mime="text/plain", key="fm_dl")
+    with _b2:
+        if st.button("📨 按球位推送看板（7球）", key="fm_push",
+                     use_container_width=True):
+            try:
+                _n = 0
+                for r in _res:
+                    _body = (f"属性融合Ⅱ·多尺度衍生｜{side}｜基准 {base} → 目标 {tgt}\n"
+                             f"球位：第{r['球']}球（池 {r['池']}）｜联动 d=1+2（0.6/0.4）｜"
+                             f"联合概率Top{int(fn)}" + ("∪支持度≥11" if _hs else "") + "\n"
+                             f"推荐：" + "、".join(f"{x:02d}" for x in r["号码"])
+                             + ("\n" + f"实际：{r['实际']:02d} → "
+                                + ("✅ 测中" if r["命中"] else "❌ 未中")
+                                if r["实际"] else "\n实际：待开奖"))
+                    _board_add("属性融合Ⅱ", f"{tgt} {side} 第{r['球']}球", _body,
+                               target=tgt, base=base)
+                    _n += 1
+                st.success(f"已按球位推送 {_n} 条到看板（来源：属性融合Ⅱ）")
+            except Exception as _e_fm2:
+                st.error(f"推送失败：{_e_fm2}")
+
+
 def render_fusion_cross(df_data):
     import fusion_cross as fc
     st.title("🧮 属性交叉（推荐票 × 排除票）")
@@ -20086,7 +20264,7 @@ _ALL_PAGES = [
     "📊 主控台", "📐 多维分析", "🔗 深度联动", "🧠 AI推演",
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🧩 多源合并", "📐 多维回测", "🔬 研究中心",
-    "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧩 分析工作台",
+    "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧬 属性融合Ⅱ", "🧩 分析工作台",
     "🧮 十套公式交集",
     "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🧮 属性交叉", "🎯 三关优化", "📊 全源回测", "🛠️ 维护使者",
     "💰 财务系统",
@@ -21127,6 +21305,8 @@ def main_app():
         render_unified_calc(df_data)
     elif page == "🎯 单球推演":
         render_single_predict(df_data)
+    elif page == "🧬 属性融合Ⅱ":
+        render_fusion_multi(df_data)
     elif page == "🧮 属性交叉":
         render_fusion_cross(df_data)
     elif page == "🎯 三关优化":
