@@ -9606,6 +9606,11 @@ def _pipeline_intersect():
         st.info(f"看板里没有找到该球位、『{side}』方向的号码文件。"
                 "请先在对应页面按该方向计算并推送看板。")
         return
+    _avail_srcs = sorted({str(items[i].get("source") or "") for i in _opts})
+    st.caption(f"『{side}』看板现有来源（{len(_avail_srcs)} 个）："
+               + "、".join(_avail_srcs)
+               + "。若少了来源：请到对应页面选同一方向重新计算并推送看板"
+               "（十套公式交集、频率预测 页面目前只有升序，不会产生按序文件）。")
     _per_opts = sorted({_period_of(items[i]) for i in _opts if _period_of(items[i])},
                        reverse=True)
     _per_choices = ["全部"] + _per_opts
