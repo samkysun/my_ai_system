@@ -9325,6 +9325,10 @@ def _pipeline_intersect():
             "**计分**：每个所选文件算 1 个来源；号码被几个文件包含就得几分（交集分），"
             "**交集越多越靠前**；交集分只用于排序，**不是杀号**，不删除任何号码；"
             "0 分号码 = 没被任何所选文件提到，也不删。\n\n"
+            "**方向**：先选『升序 / 按序』；下面的『选择文件』只列出该方向的该球位文件"
+            "（第7球没有频率预测）；期数筛选默认最新一期，列表默认就是同一期的各公式文件"
+            "（可多选/全选）；要跨期比较再把期数筛选改成『全部』。"
+            "按序时号码池按 1~49 统计（升序才按经验窄池）；文件方向按标题/正文自动识别。\n\n"
             "**各文件取哪些号码**（都取结果，不取中间过程号）：\n"
             "- 单球推演 = 最终剩余；多源合并 = 最终号码（若按球位推送）；"
             "频率预测 = 预测号码；十套公式交集 = 交集排序（相交≥1）；"
@@ -9387,7 +9391,13 @@ def _pipeline_intersect():
 
     def _lab(i):
         e = items[i]
-        return f"{e.get('source', '?')}｜{e.get('title', '未命名')}"
+        _tt = str(e.get("title", "未命名"))
+        try:
+            _sd = _side_of(e)
+        except Exception:
+            _sd = ""
+        _add = "" if (not _sd or _sd in _tt) else f"（{_sd}）"
+        return f"{e.get('source', '?')}｜{_tt}{_add}"
 
     def _period_of(e):
         m = _re.search(r"(\d{7})", str(e.get("title") or "") + " " + _txt(e)[:200])
@@ -9550,33 +9560,58 @@ def _pipeline_intersect():
                     return _nums_from_text(m.group(1), lo, hi)
         return _entry_nums(e, b, lo, hi)
 
+    def _side_of(e):
+        """判断看板文件方向：标题 → 正文前400字 → 频率池(1~49视按序) → 默认升序"""
+        _t0 = str(e.get("title") or "")
+        if "按序" in _t0:
+            return "按序"
+        if "升序" in _t0:
+            return "升序"
+        _x0 = _txt(e)
+        _h0 = _x0[:400]
+        if "按序" in _h0:
+            return "按序"
+        if "升序" in _h0:
+            return "升序"
+        _m0 = _re.search(r"第\s*[1-7]\s*球（(\d+)\s*[~～\-]\s*(\d+)）", _x0)
+        if _m0:
+            return "按序" if (int(_m0.group(1)), int(_m0.group(2))) == (1, 49) else "升序"
+        return "升序"
+
     _c1, _c2 = st.columns([1, 1])
     with _c1:
+        side = st.radio("方向", ["升序", "按序"], horizontal=True, key="pipe_side")
         ball = st.selectbox("球位", list(range(1, 8)),
                             format_func=lambda z: f"第{z}球", key="pipe_ball")
-    lo, hi = _PP.get(int(ball), (1, 49))
+    lo, hi = (_PP.get(int(ball), (1, 49)) if side == "升序" else (1, 49))
     _all_nums = {}
     for _i, _e in enumerate(items):
         try:
             _all_nums[_i] = _entry_nums(_e, int(ball), lo, hi)
         except Exception:
             _all_nums[_i] = None
-    _opts = [i for i in range(len(items)) if _all_nums.get(i) is not None]
+    _opts = [i for i in range(len(items))
+             if _all_nums.get(i) is not None and _side_of(items[i]) == side]
     if not _opts:
-        st.info("看板里没有找到该球位的号码文件。")
+        st.info(f"看板里没有找到该球位、『{side}』方向的号码文件。"
+                "请先在对应页面按该方向计算并推送看板。")
         return
     _per_opts = sorted({_period_of(items[i]) for i in _opts if _period_of(items[i])},
                        reverse=True)
     with _c2:
-        _per_sel = st.selectbox("期数筛选", ["全部"] + _per_opts, key="pipe_period")
+        # 默认最新一期 → 选择文件里默认就是“同一期的各公式文件”
+        _per_sel = st.selectbox("期数筛选", ["全部"] + _per_opts,
+                                index=(1 if _per_opts else 0), key="pipe_period")
     _opts2 = [i for i in _opts
               if _per_sel == "全部" or _period_of(items[i]) == _per_sel]
     _sel = st.multiselect(
-        "选择文件（同一球位；可多选/全选）",
+        f"选择文件（同一球位｜{side}；可多选/全选）",
         _opts2, default=_opts2, format_func=_lab,
-        key=f"pipe_files_{ball}_{_per_sel}")
-    st.caption(f"该球位号码池 {lo}–{hi}｜可参与的文件 {len(_opts2)} 个｜已选 {len(_sel)} 个。"
-               "提示：可只选同一目标期的文件再统计。"
+        key=f"pipe_files_{side}_{ball}_{_per_sel}")
+    st.caption(f"方向 {side}｜该球位号码池 {lo}–{hi}｜可参与的文件 {len(_opts2)} 个｜"
+               f"已选 {len(_sel)} 个。"
+               "文件列表已按方向过滤；期数筛默认最新一期（同一期的各公式文件），"
+               "想混多期可把期数筛选改成『全部』。"
                "『10不中 / 杀号参考 / 多维分析』是反向来源：系统先算**杀完剩下什么号码**，"
                "再用剩余号码参与交集（与正向来源一致计分，不是杀号）。")
     if st.button("▶ 开始交集统计", type="primary", key="pipe_stat"):
@@ -9602,7 +9637,7 @@ def _pipeline_intersect():
         pos = sorted([x for x in range(lo, hi + 1) if votes.get(x, 0) > 0],
                      key=lambda x: (-votes.get(x, 0), x))
         zero = [x for x in range(lo, hi + 1) if votes.get(x, 0) == 0]
-        st.markdown(f"### 第{ball}球 · 交集统计结果（{len(_sel)} 个文件参与）")
+        st.markdown(f"### {side}｜第{ball}球 · 交集统计结果（{len(_sel)} 个文件参与）")
         _m1, _m2, _m3 = st.columns(3)
         _m1.metric("有交集分的号码", f"{len(pos)} 个")
         _m2.metric("最高交集分", f"{votes[pos[0]] if pos else 0} 分")
@@ -9639,7 +9674,7 @@ def _pipeline_intersect():
                          hide_index=True, height=min(520, 40 + 30 * len(frows)))
         _per_txt = _per_sel if _per_sel != "全部" else (
             _period_of(items[_sel[0]]) if _sel else "")
-        _lines = [f"流水线整合·交集统计｜{_per_txt}｜第{ball}球｜"
+        _lines = [f"流水线整合·交集统计｜{_per_txt}｜{side}｜第{ball}球｜"
                   f"池 {lo}-{hi}｜参与文件 {len(_sel)} 个",
                   "交集分 = 被几个文件包含（不是杀号；不删号）", ""]
         _lines += [f"{x:02d}　{votes.get(x, 0)}分　"
@@ -9662,7 +9697,7 @@ def _pipeline_intersect():
                    "th{background:#eef;text-align:left}"
                    "@media print{@page{size:A4;margin:10mm}body{padding:0}}"
                    "</style></head><body>",
-                   f"<h2>🧩 流水线整合 · 交集统计（{_hm_pipe.escape(str(_per_txt))}｜第{ball}球）</h2>",
+                   f"<h2>🧩 流水线整合 · 交集统计（{_hm_pipe.escape(str(_per_txt))}｜{side}｜第{ball}球）</h2>",
                    f"<p>号码池 {lo}–{hi}｜参与文件 {len(_sel)} 个｜生成 "
                    f"{datetime.now():%Y-%m-%d %H:%M}</p>",
                    "<p>交集分 = 该号码被几个所选文件包含（每被包含1次+1分）；"
@@ -9699,7 +9734,7 @@ def _pipeline_intersect():
         with _b3:
             if st.button("📨 推送看板", key="pipe_push"):
                 try:
-                    _board_add("流水线整合", f"{_per_txt} 第{ball}球 交集统计",
+                    _board_add("流水线整合", f"{_per_txt} {side} 第{ball}球 交集统计",
                                _ptxt, target=(_per_txt or None))
                     st.success("已推送到汇总看板（来源：流水线整合）")
                 except Exception as e:
