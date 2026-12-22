@@ -11619,9 +11619,18 @@ def _fx_parse_entry(txt, title=""):
         mb = _re.search(r"第\s*(\d)\s*球", s)
         if mb:
             cur = int(mb.group(1))
-        if _re.match(r"^(杀号|实际|该期|命中|剩余|号码池|类型)", s):
+        if _re.match(r"^(杀号|实际|该期|命中|剩余|号码池|类型|对象期|计算|基准|窗口|"
+                     r"回测|选号模式|达标线|取号|每球|方向|联动|排序|说明|实开|"
+                     r"球位|位置)", s):
             continue
         if _re.match(r"^推荐\s*(?:[（(][^）)]*[）)])?\s*[：:]", s):
+            v = nums_of(s)
+            if cur:
+                rec.setdefault(cur, []).extend(v)
+            else:
+                glob_rec.extend(v)
+            continue
+        if _re.match(r"^预测\s*[:：]", s):
             v = nums_of(s)
             if cur:
                 rec.setdefault(cur, []).extend(v)
@@ -11764,7 +11773,7 @@ def render_fx_board_compare():
     _src_b = str(items[_ib].get("source") or "")
     if "频率" not in _src_a:
         st.warning(f"① 现在选的是「{_src_a}」，一般应选 **频率预测** 条目，"
-                   "否则解析不到全局 39 号。")
+                   "否则解析不到频率号码。")
     if "属性融合" not in _src_b:
         st.warning(f"② 现在选的是「{_src_b}」，一般应选 **属性融合** 条目，"
                    "它才带按球位的号码。")
@@ -11779,7 +11788,8 @@ def render_fx_board_compare():
     _tgt_p = _tgt_p_u or _tgt_p
     st.markdown("---")
     st.markdown("### ④ 并集（融合 ∪ 频率 ∪ 杀号剩余）")
-    st.caption("三方来源都可从看板任选：**融合（第N球）∪ 频率（全局）∪ 杀号剩余（第N球）**；"
+    st.caption("三方来源都可从看板任选：**融合（第N球）∪ 频率（分球位按该球位；"
+               "整体1~6球条目按全局）∪ 杀号剩余（第N球）**；"
                "**只合并同一个球位**（第7球就只跟第7球并，不会拿第1球去比）。"
                "括号里的数字＝该号出现在几方，3＝三方都有。")
     _rem_all = [i for i, e in enumerate(items)
@@ -11792,8 +11802,12 @@ def render_fx_board_compare():
     else:
         _uf = st.multiselect("① 融合来源（按球位）", list(range(len(items))),
                              default=[_ib], format_func=_lab, key="u_fuse")
-        _ufr = st.multiselect("② 频率来源（全局）", list(range(len(items))),
-                              default=[_ia], format_func=_lab, key="u_freq")
+        _freq_def_idx = [i for i in _opt_freq
+                         if _tgt_p and _tgt_p in str(items[i].get("title") or "")]
+        _ufr = st.multiselect("② 频率来源（分球位按球位 / 整体1~6球作全局）",
+                              list(range(len(items))),
+                              default=(_freq_def_idx or [_ia]),
+                              format_func=_lab, key="u_freq")
         _uk = st.multiselect("③ 杀号参考条目（取它的剩余号）", _rem_opts,
                              default=[i for i in _rem_opts
                                       if _tgt_p and _tgt_p in str(items[i].get("title") or "")]
@@ -11919,12 +11933,19 @@ def render_fx_board_compare():
             for _b, _lst in _pp["balls"].items():
                 _uf_balls.setdefault(int(_b), [])
                 _uf_balls[int(_b)] += list(_lst)
-        # 频率号（全局）
+        # 频率号：分球位条目按球位取；整体1~6球条目（标题无球位）作全局
         _ufreq = set()
+        _ufreq_b = {}
         for _i in (_ufr or []):
             _pp = _fx_parse_entry(items[_i].get("text"),
                                   items[_i].get("title", ""))
-            _ufreq |= set(_pp["global"])
+            _mfb = re.search(r"第\s*(\d)\s*球", str(items[_i].get("title") or ""))
+            if _mfb:
+                _bff = int(_mfb.group(1))
+                _ufreq_b.setdefault(_bff, set()).update(
+                    set(_pp["balls"].get(_bff) or []) or set(_pp["global"]))
+            else:
+                _ufreq |= set(_pp["global"])
         # 期号校验：只允许与目标期一致（融合/频率所属的期），不同期直接排除
         _u_bad = [i for i in (_uk or [])
                   if _tgt_p and _tgt_p not in str(items[i].get("title") or "")]
@@ -12010,7 +12031,8 @@ def render_fx_board_compare():
                 _plo, _phi = _pools4.get(int(_b), (1, 49))
                 # 频率是全局 39 号，也要按该球位的池裁剪，否则第1球会出现 21~49
                 _F = {x for x in _uf_balls.get(_b, []) if _plo <= x <= _phi}
-                _G = {x for x in _ufreq if _plo <= x <= _phi}
+                _gfull = set(_ufreq) | set(_ufreq_b.get(int(_b), set()))
+                _G = {x for x in _gfull if _plo <= x <= _phi}
                 _K = {x for x in _urem.get(_b, set()) if _plo <= x <= _phi}
                 _U = _F | _G | _K          # 完整并集（不抵消）
                 _all3 = sorted(_F & _G & _K)   # 三方共有（不抵消）
@@ -12026,7 +12048,7 @@ def render_fx_board_compare():
                 _union_map[int(_b)] = sorted(_U)
                 _common_map[int(_b)] = _all3
                 _u_src[int(_b)] = (sorted(_F), sorted(_G), sorted(_K),
-                                   sorted(_ufreq))
+                                   sorted(_gfull))
                 _u_rows.append({
                     "球位": f"第{_b}球",
                     "号码池": f"{_plo}~{_phi}",
@@ -12076,7 +12098,7 @@ def render_fx_board_compare():
                     _s1, _s2, _s3 = st.columns(3)
                     _s1.markdown(f"**① 融合第{_b}球（{len(_fs)}）**\n\n"
                                  + ("  ".join(f"{x:02d}" for x in _fs) or "无"))
-                    _s2.markdown(f"**② 频率39（全 {len(_gall)} 个，"
+                    _s2.markdown(f"**② 频率（全 {len(_gall)} 个，"
                                  f"落在本球位池内 {len(_gs)} 个）**\n\n"
                                  + ("  ".join(f"{x:02d}" for x in _gs) or "无")
                                  + (f"\n\n<small>池外未计入（{len(_gout)}）："
