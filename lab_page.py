@@ -3556,7 +3556,8 @@ def _exp_attr_fusion(loader):
     nball = len(data[0][1])
 
     # ---- 数据版本指纹：数据源一变（新期录入/云更新），派生缓存自动失效 ----
-    _DSIG = (n, periods[-1] if periods else "", periods[0] if periods else "")
+    _DSIG = (n, periods[-1] if periods else "", periods[0] if periods else "",
+             _eff_tbl)
     if st.session_state.get("_lab_q_dsig") != _DSIG:
         for _kold in ("lab_q_seq_cache", "lab_q_tab_cache", "lab_q_allprobs",
                       "lab_q_auto7", "lab_q_auto7_bt", "_lab_q_last"):
@@ -3664,7 +3665,7 @@ def _exp_attr_fusion(loader):
 
     # ===== 所有属性的推荐概率（供⑤⑥使用，不依赖按钮）=====
     # 联动表缓存
-    _tk = ("tabs", tuple(dims), idx0, d, n, _DSIG)
+    _tk = ("tabs", tuple(dims), idx0, d, n, tb, tattr, _DSIG)
     _tc = st.session_state.get("_lab_q_tab_cache")
     if _tc and _tc[0] == _tk:
         tabs = _tc[1]
