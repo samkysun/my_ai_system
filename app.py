@@ -11832,11 +11832,22 @@ def render_fx_board_compare():
                 _m_per = re.search(r"(\d{6,8})", _ttl)
                 _per_u2 = _m_per.group(1) if _m_per else _tgt_p
                 _ball_u2 = int(_m_ball.group(1)) if _m_ball else 1
-                # ② 频率
-                _fi2 = next((i for i, e in enumerate(items)
-                             if _per_u2 and _per_u2 in str(e.get("title") or "")
-                             and "频率" in (str(e.get("source") or "")
-                                          + str(e.get("title") or ""))), None)
+                # ② 频率：必须与①融合 同球位、同方向（频率页只做升序；
+                #    同球位分球位条目优先，没有才退回整体1~6球）
+                _f2_all = [i for i, e in enumerate(items)
+                           if _per_u2 and _per_u2 in str(e.get("title") or "")
+                           and "频率" in (str(e.get("source") or "")
+                                        + str(e.get("title") or ""))
+                           and (_side_u2 == "升序"
+                                or _side_u2 in (str(e.get("source") or "")
+                                                + str(e.get("title") or "")))]
+                _f2_ball = [i for i in _f2_all
+                            if f"第{_ball_u2}球" in str(items[i].get("title") or "")]
+                _fi2 = _f2_ball[-1] if _f2_ball else None
+                if _fi2 is None and _side_u2 == "升序":
+                    _f2_glob = [i for i in _f2_all
+                                if "整体1~6球" in str(items[i].get("title") or "")]
+                    _fi2 = _f2_glob[-1] if _f2_glob else None
                 # ③ 杀号剩余
                 _ki2 = next((i for i, e in enumerate(items)
                              if _per_u2 and _per_u2 in str(e.get("title") or "")
