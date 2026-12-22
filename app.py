@@ -9326,8 +9326,8 @@ def _pipeline_intersect():
             "**交集越多越靠前**；交集分只用于排序，**不是杀号**，不删除任何号码；"
             "0 分号码 = 没被任何所选文件提到，也不删。\n\n"
             "**方向**：先选『升序 / 按序』；下面的『选择文件』只列出该方向的该球位文件"
-            "（第7球没有频率预测）；期数筛选默认最新一期，列表默认就是同一期的各公式文件"
-            "（可多选/全选）；要跨期比较再把期数筛选改成『全部』。"
+            "（第7球没有频率预测）；期数筛选默认『全部』，列表会列出看板上该方向、"
+            "该球位的所有期文件（期数倒序）；要只看同一期的各公式文件，把期数筛选选成那一期。"
             "按序时号码池按 1~49 统计（升序才按经验窄池）；文件方向按标题/正文自动识别。\n\n"
             "**各文件取哪些号码**（都取结果，不取中间过程号）：\n"
             "- 单球推演 = 最终剩余；多源合并 = 最终号码（若按球位推送）；"
@@ -9591,7 +9591,10 @@ def _pipeline_intersect():
         except Exception:
             _all_nums[_i] = None
     _opts = [i for i in range(len(items))
-             if _all_nums.get(i) is not None and _side_of(items[i]) == side]
+             if _all_nums.get(i) is not None and _side_of(items[i]) == side
+             and _period_of(items[i])
+             and not str(items[i].get("source") or "").startswith("财务")
+             and str(items[i].get("source") or "") != "流水线整合"]
     if not _opts:
         st.info(f"看板里没有找到该球位、『{side}』方向的号码文件。"
                 "请先在对应页面按该方向计算并推送看板。")
@@ -9599,19 +9602,20 @@ def _pipeline_intersect():
     _per_opts = sorted({_period_of(items[i]) for i in _opts if _period_of(items[i])},
                        reverse=True)
     with _c2:
-        # 默认最新一期 → 选择文件里默认就是“同一期的各公式文件”
+        # 默认『全部』：看板该方向该球位的所有期文件都列出来
         _per_sel = st.selectbox("期数筛选", ["全部"] + _per_opts,
-                                index=(1 if _per_opts else 0), key="pipe_period")
-    _opts2 = [i for i in _opts
-              if _per_sel == "全部" or _period_of(items[i]) == _per_sel]
+                                index=0, key="pipe_period")
+    _opts2 = sorted([i for i in _opts
+                     if _per_sel == "全部" or _period_of(items[i]) == _per_sel],
+                    key=lambda i: (_period_of(items[i]), _lab(i)), reverse=True)
     _sel = st.multiselect(
         f"选择文件（同一球位｜{side}；可多选/全选）",
         _opts2, default=_opts2, format_func=_lab,
         key=f"pipe_files_{side}_{ball}_{_per_sel}")
     st.caption(f"方向 {side}｜该球位号码池 {lo}–{hi}｜可参与的文件 {len(_opts2)} 个｜"
                f"已选 {len(_sel)} 个。"
-               "文件列表已按方向过滤；期数筛默认最新一期（同一期的各公式文件），"
-               "想混多期可把期数筛选改成『全部』。"
+               "文件列表已按方向过滤，默认列出看板上该方向、该球位的**所有期**文件"
+               "（期数倒序）；要只看同一期的各公式文件，把期数筛选选成那一期即可。"
                "『10不中 / 杀号参考 / 多维分析』是反向来源：系统先算**杀完剩下什么号码**，"
                "再用剩余号码参与交集（与正向来源一致计分，不是杀号）。")
     if st.button("▶ 开始交集统计", type="primary", key="pipe_stat"):
