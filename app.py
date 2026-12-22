@@ -11808,10 +11808,16 @@ def render_fx_board_compare():
                               list(range(len(items))),
                               default=(_freq_def_idx or [_ia]),
                               format_func=_lab, key="u_freq")
+        _fuse_t0 = " ".join(str(items[i].get("title") or "") for i in (_uf or []))
+        _side_fuse0 = "按序" if "按序" in _fuse_t0 else "升序"
+        _kill_def = [i for i in _rem_opts
+                     if _tgt_p and _tgt_p in str(items[i].get("title") or "")
+                     and _side_fuse0 in (str(items[i].get("source") or "")
+                                         + str(items[i].get("title") or ""))]
+        _kill_def = _kill_def or [i for i in _rem_opts
+                                  if _tgt_p and _tgt_p in str(items[i].get("title") or "")]
         _uk = st.multiselect("③ 杀号参考条目（取它的剩余号）", _rem_opts,
-                             default=[i for i in _rem_opts
-                                      if _tgt_p and _tgt_p in str(items[i].get("title") or "")]
-                             or _rem_opts,
+                             default=(_kill_def or _rem_opts),
                              format_func=_lab, key="u_kill")        # 融合号（按球位）
         if st.button("⚡ 一键自动配套（按①融合的球位与方向）",
                      key="u_auto_pair", type="primary"):
@@ -12147,7 +12153,7 @@ def render_fx_board_compare():
                 _gout = [x for x in _gall if x not in set(_gs)]
                 _u_txt.append(f"{_tgt_p}期 融合第{_b}球（{len(_fs)}）："
                               + "，".join(f"{x:02d}" for x in _fs))
-                _u_txt.append(f"{_tgt_p}期 频率39（全 {len(_gall)}，"
+                _u_txt.append(f"{_tgt_p}期 频率（全 {len(_gall)}，"
                               f"本球位池内 {len(_gs)}）："
                               + "，".join(f"{x:02d}" for x in _gs))
                 if _gout:
@@ -12749,7 +12755,7 @@ def render_fx_board_compare():
                         _m5_txt.append(f"【第{_b5k}球】")
                         _m5_txt.append(f"  {_per}期 融合第{_b5k}球（{len(_fs)}）："
                                        + "，".join(f"{x:02d}" for x in _fs))
-                        _m5_txt.append(f"  {_per}期 频率39（全 {len(_gall)}，"
+                        _m5_txt.append(f"  {_per}期 频率（全 {len(_gall)}，"
                                        f"池内 {len(_gs)}）："
                                        + "，".join(f"{x:02d}" for x in _gs))
                         _gout = [x for x in _gall if x not in set(_gs)]
