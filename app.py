@@ -9378,6 +9378,13 @@ def _pipeline_intersect():
                 st.caption("实开交集 ≥K 的期数/100：" + "；".join(
                     f"≥{_k}:{_v}" for _k, _v in _bd["cov"].items()))
 
+    # 每次进入都从云端重新读看板（避免会话缓存里漏掉刚推送的文件）
+    try:
+        _fresh_b = _board_cloud_read()
+        if _fresh_b:
+            st.session_state["ai_board"] = _fresh_b
+    except Exception:
+        pass
     items = _board_sync_load() or []
     if not items:
         st.info("汇总看板为空：先到各页面算一次并推送到看板。")
@@ -9601,17 +9608,25 @@ def _pipeline_intersect():
         return
     _per_opts = sorted({_period_of(items[i]) for i in _opts if _period_of(items[i])},
                        reverse=True)
+    _per_choices = ["全部"] + _per_opts
+    if st.session_state.get("pipe_period") not in _per_choices:
+        try:
+            st.session_state.pop("pipe_period", None)
+        except Exception:
+            pass
     with _c2:
         # 默认『全部』：看板该方向该球位的所有期文件都列出来
-        _per_sel = st.selectbox("期数筛选", ["全部"] + _per_opts,
+        _per_sel = st.selectbox("期数筛选", _per_choices,
                                 index=0, key="pipe_period")
     _opts2 = sorted([i for i in _opts
                      if _per_sel == "全部" or _period_of(items[i]) == _per_sel],
                     key=lambda i: (_period_of(items[i]), _lab(i)), reverse=True)
+    import hashlib as _hl
+    _sig_opts = _hl.md5(("|".join(_lab(i) for i in _opts2)).encode("utf-8")).hexdigest()[:8]
     _sel = st.multiselect(
         f"选择文件（同一球位｜{side}；可多选/全选）",
         _opts2, default=_opts2, format_func=_lab,
-        key=f"pipe_files_{side}_{ball}_{_per_sel}")
+        key=f"pipe_files_{side}_{ball}_{_per_sel}_{_sig_opts}")
     st.caption(f"方向 {side}｜该球位号码池 {lo}–{hi}｜可参与的文件 {len(_opts2)} 个｜"
                f"已选 {len(_sel)} 个。"
                "文件列表已按方向过滤，默认列出看板上该方向、该球位的**所有期**文件"
