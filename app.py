@@ -10541,6 +10541,24 @@ def _kill_dataset(_ver=None):
         per.append(p)
         up.append(u)
         de.append(d)
+    # 按序统一用「按序全套.csv」的号码（与多维/属性融合等按序口径的生肖列一致）
+    try:
+        _r2 = load_excel_data("按序全套.csv", None) or []
+        _d2map = {}
+        for _r in _r2[2:]:
+            try:
+                _p2 = (f"{_mclean(_r[213])}{_mclean(_r[0])}"
+                       f"{_mclean(_r[1])}{_mclean(_r[2])}")
+                _n2 = [int(_mclean(_r[3 + i * 30])) * 10
+                       + int(_mclean(_r[4 + i * 30])) for i in range(7)]
+            except Exception:
+                continue
+            if all(1 <= _x <= 49 for _x in _n2):
+                _d2map[_p2] = _n2
+        if _d2map:
+            de = [_d2map.get(_p, _d) for _p, _d in zip(per, de)]
+    except Exception:
+        pass
     return per, up, de
 
 
@@ -17997,6 +18015,16 @@ def render_fusion_multi(df_data):
     tgt = per[idx + 1] if idx + 1 < len(per) else str(int(str(base)) + 1)
     zod = {r[0]: r[1:8] for r in
            (_lp_fm._load_zodiac({"load_excel_data": load_excel_data}) or [])}
+    if side == "按序":
+        try:
+            _dde_fm2, _zde_fm2, _rde_fm2 = _lp_fm._fusion_data_for(
+                {"load_excel_data": load_excel_data}, "按序")
+            if _zde_fm2:
+                zod = {str(p): list(v) for p, v in _zde_fm2.items()}
+                data = list(_dde_fm2)
+                per = [p for p, _ in data]
+        except Exception:
+            pass
     za = _lp_fm._load_zodiac_attrs({"load_excel_data": load_excel_data})
     am = _lp_fm._load_attr_map({"load_excel_data": load_excel_data}) or {}
     if side == "升序":
