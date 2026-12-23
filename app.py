@@ -10023,7 +10023,7 @@ def render_freq_page():
                                 _btxt += (f"\n实开：{_act_b:02d} → "
                                           + ("✅ 命中" if _act_b in _sfr["pb"][_b] else "❌ 未中"))
                             _board_add("频率预测",
-                                       f"{_sf_t} {_sf_side_p} 分球位 第{_b}球",
+                                       f"{_sf_t} {_sf_side_p} 第{_b}球",
                                        _btxt, target=_sf_t)
                             _sf_npush += 1
                         st.success(f"已按球位推送 {_sf_npush} 条到看板（来源：频率预测）")
@@ -16498,11 +16498,10 @@ def render_single_predict(df_data):
             with cc2:
                 if st.button("📨 存入看板", key="sp_push"):
                     try:
-                        _board_add("预测报告",
-                                   f"单球推演｜{side} {res['target']}期 第{ball}球",
-                                   txt, target=res["target"], base=res["base"],
-                                   prefix=False)
-                        st.success("已存入看板（来源：预测报告）")
+                        _board_add("单球推演",
+                                   f"{res['target']} {side} 第{ball}球",
+                                   txt, target=res["target"], base=res["base"])
+                        st.success("已存入看板（来源：单球推演）")
                     except Exception as e:
                         st.error(f"保存失败：{e}")
 
@@ -16535,12 +16534,12 @@ def render_single_predict(df_data):
                     _sp_npush = 0
                     for _b9 in range(1, 8):
                         _t9 = _pred_report_text(_res_all, side, _b9)
-                        _board_add("预测报告",
-                                   f"单球推演｜{side} {_res_all['target']}期 第{_b9}球",
+                        _board_add("单球推演",
+                                   f"{_res_all['target']} {side} 第{_b9}球",
                                    _t9, target=_res_all["target"],
-                                   base=_res_all["base"], prefix=False)
+                                   base=_res_all["base"])
                         _sp_npush += 1
-                    st.success(f"已按球位推送 {_sp_npush} 条到看板（来源：预测报告）")
+                    st.success(f"已按球位推送 {_sp_npush} 条到看板（来源：单球推演）")
                 except Exception as _e9:
                     st.error(f"推送失败：{_e9}")
     st.divider()
@@ -20239,7 +20238,7 @@ def render_ten_formula(df_data):
                     if _r9["actual"] is not None:
                         _l9.append(f"　实开 {_r9['actual']:02d}（相交 "
                                    f"{_v9.get(_r9['actual'], 0)} 次）")
-                _board_add("十套公式交集", f"{res['target']} {res.get('side', '升序')} 1~7球",
+                _board_add("十套公式交集", f"{res['target']} {res.get('side', '升序')} 整体1~7球",
                            "\n".join(_l9), target=res["target"], base=res["base"])
                 st.success("已推送整体到看板（来源：十套公式交集）")
             except Exception as _e9:
