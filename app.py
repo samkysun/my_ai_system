@@ -14671,6 +14671,7 @@ def _uni_rows_data(side):
     return rows, data
 
 
+@st.cache_data(show_spinner=False, ttl=900)
 def _uni_kill_remaining(side, base_period, ball, pool):
     """杀号参考（生肖，近150期最冷1类）在该基准期的剩余号"""
     per, up, de = _kill_dataset()
@@ -14735,21 +14736,19 @@ def _uni_multi_detail(side, base_period, target, ball, pool, scan_attrs=None,
             if thr:
                 meta["thr"][attr] = thr
             toks = _bt_kill_tokens(trg)
-            for x in range(pool[0], pool[1] + 1):
-                bad, _ = _bt_judge(attr, toks, _bt_actual_values(x, target))
-                if bad:
-                    cnt[x] += 1
-                    if thr and n >= thr:
-                        rules.add(x)
-                    if thr_ref and n >= thr_ref:
-                        meta.setdefault("ref", set()).add(x)
-                        meta.setdefault("refc", {}).setdefault(x, 0)
-                        meta["refc"][x] = meta["refc"].get(x, 0) + 1
-                    if (thr and n >= thr) or (thr_ref and n >= thr_ref):
-                        meta.setdefault("tot", {}).setdefault(x, 0)
-                        meta["tot"][x] = meta["tot"].get(x, 0) + 1
-                    if _exthr.get(attr) and n >= _exthr[attr]:
-                        meta.setdefault("hist", set()).add(x)
+            for x in _bt_trigger_xs(attr, toks, target, pool):
+                cnt[x] += 1
+                if thr and n >= thr:
+                    rules.add(x)
+                if thr_ref and n >= thr_ref:
+                    meta.setdefault("ref", set()).add(x)
+                    meta.setdefault("refc", {}).setdefault(x, 0)
+                    meta["refc"][x] = meta["refc"].get(x, 0) + 1
+                if (thr and n >= thr) or (thr_ref and n >= thr_ref):
+                    meta.setdefault("tot", {}).setdefault(x, 0)
+                    meta["tot"][x] = meta["tot"].get(x, 0) + 1
+                if _exthr.get(attr) and n >= _exthr[attr]:
+                    meta.setdefault("hist", set()).add(x)
     return cnt, rules, meta
 
 
@@ -14821,10 +14820,8 @@ def _uni_rules_kills(side, base_period, target, ball, pool):
             if int(trg.get("n") or 0) < int(thr):
                 continue
             toks = _bt_kill_tokens(trg)
-            for x in range(pool[0], pool[1] + 1):
-                bad, _ = _bt_judge(attr, toks, _bt_actual_values(x, target))
-                if bad:
-                    killed.add(x)
+            for x in _bt_trigger_xs(attr, toks, target, pool):
+                killed.add(x)
     return killed
 
 
@@ -21703,18 +21700,51 @@ _WX_OF = {"鼠": "水", "牛": "土", "虎": "木", "兔": "木", "龙": "土",
           "狗": "土", "猪": "水"}
 
 
+_MCLEAN_CACHE = {}
+
+
 def _mclean(v):
     if v is None:
         return ""
     try:
-        return str(int(float(v)))
+        _hit = _MCLEAN_CACHE.get(v)
+        if _hit is not None:
+            return _hit
     except Exception:
-        return str(v).replace("\r", "").replace("\n", "").replace(" ", "").strip()
+        _hit = None
+    try:
+        _r = str(int(float(v)))
+    except Exception:
+        _r = str(v).replace("\r", "").replace("\n", "").replace(" ", "").strip()
+    try:
+        if len(_MCLEAN_CACHE) < 200000:
+            _MCLEAN_CACHE[v] = _r
+    except Exception:
+        pass
+    return _r
+
+
+_MWX_CACHE = {}
 
 
 def _mwx(s):
+    try:
+        _hit = _MWX_CACHE.get(s)
+        if _hit is not None:
+            return _hit
+    except Exception:
+        _hit = None
     core = str(s).replace("肖", "").replace("号", "").replace("尾", "")
-    return _WX_OF.get(core, core)
+    _r = _WX_OF.get(core, core)
+    try:
+        if len(_MWX_CACHE) < 100000:
+            _MWX_CACHE[s] = _r
+    except Exception:
+        pass
+    return _r
+
+
+_MULTI_COL_CACHE = {}
 
 
 def _multi_scan_report(all_rows, target_row_idx, attr_name, attr_base_col,
@@ -21742,29 +21772,46 @@ def _multi_scan_report(all_rows, target_row_idx, attr_name, attr_base_col,
         return column_index_from_string(letter) - 1
 
     def col_data(ci):
-        return [_mclean(r[ci]) if ci < len(r) else "" for r in all_rows]
+        _ck = (id(all_rows), len(all_rows), int(ci))
+        _v = _MULTI_COL_CACHE.get(_ck)
+        if _v is None:
+            _v = [_mclean(r[ci]) if ci < len(r) else "" for r in all_rows]
+            if len(_MULTI_COL_CACHE) < 6000:
+                _MULTI_COL_CACHE[_ck] = _v
+        return _v
 
     ball_cols = [get_column_letter(attr_base_col + (x - 1) * 30) for x in range(1, 8)]
     ref_letter = ball_cols[ball_n - 1]
     ref = col_data(col_idx(ref_letter))
+    _cm_cache = {}
 
     def check_match(a, b):
+        _k = (a, b)
+        _hit = _cm_cache.get(_k)
+        if _hit is not None:
+            return _hit
         if is_cross_mode:
             if is_cross_sheng:
-                return b in _CROSS_SHENG.get(a, [])
-            if is_cross_ke:
-                return b in _CROSS_KE.get(a, [])
-        if is_normal_mode:
-            return a == b
-        ca, cb = _mwx(a), _mwx(b)
-        child = {"金": "水", "水": "木", "木": "火", "火": "土", "土": "金"}
-        mother = {"金": "土", "土": "火", "火": "木", "木": "水", "水": "金"}
-        ke = {"金": "木", "木": "土", "土": "水", "水": "火", "火": "金"}
-        if is_sheng_mode:
-            return (child.get(ca) == cb) or (mother.get(ca) == cb)
-        if is_ke_mode:
-            return (ke.get(ca) == cb) or (ke.get(cb) == ca)
-        return False
+                _r = b in _CROSS_SHENG.get(a, [])
+            elif is_cross_ke:
+                _r = b in _CROSS_KE.get(a, [])
+            else:
+                _r = False
+        elif is_normal_mode:
+            _r = (a == b)
+        else:
+            ca, cb = _mwx(a), _mwx(b)
+            child = {"金": "水", "水": "木", "木": "火", "火": "土", "土": "金"}
+            mother = {"金": "土", "土": "火", "火": "木", "木": "水", "水": "金"}
+            ke = {"金": "木", "木": "土", "土": "水", "水": "火", "火": "金"}
+            if is_sheng_mode:
+                _r = (child.get(ca) == cb) or (mother.get(ca) == cb)
+            elif is_ke_mode:
+                _r = (ke.get(ca) == cb) or (ke.get(cb) == ca)
+            else:
+                _r = False
+        _cm_cache[_k] = _r
+        return _r
 
     template, _tinfo = [], []
     for r in range(target_row_idx, len(ref)):
@@ -22157,18 +22204,31 @@ def _bt_shift_ctx():
     return getattr(_BT_SHIFT_TLS, "shift", None)
 
 
+_BT_AV_CACHE = {}
+
+
 def _bt_actual_values(num, period=None):
     """号码 → {属性: 值}。period 给定→按该期生肖表；未给定→用 _bt_set_shift 上下文（默认固定表）"""
     if not num:
         return {}
-    vec = calculate_all_attributes(num)
-    out = {a: (vec[i] if i < len(vec) else "") for i, a in enumerate(_BT_ATTR_ORDER)}
+    _key = None
     try:
         n = int(num)
     except Exception:
+        n = None
+    if n is not None and period is not None:
+        _key = (n, str(period))
+        _hit = _BT_AV_CACHE.get(_key)
+        if _hit is not None:
+            return _hit
+    vec = calculate_all_attributes(num)
+    out = {a: (vec[i] if i < len(vec) else "") for i, a in enumerate(_BT_ATTR_ORDER)}
+    if n is None:
         return out
     sh = _bt_shift_for_period(period) if period is not None else _bt_shift_ctx()
     if sh is None or not (1 <= n <= 49):
+        if _key is not None and len(_BT_AV_CACHE) < 300000:
+            _BT_AV_CACHE[_key] = out
         return out
     z = _KILL_ZOD[(n - 1 + int(sh)) % 12]
     out["生肖"] = z
@@ -22187,6 +22247,8 @@ def _bt_actual_values(num, period=None):
     out["男女"] = "男" if z in NAN_ZODIACS else "女"
     out["单双笔"] = "单笔" if z in ["鼠", "龙", "蛇", "马", "鸡", "猪"] else "双笔"
     out["独合字"] = "独字" if z in ["鼠", "牛", "虎", "兔", "马", "羊"] else "合字"
+    if _key is not None and len(_BT_AV_CACHE) < 300000:
+        _BT_AV_CACHE[_key] = out
     return out
 
 
@@ -22206,6 +22268,43 @@ def _bt_kill_tokens(trg):
         return toks if toks else [kill]
     up = str(trg.get("up") or "").strip()
     return [up] if up else []
+
+
+_BT_JUDGE_NUM_CACHE = {}
+_BT_TRIG_X_CACHE = {}
+
+
+def _bt_trigger_xs(attr, toks, period, pool):
+    """同一(属性,杀值,目标期,池)的命中号码集合只算一次。"""
+    _key = None
+    try:
+        _key = (str(attr), tuple(toks), str(period), int(pool[0]), int(pool[1]))
+        _v = _BT_TRIG_X_CACHE.get(_key)
+        if _v is not None:
+            return _v
+    except Exception:
+        _key = None
+    _v = tuple(x for x in range(pool[0], pool[1] + 1)
+               if _bt_judge_num(attr, toks, x, period))
+    if _key is not None and len(_BT_TRIG_X_CACHE) < 200000:
+        _BT_TRIG_X_CACHE[_key] = _v
+    return _v
+
+
+def _bt_judge_num(attr, toks, num, period):
+    """带缓存的 _bt_judge：同一(属性,杀值,x,目标期)只判一次。"""
+    _key = None
+    try:
+        _key = (str(attr), tuple(toks), int(num), str(period))
+        _v = _BT_JUDGE_NUM_CACHE.get(_key)
+        if _v is not None:
+            return _v
+    except Exception:
+        _key = None
+    _bad, _ = _bt_judge(attr, toks, _bt_actual_values(num, period))
+    if _key is not None and len(_BT_JUDGE_NUM_CACHE) < 300000:
+        _BT_JUDGE_NUM_CACHE[_key] = _bad
+    return _bad
 
 
 def _bt_judge(attr, toks, av):
