@@ -459,6 +459,37 @@ def _board_norm(title, text, target=None, base=None, prefix=True):
     return _board_clean_title(raw_title), text
 
 
+def _board_std_title(source, title, text, target=None):
+    """单球位的看板标题统一为「目标期 T｜方向 第N球」，各来源一致。"""
+    _src = str(source or "")
+    _tt = str(title or "")
+    if _src.startswith("财务") or _src in ("审计快照", "__perms__"):
+        return _tt
+    _m = re.search(r"第\s*([1-7])\s*球", _tt)
+    if not _m:
+        return _tt
+    _tg = str(target).strip() if target else ""
+    if not _tg:
+        _mt = re.search(r"(\d{7})", _tt) or re.search(r"(\d{7})", str(text or "")[:200])
+        _tg = _mt.group(1) if _mt else ""
+    if not _tg:
+        return _tt
+    if "按序" in _tt:
+        _sd = "按序"
+    elif "升序" in _tt:
+        _sd = "升序"
+    else:
+        _h = str(text or "")[:400]
+        if "按序" in _h:
+            _sd = "按序"
+        elif "升序" in _h:
+            _sd = "升序"
+        else:
+            _mp = re.search(r"第\s*[1-7]\s*球（(\d+)\s*[~～\-]\s*(\d+)）", _h)
+            _sd = "按序" if (_mp and (_mp.group(1), _mp.group(2)) == ("1", "49")) else "升序"
+    return f"目标期 {_tg}｜{_sd} 第{int(_m.group(1))}球"
+
+
 def _board_add(source, title, text, target=None, base=None, prefix=True):
     """把一段结果放进看板；同一个 source+title 会覆盖，并写入云端。
 
@@ -468,6 +499,9 @@ def _board_add(source, title, text, target=None, base=None, prefix=True):
       · T 未显式传入时，自动取标题里的第一个 7 位期号；B 默认 T-1。
     """
     _board_sync_load()
+    if source == "预测报告":
+        source = "单球推演"
+    title = _board_std_title(source, title, text, target)
     title, text = _board_norm(title, text, target, base, prefix)
     if not text:
         return
@@ -487,6 +521,9 @@ def _board_add(source, title, text, target=None, base=None, prefix=True):
 def _board_append(source, title, text, target=None, base=None, prefix=True):
     """按 source+title 追加：同一个球号多次推送合并成一条。"""
     _board_sync_load()
+    if source == "预测报告":
+        source = "单球推演"
+    title = _board_std_title(source, title, text, target)
     title, text = _board_norm(title, text, target, base, prefix)
     if not text:
         return
