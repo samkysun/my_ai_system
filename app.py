@@ -9326,7 +9326,7 @@ def _pipeline_intersect():
             "**交集越多越靠前**；交集分只用于排序，**不是杀号**，不删除任何号码；"
             "0 分号码 = 没被任何所选文件提到，也不删。\n\n"
             "**方向**：先选『升序 / 按序』；下面的『选择文件』只列出该方向的该球位文件"
-            "（第7球没有频率预测）；期数筛选默认『全部』，列表会列出看板上该方向、"
+            "；期数筛选默认『全部』，列表会列出看板上该方向、"
             "该球位的所有期文件（期数倒序）；要只看同一期的各公式文件，把期数筛选选成那一期。"
             "按序时号码池按 1~49 统计（升序才按经验窄池）；文件方向按标题/正文自动识别。\n\n"
             "**各文件取哪些号码**（都取结果，不取中间过程号）：\n"
@@ -9340,8 +9340,8 @@ def _pipeline_intersect():
             "- 反向来源先杀完再取剩余：多维分析 = 按死规则必杀号 + 被杀次数>6 剔除后的剩余；"
             "10不中 = 该来源窄池 − 它列的10个不中号；杀号参考 = 文件里的『剩余号』（或池−杀号并集）\n\n"
             "**文件数**：看板按球位现有 单球推演/多维分析/十套公式交集/属性融合/频率预测/10不中/杀号参考"
-            "（第1~6球 7 个；第7球无频率预测=6 个）；**再加全源综合** → 第1~6球 8 个（满分8）、"
-            "第7球 7 个（满分7）；若也推了多源合并、属性融合Ⅱ 的按球位文件，各自再多 1 个。\n\n"
+            "（第1~7球各 7 个）；**再加全源综合** → 第1~7球各 8 个（满分8）；"
+            "若也推了多源合并、属性融合Ⅱ 的按球位文件，各自再多 1 个。\n\n"
             "**推送入口**：全源综合页 →「🚀 计算」→「📨 按球位推送看板（7球·各球最终剩余）」；"
             "其它页各有自己的『按球位/分球位推送看板』。\n\n"
             "**内测概率**：下面折叠表是 2026035→2026134 最近100期、**7文件口径（未含全源综合）**；"
@@ -9351,8 +9351,8 @@ def _pipeline_intersect():
         st.caption("口径：2026035→2026134（固定窗口100期；不随数据更新自动变化）× 每球位独立；"
                    "另一窗口/最新N期的数字会因样本不同而变化，与是否偷看未来无关；"
                    "文件=单球推演/多维分析/十套公式交集/属性融合/频率预测/10不中/杀号参考"
-                   "（第7球无频率预测→6个文件；此表是加入『全源综合』之前的口径；"
-                   "看板若加全源综合按球位文件，交集满分变为8分/第7球7分）。"
+                   "（此表是历史100期口径：当时第7球无频率预测、为6个文件；"
+                   "第7球新增频率预测后需重跑此表；表本身未含全源综合）。"
                    "交集分 k=开奖号被几个文件包含；"
                    "实开占比=实开号落 k 的期数/100；单号概率=实开落 k 次数/该k在49个号码中的个数。"
                    "注：这些概率是内测统计，不是杀号；0分也不删号。")
@@ -9610,7 +9610,7 @@ def _pipeline_intersect():
     st.caption(f"『{side}』看板现有来源（{len(_avail_srcs)} 个）："
                + "、".join(_avail_srcs)
                + "。若少了来源：请到对应页面选同一方向重新计算并推送看板"
-               "（十套公式交集、频率预测 页面目前只有升序，不会产生按序文件）。")
+               "（十套公式交集、频率预测均已支持升序/按序，请选同方向计算并推送）。")
     _per_opts = sorted({_period_of(items[i]) for i in _opts if _period_of(items[i])},
                        reverse=True)
     _per_choices = ["全部"] + _per_opts
@@ -9849,36 +9849,29 @@ def _verify_any_report():
 
 
 def render_freq_page():
-    """频率预测页：1~6 球，按近 N 期出现频率排序，给出 5/8/10 个号"""
+    """频率预测页：1~7 球，按近 N 期出现频率排序，给出 5/8/10 个号"""
     from collections import Counter as _Cf
 
-    st.title("🔢 频率预测（1~6 球）")
-    st.caption("按最近 N 期各球位号码出现频率排序取号。"
-               "300 期回测：第6球取5个 42.0%、取8个 60.7%。")
-
-    _P = {1: (1, 20), 2: (3, 27), 3: (8, 35),
-          4: (14, 42), 5: (20, 47), 6: (30, 49)}
+    st.title("🔢 频率预测（1~7 球）")
+    st.caption("按最近 N 期各球位号码出现频率排序取号；支持升序/按序，"
+               "1~7球一次算完，可按球位分拆推送看板。")
+    side = st.radio("方向", ["升序", "按序"], horizontal=True, key="fq_side",
+                    help="升序=号码从小到大排序后的第N球；按序=开奖顺序第N球。"
+                         "升序用球位经验池，按序各球位1-49。")
+    _P_UP = {1: (1, 20), 2: (3, 27), 3: (8, 35), 4: (14, 42),
+             5: (20, 47), 6: (30, 49), 7: (1, 49)}
+    _P = _P_UP if side == "升序" else {b: (1, 49) for b in range(1, 8)}
     _W = st.selectbox("统计窗口（期）", [100, 200, 300, 500, 1000],
                       index=2, key="fq_win")
-    _rows = load_excel_data("_index.csv", None) or []
-    _seq = []
-    for r in _rows[1:]:
-        if len(r) < 8 or not str(r[0]).strip():
-            continue
-        try:
-            arr = [int(x) for x in r[1:8]]
-        except Exception:
-            continue
-        if all(1 <= x <= 49 for x in arr):
-            _seq.append((str(r[0]).strip(), arr))
+    _seq = [(str(p), [int(v) for v in nums]) for p, nums in _uni_rows_data(side)[1]]
     if not _seq:
-        st.error("没有读到 _index.csv")
+        st.error(f"没有读到『{side}』数据")
         return
     _tail = _seq[-int(_W):]
     st.caption(f"样本：{_tail[0][0]} ~ {_tail[-1][0]}（{len(_tail)} 期）")
 
     _data = []
-    for b in range(1, 7):
+    for b in range(1, 8):
         lo, hi = _P[b]
         c = _Cf(x[1][b - 1] for x in _tail)
         pool = list(range(lo, hi + 1))
@@ -9895,12 +9888,12 @@ def render_freq_page():
     _pv = [_nx] + [x[0] for x in reversed(_seq)]
 
     # ============================================================
-    # 分球位系统 + 整体 1~6 球系统（计算 + 内测，同一页参照）
+    # 分球位系统 + 整体 1~7 球系统（计算 + 内测，同一页参照）
     # ============================================================
     st.markdown("---")
-    st.markdown("### 🧮 分球位系统 + 整体1~6球系统（计算与内测）")
-    st.caption("分球位：第1~6球各自按近 W 期该球位出现频率取 K 个号；"
-               "整体1~6球：1~6球合并频率取 N 个号（不含第7球）。"
+    st.markdown("### 🧮 分球位系统 + 整体1~7球系统（计算与内测）")
+    st.caption("分球位：第1~7球各自按近 W 期该球位出现频率取 K 个号；"
+               "整体1~7球：1~7球合并频率取 N 个号。"
                "内测走步：每期只用当期之前 W 期，不用未来数据。")
     st.caption("提示：统计窗口 W 越大，排名越稳定（W=1000 时第1/6球前8名可能连续几十期不变）；"
                "要看逐期变化请把窗口调到 100/200/300。")
@@ -9908,137 +9901,152 @@ def render_freq_page():
     with _sf1:
         _sf_k = st.selectbox("分球位每球取号数", [5, 8, 10], index=1, key="fq_sys_k")
     with _sf2:
-        _sf_n = st.selectbox("整体1~6球取号数", [20, 22, 25, 28, 30, 35, 39, 42],
+        _sf_n = st.selectbox("整体1~7球取号数", [20, 22, 25, 28, 30, 35, 39, 42],
                              index=6, key="fq_sys_n")
     with _sf3:
         _sf_p = st.selectbox("对象期（预测/回看）", _pv, index=0, key="fq_sys_target")
     with _sf4:
         _sf_back = st.selectbox("内测期数（最近）", [100, 200, 300, 500, 1000],
                                 index=2, key="fq_sys_back")
-    if st.button("🚀 计算分球位 + 整体1~6球 + 内测", key="fq_sys_go", type="primary"):
+    if st.button("🚀 计算分球位 + 整体1~7球 + 内测", key="fq_sys_go", type="primary"):
         _sf_i = (len(_seq) if _sf_p == _nx
                  else len(_seq) - 1 - (_pv.index(_sf_p) - 1))
         _sf_i = max(0, min(_sf_i, len(_seq)))
         _sf_win = _seq[max(0, _sf_i - int(_W)):_sf_i]
         _sf_pb = {}
-        for b in range(1, 7):
+        for b in range(1, 8):
             lo, hi = _P[b]
             c = _Cf(x[1][b - 1] for x in _sf_win)
             _sf_pb[b] = sorted(range(lo, hi + 1),
                                key=lambda v: (-c.get(v, 0), v))[:int(_sf_k)]
-        _sf_cg = _Cf(x[1][b] for x in _sf_win for b in range(6))
+        _sf_cg = _Cf(x[1][b] for x in _sf_win for b in range(7))
         _sf_gp = sorted(range(1, 50),
                         key=lambda v: (-_sf_cg.get(v, 0), v))[:int(_sf_n)]
         _sf_drawn = _sf_i < len(_seq)
-        _sf_act6 = [int(_seq[_sf_i][1][b]) for b in range(6)] if _sf_drawn else []
+        _sf_act7 = [int(_seq[_sf_i][1][b]) for b in range(7)] if _sf_drawn else []
         # ---- 内测（走步） ----
         _sf_start = max(int(_W), len(_seq) - int(_sf_back))
-        _sf_bh = {b: 0 for b in range(1, 7)}
+        _sf_bh = {b: 0 for b in range(1, 8)}
         _sf_cnt = 0
-        _sf_dist = {h: 0 for h in range(7)}
-        _sf_gh = {h: 0 for h in range(7)}
-        _sf_all6 = 0
+        _sf_dist = {h: 0 for h in range(8)}
+        _sf_gh = {h: 0 for h in range(8)}
+        _sf_all7 = 0
         _sf_ge3 = _sf_ge4 = 0
         for _i in range(_sf_start, len(_seq)):
             _w = _seq[max(0, _i - int(_W)):_i]
             if len(_w) < 20:
                 continue
             _sf_cnt += 1
-            _h6 = 0
-            for b in range(1, 7):
+            _h7 = 0
+            for b in range(1, 8):
                 lo, hi = _P[b]
                 c = _Cf(x[1][b - 1] for x in _w)
                 order = sorted(range(lo, hi + 1),
                                key=lambda v: (-c.get(v, 0), v))
                 ok = _seq[_i][1][b - 1] in order[:int(_sf_k)]
                 _sf_bh[b] += ok
-                _h6 += ok
-            _sf_dist[_h6] += 1
-            _sf_all6 += (_h6 == 6)
-            _cg = _Cf(x[1][b] for x in _w for b in range(6))
+                _h7 += ok
+            _sf_dist[_h7] += 1
+            _sf_all7 += (_h7 == 7)
+            _cg = _Cf(x[1][b] for x in _w for b in range(7))
             _gp = set(sorted(range(1, 50),
                              key=lambda v: (-_cg.get(v, 0), v))[:int(_sf_n)])
-            _gh = sum(1 for b in range(6) if _seq[_i][1][b] in _gp)
+            _gh = sum(1 for b in range(7) if _seq[_i][1][b] in _gp)
             _sf_gh[_gh] += 1
             _sf_ge3 += (_gh >= 3)
             _sf_ge4 += (_gh >= 4)
         st.session_state["fq_sys_res"] = {
-            "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "side": side,
             "K": int(_sf_k), "N": int(_sf_n), "W": int(_W),
-            "target": _sf_p, "drawn": _sf_drawn, "act6": _sf_act6,
+            "target": _sf_p, "drawn": _sf_drawn, "act7": _sf_act7,
             "pb": _sf_pb, "gp": _sf_gp,
             "nper": _sf_cnt, "bh": _sf_bh, "dist": _sf_dist,
-            "gh": _sf_gh, "all6": _sf_all6, "ge3": _sf_ge3, "ge4": _sf_ge4,
-            "cfg": (int(_sf_k), int(_sf_n), str(_sf_p), int(_W), int(_sf_back)),
+            "gh": _sf_gh, "all7": _sf_all7, "ge3": _sf_ge3, "ge4": _sf_ge4,
+            "cfg": (int(_sf_k), int(_sf_n), str(_sf_p), int(_W), int(_sf_back), side),
         }
     _sfr = st.session_state.get("fq_sys_res")
-    _sf_cfg_now = (int(_sf_k), int(_sf_n), str(_sf_p), int(_W), int(_sf_back))
+    _sf_cfg_now = (int(_sf_k), int(_sf_n), str(_sf_p), int(_W), int(_sf_back), side)
     if _sfr and _sfr.get("cfg") != _sf_cfg_now:
         _sfr = None
-        st.info("参数/对象期已改变：请重新点『🚀 计算分球位 + 整体1~6球 + 内测』；"
+        st.info("参数/对象期/方向已改变：请重新点『🚀 计算分球位 + 整体1~7球 + 内测』；"
                 "否则不会显示新参数下的结果。")
     if _sfr:
         _sfK, _sfN, _sfW = _sfr["K"], _sfr["N"], _sfr["W"]
-        st.caption(f"上次计算 {_sfr['ts']}｜对象期 {_sfr['target']}｜每球 {_sfK} 个｜"
+        st.caption(f"上次计算 {_sfr['ts']}｜方向 {_sfr.get('side', '升序')}｜"
+                   f"对象期 {_sfr['target']}｜每球 {_sfK} 个｜"
                    f"整体 {_sfN} 个｜窗口 {_sfW} 期")
         st.markdown("#### ① 单期：分球位系统")
         _sfrows = []
-        for b in range(1, 7):
+        for b in range(1, 8):
             _hit = None
             if _sfr["drawn"]:
-                _hit = int(_sfr["act6"][b - 1]) in _sfr["pb"][b]
+                _hit = int(_sfr["act7"][b - 1]) in _sfr["pb"][b]
             _sfrows.append({
                 "球位": f"第{b}球", "区间": f"{_P[b][0]}~{_P[b][1]}",
                 f"预测{_sfK}个": "、".join(f"{v:02d}" for v in sorted(_sfr["pb"][b])),
-                "实开": f"{_sfr['act6'][b - 1]:02d}" if _sfr["drawn"] else "未开奖",
+                "实开": f"{_sfr['act7'][b - 1]:02d}" if _sfr["drawn"] else "未开奖",
                 "命中": (("✅" if _hit else "❌") if _sfr["drawn"] else "—")})
         st.dataframe(pd.DataFrame(_sfrows), use_container_width=True, hide_index=True)
-        st.markdown("#### ② 单期：整体1~6球系统")
+        st.markdown("#### ② 单期：整体1~7球系统")
         _sfgp = sorted(_sfr["gp"])
-        st.success(f"{_sfr['target']} 期 · 整体1~6球 {_sfN} 个号：" +
+        st.success(f"{_sfr['target']} 期 · 整体1~7球 {_sfN} 个号：" +
                    "、".join(f"{v:02d}" for v in _sfgp))
         if _sfr["drawn"]:
-            _sfhits = sorted(set(_sfgp) & set(_sfr["act6"]))
-            st.info(f"1~6球实开：" + "、".join(f"{v:02d}" for v in sorted(_sfr["act6"])) +
+            _sfhits = sorted(set(_sfgp) & set(_sfr["act7"]))
+            st.info(f"1~7球实开：" + "、".join(f"{v:02d}" for v in sorted(_sfr["act7"])) +
                     f"　→　命中 {len(_sfhits)} 个" +
                     ("：" + "、".join(f"**{v:02d}**" for v in _sfhits) if _sfhits else ""))
         else:
             st.info("该期未开奖（预测）；开奖后按实际号核对。")
+        _sf_push_bs = st.multiselect(
+            "分拆推送球位（可只选部分球位）", list(range(1, 8)),
+            default=list(range(1, 8)), key="fq_sys_push_bs")
         _sfpush1, _sfpush2 = st.columns(2)
         with _sfpush1:
-            if st.button("📨 分球位推送看板（1~6球）", key="fq_sys_push_ball"):
+            if st.button("📨 分球位推送看板（1~7球）", key="fq_sys_push_ball"):
                 try:
-                    _sf_t = str(_sfr["target"])
-                    _sf_npush = 0
-                    for _b in range(1, 7):
-                        _nums_pb = "、".join(f"{v:02d}" for v in sorted(_sfr["pb"][_b]))
-                        _btxt = (f"频率预测·分球位\n"
-                                 f"对象期 {_sf_t}｜第{_b}球（{_P[_b][0]}~{_P[_b][1]}）｜"
-                                 f"窗口 {_sfr['W']} 期｜每球取 {_sfr['K']} 个\n"
-                                 f"预测：{_nums_pb}")
-                        if _sfr.get("drawn"):
-                            _act_b = int(_sfr["act6"][_b - 1])
-                            _btxt += (f"\n实开：{_act_b:02d} → "
-                                      + ("✅ 命中" if _act_b in _sfr["pb"][_b] else "❌ 未中"))
-                        _board_add("频率预测", f"{_sf_t} 分球位 第{_b}球", _btxt, target=_sf_t)
-                        _sf_npush += 1
-                    st.success(f"已按球位推送 {_sf_npush} 条到看板（来源：频率预测）")
+                    if not _sf_push_bs:
+                        st.warning("请先选择至少一个要推送的球位")
+                    else:
+                        _sf_t = str(_sfr["target"])
+                        _sf_side_p = _sfr.get("side", "升序")
+                        _sf_npush = 0
+                        for _b in _sf_push_bs:
+                            _nums_pb = "、".join(f"{v:02d}" for v in sorted(_sfr["pb"][_b]))
+                            _btxt = (f"频率预测·分球位\n"
+                                     f"对象期 {_sf_t}｜方向 {_sf_side_p}｜第{_b}球"
+                                     f"（{_P[_b][0]}~{_P[_b][1]}）｜"
+                                     f"窗口 {_sfr['W']} 期｜每球取 {_sfr['K']} 个\n"
+                                     f"预测：{_nums_pb}")
+                            if _sfr.get("drawn"):
+                                _act_b = int(_sfr["act7"][_b - 1])
+                                _btxt += (f"\n实开：{_act_b:02d} → "
+                                          + ("✅ 命中" if _act_b in _sfr["pb"][_b] else "❌ 未中"))
+                            _board_add("频率预测",
+                                       f"{_sf_t} {_sf_side_p} 分球位 第{_b}球",
+                                       _btxt, target=_sf_t)
+                            _sf_npush += 1
+                        st.success(f"已按球位推送 {_sf_npush} 条到看板（来源：频率预测）")
                 except Exception as e:
                     st.error(f"推送失败：{e}")
         with _sfpush2:
-            if st.button("📨 整体1~6球推送看板", key="fq_sys_push_global"):
+            if st.button("📨 整体1~7球推送看板", key="fq_sys_push_global"):
                 try:
                     _sf_t = str(_sfr["target"])
-                    _gtxt = (f"频率预测·整体1~6球\n对象期 {_sf_t}｜窗口 {_sfr['W']} 期｜"
+                    _sf_side_g = _sfr.get("side", "升序")
+                    _gtxt = (f"频率预测·整体1~7球\n对象期 {_sf_t}｜方向 {_sf_side_g}｜"
+                             f"窗口 {_sfr['W']} 期｜"
                              f"取 {_sfr['N']} 个号\n预测："
                              + "、".join(f"{v:02d}" for v in sorted(_sfr["gp"])))
                     if _sfr.get("drawn"):
-                        _hits = sorted(set(_sfr["gp"]) & set(_sfr["act6"]))
-                        _gtxt += ("\n1~6球实开："
-                                  + "、".join(f"{v:02d}" for v in sorted(_sfr["act6"]))
+                        _hits = sorted(set(_sfr["gp"]) & set(_sfr["act7"]))
+                        _gtxt += ("\n1~7球实开："
+                                  + "、".join(f"{v:02d}" for v in sorted(_sfr["act7"]))
                                   + f" → 命中 {len(_hits)} 个")
-                    _board_add("频率预测", f"{_sf_t} 整体1~6球", _gtxt, target=_sf_t)
-                    st.success("已推送整体1~6球到看板（来源：频率预测）")
+                    _board_add("频率预测",
+                               f"{_sf_t} {_sf_side_g} 整体1~7球",
+                               _gtxt, target=_sf_t)
+                    st.success("已推送整体1~7球到看板（来源：频率预测）")
                 except Exception as e:
                     st.error(f"推送失败：{e}")
         st.markdown("#### ③ 内测：分球位系统（走步）")
@@ -10049,31 +10057,31 @@ def render_freq_page():
                  "命中/期数": f"{_sfr['bh'][b]}/{_sfn}",
                  "命中率": f"{_sfr['bh'][b] / _sfn * 100:.1f}%",
                  "随机参考": f"{_sfK / (_P[b][1] - _P[b][0] + 1) * 100:.1f}%"}
-                for b in range(1, 7)])
+                for b in range(1, 8)])
             st.dataframe(_sfbt, use_container_width=True, hide_index=True)
             _sfavg = sum(_sfr["bh"].values()) / _sfn
-            st.caption(f"内测 {_sfn} 期（窗口 {_sfW} 期，走步）｜六球平均命中 "
-                       f"{_sfavg:.2f}/6｜六球全中 {_sfr['all6']} 期 "
-                       f"({_sfr['all6'] / _sfn * 100:.1f}%)｜每期命中球数分布：" +
+            st.caption(f"内测 {_sfn} 期（窗口 {_sfW} 期，走步）｜七球平均命中 "
+                       f"{_sfavg:.2f}/7｜七球全中 {_sfr['all7']} 期 "
+                       f"({_sfr['all7'] / _sfn * 100:.1f}%)｜每期命中球数分布：" +
                        "、".join(f"{h}个:{c}" for h, c in _sfr["dist"].items() if c))
-            st.markdown("#### ④ 内测：整体1~6球系统（走步）")
+            st.markdown("#### ④ 内测：整体1~7球系统（走步）")
             _gavg = sum(h * c for h, c in _sfr["gh"].items()) / _sfn
             from math import comb as _cmb
-            _tt = _cmb(49, 6)
-            _th_avg = 6 * _sfN / 49
-            _th_ge3 = sum(_cmb(_sfN, k) * _cmb(49 - _sfN, 6 - k)
-                          for k in range(3, 7)) / _tt * 100
-            _th_ge4 = sum(_cmb(_sfN, k) * _cmb(49 - _sfN, 6 - k)
-                          for k in range(4, 7)) / _tt * 100
+            _tt = _cmb(49, 7)
+            _th_avg = 7 * _sfN / 49
+            _th_ge3 = sum(_cmb(_sfN, k) * _cmb(49 - _sfN, 7 - k)
+                          for k in range(3, 8)) / _tt * 100
+            _th_ge4 = sum(_cmb(_sfN, k) * _cmb(49 - _sfN, 7 - k)
+                          for k in range(4, 8)) / _tt * 100
             st.dataframe(pd.DataFrame([{
                 "整体取号": _sfN, "内测期数": _sfn,
-                "平均命中(1~6球)": f"{_gavg:.2f}/6",
+                "平均命中(1~7球)": f"{_gavg:.2f}/7",
                 "≥3个比例": f"{_sfr['ge3'] / _sfn * 100:.1f}%",
                 "≥4个比例": f"{_sfr['ge4'] / _sfn * 100:.1f}%",
-                "理论随机": f"平均 {_th_avg:.2f}/6｜≥3 {_th_ge3:.1f}%｜"
+                "理论随机": f"平均 {_th_avg:.2f}/7｜≥3 {_th_ge3:.1f}%｜"
                             f"≥4 {_th_ge4:.1f}%"}]), use_container_width=True,
                 hide_index=True)
-            st.caption("整体1~6球命中数分布：" +
+            st.caption("整体1~7球命中数分布：" +
                        "、".join(f"{h}个:{c}" for h, c in _sfr["gh"].items() if c))
         else:
             st.warning("内测有效期为 0：请增大内测期数或减小窗口")
@@ -10107,8 +10115,8 @@ def render_freq_page():
 
         # ---- 单期预测：打印 / 保存 / 推送 ----
         _nums_s = "、".join(f"{v:02d}" for v in sorted(_po))
-        _ptxt = (f"{_one} 期 · 单期预测（{_No} 个号）\n"
-                 f"统计窗口 {_W} 期｜样本 {_tail[0][0]} ~ {_tail[-1][0]}\n\n"
+        _ptxt = (f"{_one} 期 · 单期预测（1~7球，{_No} 个号）\n"
+                 f"方向 {side}｜统计窗口 {_W} 期｜样本 {_tail[0][0]} ~ {_tail[-1][0]}\n\n"
                  f"推荐：{_nums_s}\n"
                  f"选号（{_No} 个号）：{_nums_s}\n")
         if _io < len(_seq):
@@ -10128,8 +10136,8 @@ def render_freq_page():
                   "line-height:1.9;margin:10px 0;}"
                   "@media print{@page{size:A4;margin:10mm;}}"
                   "</style></head><body>"
-                  f"<h2>{_one} 期 · 单期预测（{_No} 个号）</h2>"
-                  f"<div class='meta'>统计窗口 {_W} 期｜样本 "
+                  f"<h2>{_one} 期 · 单期预测（1~7球，{_No} 个号）</h2>"
+                  f"<div class='meta'>方向 {side}｜统计窗口 {_W} 期｜样本 "
                   f"{_tail[0][0]} ~ {_tail[-1][0]}</div>"
                   f"<div class='nums'>{_nums_s}</div>"
                   + ("<div class='meta'>该期实际开出："
@@ -10141,16 +10149,16 @@ def render_freq_page():
         _pc1, _pc2, _pc3 = st.columns(3)
         with _pc1:
             st.download_button("🖨 打印（HTML）", _phtml.encode("utf-8"),
-                               file_name=f"单期预测_{_one}.html",
+                               file_name=f"单期预测_{_one}_{side}.html",
                                mime="text/html", key="fq_one_print")
         with _pc2:
             st.download_button("💾 保存（TXT）", _ptxt.encode("utf-8-sig"),
-                               file_name=f"单期预测_{_one}.txt",
+                               file_name=f"单期预测_{_one}_{side}.txt",
                                mime="text/plain", key="fq_one_save")
         with _pc3:
             if st.button("📨 推送看板", key="fq_one_push"):
                 try:
-                    _board_add("频率预测", f"{_one} 单期{_No}码", _ptxt)
+                    _board_add("频率预测", f"{_one} {side} 单期{_No}码", _ptxt)
                     st.success("已推送到汇总看板")
                 except Exception as e:
                     st.error(f"推送失败：{e}")
@@ -10178,7 +10186,7 @@ def render_freq_page():
     # 5 个窗口的共识（每个窗口各取前 5，统计出现次数）
     _WINS = [100, 200, 300, 500, 1000]
     _cons = {}
-    for b in range(1, 7):
+    for b in range(1, 8):
         lo, hi = _P[b]
         cc = _Cf()
         for w in _WINS:
@@ -10202,7 +10210,7 @@ def render_freq_page():
                "逐期结果看下面「回测这套方法」或「分球位系统」区间。")
 
     with st.expander("📊 各球号频次明细", expanded=False):
-        for b in range(1, 7):
+        for b in range(1, 8):
             lo, hi = _P[b]
             c = _Cf(x[1][b - 1] for x in _tail)
             lovec = sorted(((v, c.get(v, 0)) for v in range(lo, hi + 1)),
@@ -10235,7 +10243,7 @@ def render_freq_page():
             if _i1 > _i2:
                 _i1, _i2 = _i2, _i1
             _lo = max(_i1, int(_W))
-            _hits = {b: {5: 0, 8: 0, 10: 0} for b in range(1, 7)}
+            _hits = {b: {5: 0, 8: 0, 10: 0} for b in range(1, 8)}
             _detail = []
             _cnt = 0
             with st.spinner("回测中…"):
@@ -10244,7 +10252,7 @@ def render_freq_page():
                     if len(win) < 20:
                         continue
                     _cnt += 1
-                    for b in range(1, 7):
+                    for b in range(1, 8):
                         lo, hi = _P[b]
                         c = _Cf(x[1][b - 1] for x in win)
                         order = sorted(range(lo, hi + 1),
@@ -10268,7 +10276,7 @@ def render_freq_page():
                            "取5个": f"{_hits[b][5]/_cnt*100:.1f}%",
                            "取8个": f"{_hits[b][8]/_cnt*100:.1f}%",
                            "取10个": f"{_hits[b][10]/_cnt*100:.1f}%"}
-                          for b in range(1, 7)]
+                          for b in range(1, 8)]
                 st.dataframe(_pdb.DataFrame(_rowsb),
                              use_container_width=True, hide_index=True)
                 st.caption(f"回测 {_cnt} 期（{_pers[_lo]} ~ "
@@ -10306,14 +10314,14 @@ def render_freq_page():
             _i1 = _pn.index(_bs2); _i2 = _pn.index(_be2)
             if _i1 > _i2: _i1, _i2 = _i2, _i1
             _i1 = max(_i1, 1000)
-            _hb = {b: 0 for b in range(1, 7)}
+            _hb = {b: 0 for b in range(1, 8)}
             _det = []
             _tot2 = 0
             for i in range(_i1, _i2 + 1):
                 _tot2 += 1
                 _row = {"期号": _pn[i]}
                 _n = 0
-                for b in range(1, 7):
+                for b in range(1, 8):
                     lo, hi = _P[b]
                     cc = _Cf()
                     for w in (100, 200, 300, 500, 1000):
@@ -10335,7 +10343,7 @@ def render_freq_page():
                 _r1 = [{"球位": f"第{b}球",
                         "命中": f"{_hb[b]}/{_tot2}",
                         "命中率": f"{_hb[b]/_tot2*100:.1f}%"}
-                       for b in range(1, 7)]
+                       for b in range(1, 8)]
                 st.dataframe(_pdc.DataFrame(_r1), use_container_width=True,
                              hide_index=True)
                 _dd = _pdc.DataFrame(_det[-60:])
@@ -10350,8 +10358,8 @@ def render_freq_page():
                 except Exception:
                     st.dataframe(_dd, use_container_width=True, hide_index=True)
                 st.caption(f"回测 {_tot2} 期｜合计 "
-                           f"{sum(_hb.values())}/{_tot2*6} = "
-                           f"{sum(_hb.values())/(_tot2*6)*100:.1f}%")
+                           f"{sum(_hb.values())}/{_tot2*7} = "
+                           f"{sum(_hb.values())/(_tot2*7)*100:.1f}%")
 
     # ===== 全局逐期回测（不分球位，默认 39 码）=====
     with st.expander("🎯 全局逐期回测（不分球位，默认 39 码）", expanded=True):
@@ -10414,7 +10422,7 @@ def render_freq_page():
                                  hide_index=True, height=360)
 
     # 打印 / 保存
-    _txt = f"频率预测　窗口 {_W} 期　{_tail[0][0]} ~ {_tail[-1][0]}\n\n"
+    _txt = f"频率预测　方向 {side}　窗口 {_W} 期　{_tail[0][0]} ~ {_tail[-1][0]}\n\n"
     for d in _data:
         _txt += (f"{d['球位']}（{d['区间']}）\n"
                  f"  5个 ：{d['5个']}\n  8个 ：{d['8个']}\n"
@@ -10428,18 +10436,18 @@ def render_freq_page():
              "th{background:#eee;}"
              "@media print{@page{size:A4;margin:10mm;}}"
              "</style></head><body>"
-             f"<h2>频率预测 · 窗口 {_W} 期</h2>"
+             f"<h2>频率预测（1~7球）· 方向 {side} · 窗口 {_W} 期</h2>"
              f"<div style='font-size:12.5px;'>样本：{_tail[0][0]} ~ "
              f"{_tail[-1][0]}（{len(_tail)} 期）</div>"
              + _df.to_html(index=False) + "</body></html>")
     c1, c2, c3 = st.columns(3)
     with c1:
         st.download_button("🖨 打印（HTML）", _html.encode("utf-8"),
-                           file_name=f"频率预测_{_tail[-1][0]}.html",
+                           file_name=f"频率预测_{_tail[-1][0]}_{side}.html",
                            mime="text/html", key="fq_print")
     with c2:
         st.download_button("💾 保存（TXT）", _txt.encode("utf-8-sig"),
-                           file_name=f"频率预测_{_tail[-1][0]}.txt",
+                           file_name=f"频率预测_{_tail[-1][0]}_{side}.txt",
                            mime="text/plain", key="fq_save")
     with c3:
         if st.button("📨 推送看板", key="fq_push"):
@@ -10450,7 +10458,7 @@ def render_freq_page():
                     _fq_t = str(int(_fq_b) + 1)
                 except Exception:
                     _fq_t = _fq_b
-                _board_add("频率预测", f"{_fq_t} 1~6球", _txt,
+                _board_add("频率预测", f"{_fq_t} {side} 1~7球", _txt,
                            target=_fq_t, base=_fq_b)
                 st.success("已推送到汇总看板")
             except Exception as e:
@@ -14783,6 +14791,9 @@ def _uni_pattern_kills(data_use, ball, pool, kr=0, ka=0):
     return killed
 
 
+_ZOD_DE_CACHE = {}
+
+
 @st.cache_data(show_spinner=False, ttl=900)
 def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
                  per_ball_n=0, use_n10=True, pattern_kill=0,
@@ -14803,8 +14814,21 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
     amap = _load_attr_map() or {}
     try:
         import lab_page as _lp
-        zodiac = {r[0]: list(r[1:8]) for r in
-                  (_lp._load_zodiac({"load_excel_data": load_excel_data}) or [])}
+        if side == "按序":
+            # 按序：各球位的生肖/生肖类属性按“该球位实际号码”的生肖（不是升序第N位）
+            zk = ("按序", periods[0] if periods else "", periods[-1] if periods else "",
+                  len(periods))
+            if zk not in _ZOD_DE_CACHE:
+                try:
+                    _dde, _zde, _rde = _lp._fusion_data_for(
+                        {"load_excel_data": load_excel_data}, "按序")
+                    _ZOD_DE_CACHE[zk] = {str(p): list(v) for p, v in (_zde or {}).items()}
+                except Exception:
+                    _ZOD_DE_CACHE[zk] = {}
+            zodiac = _ZOD_DE_CACHE[zk]
+        else:
+            zodiac = {r[0]: list(r[1:8]) for r in
+                      (_lp._load_zodiac({"load_excel_data": load_excel_data}) or [])}
         zattrs = _lp._load_zodiac_attrs({"load_excel_data": load_excel_data}) or {}
     except Exception:
         zodiac, zattrs = {}, {}
@@ -14824,6 +14848,8 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
 
     _UNI_P = {1: (1, 24), 2: (2, 32), 3: (5, 39),
               4: (9, 43), 5: (15, 47), 6: (22, 49), 7: (1, 49)}
+    # 按序每个球位都可能出 1~49 任意号，融合取号池也用 1~49
+    _FX_R = ({b: (1, 49) for b in range(1, 8)} if side == "按序" else _UNI_P)
     out = {"side": side, "base": base_period, "target": target,
            "basis": basis,
            "per_ball_n": (per_ball_n if per_ball_n == "AUTO"
@@ -14837,17 +14863,17 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
         _votes = Counter()
         try:
             mats = _fx_matrices(data_use, b, amap, zodiac, zattrs)
-            fuse, _v1, _ = _fx_fuse_picks(data_use, b, 1, 10, mats, ranges=_UNI_P)
+            fuse, _v1, _ = _fx_fuse_picks(data_use, b, 1, 10, mats, ranges=_FX_R)
             _votes.update(_v1)
             fuse2, fuse3, fuse4 = [], [], []
             if basis in ("F12", "F123", "F1234"):
-                fuse2, _v2, _ = _fx_fuse_picks(data_use, b, 2, 10, mats, ranges=_UNI_P)
+                fuse2, _v2, _ = _fx_fuse_picks(data_use, b, 2, 10, mats, ranges=_FX_R)
                 _votes.update(_v2)
             if basis in ("F123", "F1234"):
-                fuse3, _v3, _ = _fx_fuse_picks(data_use, b, 3, 10, mats, ranges=_UNI_P)
+                fuse3, _v3, _ = _fx_fuse_picks(data_use, b, 3, 10, mats, ranges=_FX_R)
                 _votes.update(_v3)
             if basis == "F1234":
-                fuse4, _v4, _ = _fx_fuse_picks(data_use, b, 4, 10, mats, ranges=_UNI_P)
+                fuse4, _v4, _ = _fx_fuse_picks(data_use, b, 4, 10, mats, ranges=_FX_R)
                 _votes.update(_v4)
         except Exception:
             fuse, fuse2, fuse3, fuse4 = [], [], [], []
@@ -19994,7 +20020,7 @@ def _ten_report_text(res, ball, r):
     lo, hi = r["pool"]
     sets, votes, km = r["sets"], r["votes"], r["kmap"]
     lines = ["【十套公式交集】",
-             f"对象期：{res['target']}　基准期：{res['base']}　方向：升序",
+             f"对象期：{res['target']}　基准期：{res['base']}　方向：{res.get('side', '升序')}",
              f"球位：第{ball}球　号码池：{lo}-{hi}　取号模式：{res['mode_label']}　"
              f"达标线：≥{res['target_pct']}%",
              f"回测期数：{res['n_back']}　计算时间：{res['ts']}", "",
@@ -20039,11 +20065,11 @@ def render_ten_formula(df_data):
     import lab_page as _lp_ten
     st.title("🧮 十套公式交集")
     st.caption("10 套不同公式，每套在每个球位各取 8-10 个号 → 按「被几套选中」（相交次数）从高到低排序；"
-               "每套都有单独回测；每个球位可单独打印、保存。方向：升序。")
+               "每套都有单独回测；每个球位可单独打印、保存。方向：升序 / 按序（可切换）。")
     with st.expander("📖 公式说明 & 内测口径（点击展开）", expanded=False):
         st.markdown(
-            "**10 套公式**（每套只用目标期之前的数据；号码池：第1球1-24、第2球2-32、第3球5-39、"
-            "第4球9-43、第5球15-47、第6球22-49、第7球1-49）：\n"
+            "**10 套公式**（每套只用目标期之前的数据；号码池：升序第1球1-24、第2球2-32、第3球5-39、"
+            "第4球9-43、第5球15-47、第6球22-49、第7球1-49；按序各球位均为1-49）：\n"
             "1. 位置先验(全历史)：该球位历史上出现次数最多的 k 个号\n"
             "2. 位置先验(2002+)：49 号时代（2002 起）出现次数最多的 k 个号\n"
             "3. 最近100期频率：最近 100 期该球位出现最多的 k 个号\n"
@@ -20062,7 +20088,10 @@ def render_ten_formula(df_data):
             "- 自动达标：先在近 N 期回测里找出每套公式达到达标线（60% 或 70%）所需的最少号数（至少 8 个），"
             "再按这个号数预测；号数超过 10 时会在表里标出。自动达标是同一回测窗口内校准，属于内测口径；\n"
             "**注意**：8-10 个号要 60~70% 本数据做不到，想过内测只能用自动达标（号数会放宽）。")
-    data = _uni_rows_data("升序")[1]
+    side = st.radio("方向", ["升序", "按序"], horizontal=True, key="ten_side",
+                    help="升序=号码从小到大排序后的第N球；按序=开奖顺序第N球。两者第N球不是同一个号，"
+                         "号码池也不同（升序用经验窄池，按序各球位1-49）。")
+    data = _uni_rows_data(side)[1]
     per = [p for p, _ in data]
     zod = {r[0]: r[1:8] for r in
            (_lp_ten._load_zodiac({"load_excel_data": load_excel_data}) or [])}
@@ -20106,14 +20135,14 @@ def render_ten_formula(df_data):
                 auto = mode.startswith("自动")
                 mode_label = ("自动达标（≥%d%%，至少8个，号数按回测放宽）" % target_pct) if auto \
                     else ("固定 %d 个/套" % int(kk))
-                res = {"target": tlabel, "target_idx": tidx, "base": base,
+                res = {"target": tlabel, "target_idx": tidx, "base": base, "side": side,
                        "k": int(kk), "target_pct": int(target_pct), "n_back": int(n_back),
                        "mode_label": mode_label, "auto": auto,
                        "balls": list(balls), "rows": {},
                        "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
                 with st.spinner("正在计算十套公式 + 逐套回测…"):
                     for b in balls:
-                        B = _ten_build("升序", b, data, zod)
+                        B = _ten_build(side, b, data, zod)
                         rt = _ten_rank_table(B, int(n_back))
                         need_k = {m: _ten_min_k(rt["ranks"][m], target_pct / 100.0)
                                   for m in _TEN_METHODS}
@@ -20137,7 +20166,7 @@ def render_ten_formula(df_data):
         st.info("请选择期数、球位、取号模式、达标线，然后点『🚀 计算』。")
         return
     drawn = res["target_idx"] < len(per)
-    st.markdown(f"### 对象期 **{res['target']}**（基准期 {res['base']}）· 升序 · {res['mode_label']}")
+    st.markdown(f"### 对象期 **{res['target']}**（基准期 {res['base']}）· {res.get('side', '升序')} · {res['mode_label']}")
     st.caption(f"计算时间 {res['ts']}｜相交次数 = 被几套公式选中（满分 10）｜"
                f"内测达标线 ≥{res['target_pct']}%（回测近 {res['n_back']} 期）｜"
                + ("本期已开奖：实际号用 ★ 标出" if drawn else "本期未开奖（预测）"))
@@ -20150,7 +20179,7 @@ def render_ten_formula(df_data):
                 for _b9 in res["balls"]:
                     _r9 = res["rows"][str(_b9)]
                     _t9 = _ten_report_text(res, _b9, _r9)
-                    _board_add("十套公式交集", f"{res['target']} 第{_b9}球", _t9,
+                    _board_add("十套公式交集", f"{res['target']} {res.get('side', '升序')} 第{_b9}球", _t9,
                                target=res["target"], base=res["base"])
                     _tn9 += 1
                 st.success(f"已按球位推送 {_tn9} 条到看板（来源：十套公式交集）")
@@ -20174,7 +20203,7 @@ def render_ten_formula(df_data):
                     if _r9["actual"] is not None:
                         _l9.append(f"　实开 {_r9['actual']:02d}（相交 "
                                    f"{_v9.get(_r9['actual'], 0)} 次）")
-                _board_add("十套公式交集", f"{res['target']} 1~7球",
+                _board_add("十套公式交集", f"{res['target']} {res.get('side', '升序')} 1~7球",
                            "\n".join(_l9), target=res["target"], base=res["base"])
                 st.success("已推送整体到看板（来源：十套公式交集）")
             except Exception as _e9:
@@ -20257,7 +20286,7 @@ def render_ten_formula(df_data):
                     st.dataframe(dfd, use_container_width=True, hide_index=True, height=320)
                     st.download_button("💾 下载逐期回测明细 CSV",
                                        dfd.to_csv(index=False).encode("utf-8-sig"),
-                                       file_name=f"十套公式回测_第{b}球_{res['target']}.csv",
+                                       file_name=f"十套公式回测_第{b}球_{res['target']}_{res.get('side', '升序')}.csv",
                                        mime="text/csv", key=f"ten_csv_{b}")
             else:
                 st.caption("历史样本不足，暂无逐套回测")
@@ -20267,7 +20296,7 @@ def render_ten_formula(df_data):
                 _print_any_text(txt, label=f"🖨 打印第{b}球")
             with cd:
                 st.download_button(f"💾 保存第{b}球（TXT）", txt.encode("utf-8-sig"),
-                                   file_name=f"十套公式_第{b}球_{res['target']}.txt",
+                                   file_name=f"十套公式_第{b}球_{res['target']}_{res.get('side', '升序')}.txt",
                                    mime="text/plain", key=f"ten_dl_{b}")
             with st.expander("📄 查看/复制文本报告", expanded=False):
                 st.code(txt, language=None)
