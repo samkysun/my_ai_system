@@ -3483,34 +3483,27 @@ def _fusion_data_for(loader, tbl):
     zodiac = {r[0]: r[1:8] for r in _load_zodiac(loader)}
     if tbl != "按序" or not data:
         return data, zodiac, FUSION_RANGES
+    # 按序统一用「按序全套.csv」：号码与其每球位生肖列（与多维/预测等按序口径一致）
     try:
-        rows = loader["load_excel_data"]("_index.csv", None) or []
+        rows = loader["load_excel_data"]("按序全套.csv", None) or []
     except Exception:
         return data, zodiac, FUSION_RANGES
-    up_by, de_by = {}, {}
-    for r in rows[1:]:
-        if len(r) < 15 or not str(r[0]).strip():
-            continue
+    data_de, zod_de = [], {}
+    for r in rows[2:]:
         try:
-            u = [int(x) for x in r[1:8]]
-            d = [int(x) for x in r[8:15]]
+            p = (f"{str(r[213]).strip()}{str(r[0]).strip()}"
+                 f"{str(r[1]).strip()}{str(r[2]).strip()}")
+            d = [int(str(r[3 + i * 30]).strip()) * 10
+                 + int(str(r[4 + i * 30]).strip()) for i in range(7)]
+            zs = [str(r[6 + i * 30]).strip() for i in range(7)]
         except Exception:
             continue
-        if min(d) < 1:
-            continue
-        p = str(r[0]).strip()
-        up_by[p] = u
-        de_by[p] = d
-    if not de_by:
+        if all(1 <= x <= 49 for x in d):
+            data_de.append((p, d))
+            zod_de[p] = zs
+    if not data_de:
         return data, zodiac, FUSION_RANGES
-    data_de = [(p, de_by[p]) for p, _ in data if p in de_by]
-    zod_de = {}
-    for p, u in up_by.items():
-        zr = zodiac.get(p)
-        if not zr or p not in de_by:
-            continue
-        pos = {n: i for i, n in enumerate(u)}
-        zod_de[p] = [zr[pos[n]] if n in pos else "" for n in de_by[p]]
+    data_de.sort(key=lambda z: z[0])
     return data_de, zod_de, FUSION_RANGES_DE
 
 
