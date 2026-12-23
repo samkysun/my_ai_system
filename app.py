@@ -18114,7 +18114,15 @@ def render_fusion_multi(df_data):
                       "号数": len(r["号码"]),
                       "实际": f"{r['实际']:02d}" if r["实际"] else "—",
                       "命中": ("✅" if r["命中"] else "❌") if r["命中"] is not None else "—"})
-    st.dataframe(pd.DataFrame(_rows), use_container_width=True, hide_index=True)
+    _fm2_df = pd.DataFrame(_rows)
+    try:
+        _fm2_sty = _fm2_df.style.map(
+            lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                       if v == "✅" else ""),
+            subset=["命中"])
+        st.dataframe(_fm2_sty, use_container_width=True, hide_index=True)
+    except Exception:
+        st.dataframe(_fm2_df, use_container_width=True, hide_index=True)
     _lines = [f"属性融合Ⅱ·多尺度衍生｜{side}｜基准 {base} → 目标 {tgt}｜"
               f"联动 d=1+2（0.6/0.4）｜联合概率Top{int(fn)}" + ("∪支持度≥11" if _hs else "")]
     for r in _res:
@@ -20311,7 +20319,16 @@ def render_ten_formula(df_data):
                 st.dataframe(thr, use_container_width=True, hide_index=True)
                 with st.expander("📜 逐期回测明细（每套公式每期命中 ✓）", expanded=False):
                     dfd = pd.DataFrame(rates["detail"])
-                    st.dataframe(dfd, use_container_width=True, hide_index=True, height=320)
+                    try:
+                        _ten_sty = dfd.style.map(
+                            lambda v: ("background-color:#d4f8d4;color:#0a6b2d;font-weight:bold"
+                                       if v == "✓" else ""),
+                            subset=[_TEN_SHORT[m] for m in _TEN_METHODS])
+                        st.dataframe(_ten_sty, use_container_width=True,
+                                     hide_index=True, height=320)
+                    except Exception:
+                        st.dataframe(dfd, use_container_width=True,
+                                     hide_index=True, height=320)
                     st.download_button("💾 下载逐期回测明细 CSV",
                                        dfd.to_csv(index=False).encode("utf-8-sig"),
                                        file_name=f"十套公式回测_第{b}球_{res['target']}_{res.get('side', '升序')}.csv",
