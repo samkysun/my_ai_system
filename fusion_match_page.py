@@ -141,6 +141,11 @@ def board_table_text(bt, target, side):
     return "\n".join(lines)
 
 
+def _common_numbers(result, a):
+    sets = [{n for n, _, _ in result[a][b]} for b in range(1, 7)]
+    return sorted(set.intersection(*sets)) if sets else []
+
+
 def _result_text(up, de, result, min_sup, max_sup, use_ranges):
     lines = [f"升序×按序配对　支持度 {min_sup}~{max_sup}"
              + ("　剔除升序区间外" if use_ranges else ""),
@@ -156,6 +161,10 @@ def _result_text(up, de, result, min_sup, max_sup, use_ranges):
                 txt = "无"
             lines.append(f"  升{a}：按{b}：{txt}")
         lines.append("")
+    lines.append("六组共有交集数字（按1~按6都出现）")
+    for a in range(1, 7):
+        cm = _common_numbers(result, a)
+        lines.append(f"升{a}：" + ("、".join(f"{n:02d}" for n in cm) if cm else "无"))
     return "\n".join(lines)
 
 
@@ -352,6 +361,14 @@ def render(board_loader=None):
                 else:
                     txt = "无"
                 st.markdown(f"**升{a}：按{b}**：{txt}")
+        st.divider()
+        st.markdown("### 六组共有交集数字（按1~按6都出现）")
+        for a in range(1, 7):
+            cm = _common_numbers(saved["res"], a)
+            st.markdown(f"**升{a}**："
+                        + ("、".join(f"{n:02d}" for n in cm) if cm
+                           else "无")
+                        + (f"（{len(cm)}个）" if cm else ""))
         st.caption("括号内：升序支持度 / 按序支持度。")
         _ptxt = _result_text(saved["up"], saved["de"], saved["res"],
                              saved["min"], saved["max"], saved["range"])
