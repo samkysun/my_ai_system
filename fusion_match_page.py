@@ -219,7 +219,7 @@ def _result_text(up, de, result, min_sup, max_sup, use_ranges):
 def _bt_table_text(pd, target, side):
     base = pd.get("base", "")
     sdata = pd.get(side) or {}
-    lines = [f"属性融合 · 7 球全自动核算　预测 {target} 期"
+    lines = [f"属性融合1（原版）· 1~6 球全自动核算　预测 {target} 期"
              f"（基准 {base}｜{side}｜每球取 20 个）"]
     for b in range(1, 7):
         d = sdata.get(b) or sdata.get(str(b)) or {}
@@ -306,10 +306,10 @@ def _inline_print(html_text, key="fm_match_print"):
 
 def render(board_loader=None, data_loader=None):
     st.title("🔗 属性融合1（原版）· 升序 × 按序 球位配对")
-    st.caption("优先读取看板中「属性融合」（原版）已推送的升序/按序两套结果；"
-               "也可手动粘贴两表。页面按 升1~升6 × 按1~按6 取交集。"
-               "两边号码都要达到支持度范围；默认保留推荐10~15次，"
-               "并剔除升序球位区间外的号码。")
+    st.caption("可直接在下方「逐期回测」选择期号：系统自动提取属性融合1（原版）"
+               "该期的升序/按序两套结果并配对，不必先去属性融合页，也不必提取看板资料。"
+               "上方仍保留看板/手动输入作为可选。页面按升1~升6 × 按1~按6 取交集，"
+               "两边号码需达到支持度范围，默认保留推荐10~15次，并剔除升序球位区间外号码。")
 
     with st.expander("📘 口径说明", expanded=False):
         st.markdown("""
@@ -504,11 +504,66 @@ def render(board_loader=None, data_loader=None):
                 key="fm_match_print_dl", use_container_width=True)
         _inline_print(_phtml)
 
-    # ---------------- 逐期回测：自动提取属性融合1原版结果 ----------------
+    # ---------------- 逐期回测：按期号自动提取属性融合1原版结果 ----------------
     st.divider()
-    st.markdown("## 📊 逐期回测（自动提取属性融合1原版结果）")
-    st.caption("选择回测期数后，系统自动用属性融合1（原版，d=1、18属性、联合概率+高支持兜底）"
-               "算出最近 N 期的升序/按序推荐，再做 6×6 配对；不是属性融合Ⅱ。")
+    st.markdown("## 📅 逐期回测（选择期号，自动提取属性融合1升序/按序）")
+    st.caption("不用先去「属性融合」页计算，也不用推送或提取看板资料。"
+               "选择期号后，系统自动用属性融合1（原版，d=1、18属性、联合概率+高支持兜底）"
+               "提取该期升序/按序两套结果，再做 6×6 配对；不是属性融合Ⅱ。")
+    if data_loader is None:
+        st.error("当前页面没有数据接口，无法按期号自动提取。")
+        _bt_periods = []
+    else:
+        try:
+            _bt_periods = _fbe.available_periods(data_loader, "升序")
+        except Exception as _e_ap:
+            st.error(f"读取期号列表失败：{type(_e_ap).__name__}: {_e_ap}")
+            _bt_periods = []
+    _single_opts = list(reversed(_bt_periods[-800:]))
+    _single = st.selectbox(
+        "期号（属性融合·原版）", _single_opts,
+        index=None, placeholder="选择期号（自动提取该期升序/按序并配对）",
+        key="fm_bt_single_period")
+    if _single and data_loader is not None:
+        _s_sig = str(st.session_state.get("_data_sig") or "")
+        _s_key = (str(_single), int(min_sup), int(max_sup),
+                  bool(use_ranges), _s_sig)
+        _s_cache = st.session_state.get("fm_bt_single_cache")
+        if not isinstance(_s_cache, dict):
+            _s_cache = {}
+        if _s_key not in _s_cache:
+            try:
+                with st.spinner(f"正在提取 {_single} 期升序/按序并配对…"):
+                    _s_cache[_s_key] = _fbe.run(
+                        data_loader, 1, int(min_sup), int(max_sup),
+                        bool(use_ranges), target_period=str(_single))
+                st.session_state["fm_bt_single_cache"] = _s_cache
+            except Exception as _e_sp:
+                st.error(f"单期提取失败：{type(_e_sp).__name__}: {_e_sp}")
+                _s_cache = None
+        _sres = (_s_cache.get(_s_key) if isinstance(_s_cache, dict) else None)
+        if _sres:
+            _sp = _sres["per_period"].get(str(_single)) or {}
+            st.success(f"已自动提取属性融合1两套结果：{_single} 期"
+                       f"（基准 {_sp.get('base', '')}）——无需看板资料。")
+            _sp_rows = []
+            for a in range(1, 7):
+                _sp_rows.append({
+                    "球位": f"升{a}",
+                    "实际": f"{int((_sp.get('actual') or {}).get(str(a), 0)):02d}",
+                    "出现组数": (_sp.get("freq") or {}).get(str(a), 0),
+                    "至少1组": "✅" if (_sp.get("hit_any") or {}).get(str(a))
+                    else "❌",
+                })
+            st.dataframe(_sp_rows, use_container_width=True, hide_index=True)
+            with st.expander("查看该期：属性融合1升序推荐表", expanded=False):
+                st.code(_bt_table_text(_sp, str(_single), "升序"), language=None)
+            with st.expander("查看该期：属性融合1按序推荐表", expanded=False):
+                st.code(_bt_table_text(_sp, str(_single), "按序"), language=None)
+            with st.expander("查看该期：6×6交集与六组共有", expanded=True):
+                st.code(_bt_intersection_text(_sp), language=None)
+
+    st.markdown("### 批量汇总回测（可选）")
     _bt_n = st.selectbox(
         "回测期数（自动提取最近N期）", [10, 20, 50, 100],
         index=None, placeholder="请选择回测期数", key="fm_bt_n")
