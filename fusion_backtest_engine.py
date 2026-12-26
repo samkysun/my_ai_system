@@ -45,6 +45,60 @@ def available_periods(data_loader, side="升序"):
     return out
 
 
+def sources_for_period(data_loader, pair_result, target_period, freq_w=300,
+                       freq_k=8, uni_compute=None):
+    """提取指定期的 配对并集 / 频率预测(各球位) / 单球推演(各球位)。
+
+    pair_result 是 run(..., target_period=target_period) 的结果。
+    单球推演由调用方传入 app 的 _uni_compute，确保使用属性融合1原版口径。
+    """
+    if uni_compute is None:
+        raise ValueError("缺少单球推演计算接口")
+    target_period = str(target_period)
+    sides, _ = _load_sides(data_loader)
+    data_up = sides["升序"]["data"]
+    idx_up = sides["升序"]["index"]
+    if target_period not in idx_up:
+        raise ValueError(f"升序数据里没有 {target_period} 期")
+    ti = idx_up[target_period]
+    base_period = data_up[ti - 1][0]
+    lo_hi = sides["升序"]["ranges"]
+    pd = (pair_result.get("per_period") or {}).get(target_period) or {}
+
+    pair_sets, freq_sets, single_sets = {}, {}, {}
+    # 频率预测（各球位）：基准期及之前 W 期，每球取 topK
+    win = data_up[max(0, ti - int(freq_w)):ti]
+    for b in range(1, 7):
+        lo, hi = lo_hi.get(b, (1, 49))
+        c = Counter(int(r[1][b - 1]) for r in win)
+        order = sorted(range(lo, hi + 1), key=lambda v: (-c.get(v, 0), v))
+        freq_sets[b] = set(order[:int(freq_k)])
+        pair_sets[b] = set()
+        for bb in range(1, 7):
+            pair_sets[b] |= set(((pd.get("intersections") or {})
+                                 .get(str(b), {}) or {}).get(str(bb), []))
+    # 单球推演（各球位）：沿用单球推演页默认口径
+    try:
+        sres = uni_compute(
+            "升序", str(base_period), list(range(1, 7)),
+            hard_thresh="RULES", basis="F1234", per_ball_n="AUTO",
+            cold_kill="PB")
+    except Exception as e:
+        raise RuntimeError(f"单球推演计算失败：{type(e).__name__}: {e}")
+    if sres.get("error"):
+        raise RuntimeError(f"单球推演计算失败：{sres.get('error')}")
+    for b in range(1, 7):
+        d = (sres.get("balls") or {}).get(b) or {}
+        lo, hi = lo_hi.get(b, (1, 49))
+        single_sets[b] = {x for x in (d.get("rem") or []) if lo <= x <= hi}
+    return {
+        "target": target_period, "base": str(base_period),
+        "pair": pair_sets, "freq": freq_sets, "single": single_sets,
+        "actual": {b: (pd.get("actual") or {}).get(str(b)) for b in range(1, 7)},
+        "freq_w": int(freq_w), "freq_k": int(freq_k),
+    }
+
+
 def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
         target_period=None):
     """返回最近 n_periods 期（或指定一期）的配对回测数据（只计算升1~升6）。"""
