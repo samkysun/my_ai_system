@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-"""属性融合1（原版，d=1）逐期回测引擎：自动算出最近 N 期的升序/按序推荐，再做6×6配对。
-只供配对页调用；不涉及属性融合Ⅱ，不使用 d=1+d2 加权。
+"""属性融合1（原版，d=1）逐期回测引擎：自动算出最近 N 期（或指定一期）的
+升序/按序推荐，再做6×6配对。只供配对页调用；不涉及属性融合Ⅱ。
+
+注意：升序数据（_index.csv）与按序数据（按序全套.csv）起始期不同、长度也不同，
+所以本引擎按“同一期号”分别取两边索引，绝不混用两边的行位置。
 """
 import math
 from collections import Counter, defaultdict
@@ -14,37 +17,55 @@ K = dict(lp.FUSION_K_DEFAULT)
 ZOD = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪"]
 
 
-def available_periods(data_loader, side="升序"):
-    """返回数据里可回测的目标期号（升序/按序相同）。"""
+def _load_sides(data_loader):
     loader = {"load_excel_data": data_loader}
-    data, _, _ = lp._fusion_data_for(loader, side)
-    return [p for p, _ in data]
+    out = {}
+    for side in ("升序", "按序"):
+        data, zod, ranges = lp._fusion_data_for(loader, side)
+        out[side] = {"data": data, "zod": zod, "ranges": ranges,
+                     "index": {str(p): i for i, (p, _) in enumerate(data)}}
+    return out, loader
+
+
+def available_periods(data_loader, side="升序"):
+    """返回两边都有、且两边都能找到基准期的目标期号。"""
+    sides, _ = _load_sides(data_loader)
+    up = sides["升序"]["data"]
+    out = []
+    for p, _ in up:
+        p = str(p)
+        if p not in sides["按序"]["index"]:
+            continue
+        try:
+            prev = str(int(p) - 1)
+        except Exception:
+            continue
+        if prev in sides["升序"]["index"] and prev in sides["按序"]["index"]:
+            out.append(p)
+    return out
 
 
 def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
         target_period=None):
     """返回最近 n_periods 期（或指定一期）的配对回测数据（只计算升1~升6）。"""
-    n_periods = max(1, int(n_periods))
-    loader = {"load_excel_data": data_loader}
-    sides = {}
-    for side in ("升序", "按序"):
-        data, zod, ranges = lp._fusion_data_for(loader, side)
-        sides[side] = {"data": data, "zod": zod, "ranges": ranges}
+    sides, loader = _load_sides(data_loader)
     data_up = sides["升序"]["data"]
     data_de = sides["按序"]["data"]
-    N = len(data_up)
-    if N != len(data_de):
-        raise ValueError("升序/按序数据长度不一致")
+    if not data_up or not data_de:
+        raise ValueError("升序/按序数据为空")
+
+    common_targets = available_periods(data_loader)
+    if not common_targets:
+        raise ValueError("升序/按序没有共同的可回测期号")
     if target_period:
-        periods_all = [p for p, _ in data_up]
-        if str(target_period) not in periods_all:
-            raise ValueError(f"数据里没有 {target_period} 期")
-        _ti = periods_all.index(str(target_period))
-        T0, T1 = _ti, _ti + 1
+        target_period = str(target_period)
+        if target_period not in common_targets:
+            raise ValueError(f"{target_period} 期在升序/按序中不存在或缺少基准期")
+        targets = [target_period]
         n_periods = 1
     else:
-        n_periods = min(n_periods, N - 1)
-        T0, T1 = N - n_periods, N
+        n_periods = min(max(1, int(n_periods)), len(common_targets))
+        targets = common_targets[-n_periods:]
 
     zattrs = lp._load_zodiac_attrs(loader)
     amap = lp._load_attr_map(loader) or {}
@@ -56,7 +77,7 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
             for b in range(1, 7):
                 seqs[(side, a, b)] = [
                     str(lp._attr_of(data[i], b, a, zod, zattrs, amap) or "")
-                    for i in range(N)]
+                    for i in range(len(data))]
 
     U = {}
     TRANS = {}
@@ -65,18 +86,28 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
             for b in range(1, 7):
                 seq = seqs[(side, a, b)]
                 U[(side, a, b)] = sorted({v for v in seq if v})
-                cnt = defaultdict(Counter)
-                # 目标T0的基准是T0-1；历史转移只能用到 next <= T0-1
-                for j in range(0, T0 - 1):
-                    if seq[j] and seq[j + 1]:
-                        cnt[seq[j]][seq[j + 1]] += 1
-                TRANS[(side, a, b)] = cnt
+                TRANS[(side, a, b)] = defaultdict(Counter)
+    filled = {"升序": -1, "按序": -1}
 
-    def candidate_maps(side, t):
+    def ensure_trans(side, target):
+        """补足到基准期之前（不能用目标期及未来）。"""
+        i = sides[side]["index"][str(target)]
+        need = i - 2
+        start = filled[side] + 1
+        if need >= start:
+            for a in ATTRS:
+                for b in range(1, 7):
+                    seq = seqs[(side, a, b)]
+                    cnt = TRANS[(side, a, b)]
+                    for j in range(start, need + 1):
+                        if seq[j] and seq[j + 1]:
+                            cnt[seq[j]][seq[j + 1]] += 1
+            filled[side] = need
+
+    def candidate_maps(side, ti):
         data, zod = sides[side]["data"], sides[side]["zod"]
-        base = t - 1
-        periods = [p for p, _ in data]
-        zrow = zod.get(periods[base]) or []
+        base = ti - 1
+        zrow = zod.get(str(data[base][0])) or []
         b0 = data[base][1][0]
         out = {}
         for a in ATTRS:
@@ -97,10 +128,11 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
             out[a] = m
         return out
 
-    def final_for_target(side, t):
-        data, ranges = sides[side]["data"], sides[side]["ranges"]
-        base = t - 1
-        cmaps = candidate_maps(side, t)
+    def final_for_target(side, target):
+        ti = sides[side]["index"][str(target)]
+        base = ti - 1
+        ranges = sides[side]["ranges"]
+        cmaps = candidate_maps(side, ti)
         result = {}
         for b in range(1, 7):
             lo, hi = ranges.get(b, (1, 49))
@@ -132,7 +164,6 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
                 score[x] = sc
             ordered = sorted(range(lo, hi + 1), key=lambda x: (-score[x], x))
             final20 = ordered[:20]
-            # 属性融合原版页面默认 cb_highsup=True：支持度≥11 的号也纳入
             extra_hi = sorted(x for x in range(lo, hi + 1)
                               if support[x] >= 11 and x not in final20)
             full = list(final20) + extra_hi
@@ -143,20 +174,23 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
 
     periods_out = []
     per_period = {}
-    # per-ball frequency summary
     stat = {a: {"n": 0, "any": 0, "all6": 0, "sum": 0, "hist": Counter()}
             for a in range(1, 7)}
-    for t in range(T0, T1):
-        up = final_for_target("升序", t)
-        de = final_for_target("按序", t)
-        target = data_up[t][0]
-        target_prev = data_up[t - 1][0] if t > 0 else ""
+    for target in targets:
+        ensure_trans("升序", target)
+        ensure_trans("按序", target)
+        up = final_for_target("升序", target)
+        de = final_for_target("按序", target)
+        ti_up = sides["升序"]["index"][target]
+        ti_de = sides["按序"]["index"][target]
+        target_actual = data_up[ti_up][1]
+        target_prev = data_up[ti_up - 1][0]
         periods_out.append(target)
         pd = {"up": up, "de": de, "intersections": {},
               "actual": {}, "freq": {}, "hit_any": {},
               "base": target_prev}
         for a in range(1, 7):
-            act = data_up[t][1][a - 1]
+            act = target_actual[a - 1]
             sets = []
             for b in range(1, 7):
                 s = sorted(set(up[a]["filtered"]) & set(de[b]["filtered"]))
@@ -173,12 +207,6 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
             st["sum"] += freq
             st["hist"][freq] += 1
         per_period[target] = pd
-        # 更新到下一期
-        for side in ("升序", "按序"):
-            for a in ATTRS:
-                for b in range(1, 7):
-                    seq = seqs[(side, a, b)]
-                    TRANS[(side, a, b)][seq[t - 1]][seq[t]] += 1
 
     summary = []
     for a in range(1, 7):
@@ -192,9 +220,9 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
             "dist": {str(k): st["hist"].get(k, 0) for k in range(7)},
         })
     return {
-        "start": data_up[T0][0], "end": data_up[T1 - 1][0],
-        "n_periods": n_periods, "periods": periods_out,
-        "base_latest": data_up[T1 - 2][0] if T1 >= 2 else "",
+        "start": periods_out[0], "end": periods_out[-1],
+        "n_periods": len(periods_out), "periods": periods_out,
+        "base_latest": data_up[sides["升序"]["index"][periods_out[-1]] - 1][0],
         "summary": summary, "per_period": per_period,
         "min_sup": int(min_sup), "max_sup": int(max_sup),
         "use_ranges": bool(use_ranges),
