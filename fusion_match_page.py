@@ -73,6 +73,72 @@ def table_from_auto(obj):
     return "\n".join(lines)
 
 
+def board_tables(board):
+    """从看板 source=属性融合（不是属性融合Ⅱ）读取各期、各方向、各球位的带票数推荐。"""
+    out = {}
+    for e in board or []:
+        if str(e.get("source") or "").strip() != "属性融合":
+            continue
+        title = str(e.get("title") or "")
+        text = str(e.get("text") or e.get("content") or "")
+        mt = re.search(r"目标期\s*(\d{7})", title) or re.search(r"(?:预测|目标期)\s*(\d{7})", text)
+        if not mt:
+            continue
+        target = mt.group(1)
+        if "按序 第" in title or "按序" in title:
+            side = "按序"
+        elif "升序 第" in title or "升序" in title:
+            side = "升序"
+        elif "按序" in text:
+            side = "按序"
+        elif "升序" in text:
+            side = "升序"
+        else:
+            continue
+        mb = re.search(r"第\s*([1-7])\s*球", title) or re.search(r"第\s*([1-7])\s*球", text)
+        if not mb:
+            continue
+        ball = int(mb.group(1))
+        sm = re.search(r"推荐\s*[（(]\s*带票数\s*[）)]\s*[：:]\s*([^\n]+)", text)
+        if not sm:
+            continue
+        pairs = [(int(n), int(s)) for n, s in
+                 re.findall(r"(\d{1,2})\s*[（(]\s*(\d+)\s*[）)]", sm.group(1))]
+        if not pairs:
+            continue
+        rm = re.search(r"号码池\s*[：:]\s*(\d+)\s*[~～\-]\s*(\d+)", text)
+        lo, hi = (int(rm.group(1)), int(rm.group(2))) if rm else RANGES[ball]
+        rank = "联合概率"
+        rk = re.search(r"排序\s*[：:]\s*([^\s　]+)", text)
+        if rk:
+            rank = rk.group(1)
+        base = ""
+        bm = re.search(r"基准(?:期)?\s*[：:]?\s*(\d{7})", text)
+        if bm:
+            base = bm.group(1)
+        ent = out.setdefault(target, {"base": base, "升序": {}, "按序": {}})
+        if base and not ent.get("base"):
+            ent["base"] = base
+        ent[side][ball] = {"pairs": pairs, "lo": lo, "hi": hi, "rank": rank}
+    return out
+
+
+def board_table_text(bt, target, side):
+    ent = (bt or {}).get(target) or {}
+    balls = ent.get(side) or {}
+    if not balls:
+        return ""
+    lines = [f"属性融合 · 7 球全自动核算　预测 {target} 期"
+             f"（基准 {ent.get('base', '')}｜{side}｜每球取 20 个）"]
+    for b in range(1, 8):
+        d = balls.get(b)
+        if not d:
+            continue
+        pairs = "、".join(f"{n}({s})" for n, s in d.get("pairs") or [])
+        lines.append(f"第{b}球（{d['lo']}~{d['hi']}）[{d['rank']}]：{pairs}")
+    return "\n".join(lines)
+
+
 def _result_text(up, de, result, min_sup, max_sup, use_ranges):
     lines = [f"升序×按序配对　支持度 {min_sup}~{max_sup}"
              + ("　剔除升序区间外" if use_ranges else ""),
@@ -91,10 +157,10 @@ def _result_text(up, de, result, min_sup, max_sup, use_ranges):
     return "\n".join(lines)
 
 
-def render():
+def render(board_loader=None):
     st.title("🔗 属性融合1（原版）· 升序 × 按序 球位配对")
-    st.caption("本页只做配对，不计算属性融合Ⅱ；请粘贴**属性融合1（原版）**的7球全自动推荐表。"
-               "把升序表和按序表分别粘贴进来，页面按 升1~升6 × 按1~按6 取交集。"
+    st.caption("优先读取看板中「属性融合」（原版）已推送的升序/按序两套结果；"
+               "也可手动粘贴两表。页面按 升1~升6 × 按1~按6 取交集。"
                "两边号码都要达到支持度范围；默认保留推荐10~15次，"
                "并剔除升序球位区间外的号码。")
 
@@ -108,10 +174,52 @@ def render():
 - 结果括号显示：`号码(升序支持/按序支持)`。
 """)
 
+    _board = []
+    try:
+        _board = (board_loader() if board_loader
+                  else st.session_state.get("ai_board") or []) or []
+    except Exception:
+        _board = st.session_state.get("ai_board") or []
+    _bt = board_tables(_board)
+    _board_ready = False
+    if _bt:
+        _targets = sorted(_bt.keys())
+        _board_target = st.selectbox("看板期号（属性融合·原版）", _targets,
+                                     index=len(_targets) - 1,
+                                     key="fm_match_board_target")
+        _ent = _bt.get(_board_target) or {}
+        _board_up = board_table_text(_bt, _board_target, "升序")
+        _board_de = board_table_text(_bt, _board_target, "按序")
+        _need = set(range(1, 7))
+        _ok_up = _need <= set((_ent.get("升序") or {}).keys())
+        _ok_de = _need <= set((_ent.get("按序") or {}).keys())
+        if _ok_up and _ok_de:
+            _board_ready = True
+            st.success(f"已从看板读取属性融合1（原版）两套结果：预测 {_board_target} 期"
+                       f"（基准 {_ent.get('base', '')}，升序/按序各7球）。")
+            _sig = (_board_target, _board_up, _board_de)
+            if st.session_state.get("fm_match_board_sig") != _sig:
+                st.session_state["fm_match_board_sig"] = _sig
+                st.session_state["fm_match_up"] = _board_up
+                st.session_state["fm_match_de"] = _board_de
+                st.session_state.pop("fm_match_result", None)
+            st.caption("看板两套结果已自动填入下方输入框；点「生成配对」即可。")
+        else:
+            _miss = []
+            if not _ok_up:
+                _miss.append("升序")
+            if not _ok_de:
+                _miss.append("按序")
+            st.warning(f"看板期号 {_board_target} 只找到部分属性融合结果，缺少："
+                       + "、".join(_miss) + "。请两套都推送看板，或手动粘贴。")
+    else:
+        st.info("看板里还没有「属性融合」（原版）的推荐条目。"
+                "请先在「🧬 属性融合预测」把升序/按序两套结果都推送看板。")
+
     _by = st.session_state.get("lab_q_auto7_by_tbl") or {}
     _auto_up = table_from_auto(_by.get("升序"))
     _auto_de = table_from_auto(_by.get("按序"))
-    if _auto_up and _auto_de:
+    if (not _board_ready) and _auto_up and _auto_de:
         _o = _by.get("升序") or {}
         _o2 = _by.get("按序") or {}
         st.success(f"已读取属性融合1（原版）两套结果：预测 {_o.get('target')} 期"
@@ -131,7 +239,7 @@ def render():
             st.session_state["fm_match_up"] = _auto_up
         if not st.session_state.get("fm_match_de"):
             st.session_state["fm_match_de"] = _auto_de
-    elif _auto_up or _auto_de:
+    elif (not _board_ready) and (_auto_up or _auto_de):
         st.info("只检测到一套结果。请在同一会话的「🧬 属性融合预测」页面"
                 "切换升序/按序，各点一次「🚀 全自动核算 7 个球位」；"
                 "两套都算完后本页会自动读取。也可直接粘贴两表。")
