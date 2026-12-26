@@ -565,7 +565,7 @@ def render(board_loader=None, data_loader=None):
             with st.expander("查看该期：6×6交集与六组共有", expanded=True):
                 st.code(_bt_intersection_text(_sp), language=None)
 
-            st.markdown("### 🔁 频率预测 / 单球推演 对比与三路交集")
+            st.markdown(f"### 🔁 频率预测 / 单球推演 对比与三路交集（{_single} 期）")
             _fc1, _fc2 = st.columns(2)
             with _fc1:
                 _src_w = st.selectbox("频率统计窗口", [100, 200, 300, 500, 1000],
