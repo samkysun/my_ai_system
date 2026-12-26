@@ -4597,7 +4597,11 @@ def _exp_attr_fusion(loader):
                 "tattr": tattr}
             st.session_state["lab_q_auto7"] = _a7_obj
             try:
-                st.session_state.setdefault("lab_q_auto7_by_tbl", {})[_eff_tbl] = _a7_obj
+                _by_tbl7 = st.session_state.get("lab_q_auto7_by_tbl")
+                if not isinstance(_by_tbl7, dict):
+                    _by_tbl7 = {}
+                _by_tbl7[_eff_tbl] = _a7_obj
+                st.session_state["lab_q_auto7_by_tbl"] = _by_tbl7
             except Exception:
                 pass
         _A7 = st.session_state.get("lab_q_auto7")
