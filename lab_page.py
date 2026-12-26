@@ -4589,12 +4589,17 @@ def _exp_attr_fusion(loader):
                     except Exception as _e7:
                         _rows7.append({"ball": _b7,
                                        "error": f"{type(_e7).__name__}: {_e7}"})
-            st.session_state["lab_q_auto7"] = {
+            _a7_obj = {
                 "period": _pick7, "target": _next7,
                 "idx0": _idx7, "final_n": _fn7,
                 "tbl": _eff_tbl,
                 "rows": _rows7, "d": d, "attrs": list(multi_attrs or []),
                 "tattr": tattr}
+            st.session_state["lab_q_auto7"] = _a7_obj
+            try:
+                st.session_state.setdefault("lab_q_auto7_by_tbl", {})[_eff_tbl] = _a7_obj
+            except Exception:
+                pass
         _A7 = st.session_state.get("lab_q_auto7")
         # 兼容旧会话：曾经误把结果表 DataFrame 存进 "tbl"，这里清掉，避免布尔歧义
         if isinstance(_A7, dict) and not isinstance(_A7.get("tbl"), (str, type(None))):
