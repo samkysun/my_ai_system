@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""升序×按序 球位配对页：粘贴两张属性融合推荐表，按支持度过滤后取交集。"""
+"""升序×按序 球位配对页：读取看板/粘贴两张属性融合推荐表，按支持度过滤后取交集。"""
+import base64
+import html as _html
 import re
 
 import streamlit as st
@@ -157,6 +159,59 @@ def _result_text(up, de, result, min_sup, max_sup, use_ranges):
     return "\n".join(lines)
 
 
+def _target_of(text):
+    m = re.search(r"预测\s*(\d{7})", str(text or ""))
+    return m.group(1) if m else ""
+
+
+def _print_html(text, target=""):
+    safe = _html.escape(str(text or ""))
+    head = ("属性融合1（原版）· 升序 × 按序 球位配对"
+            + (f"（目标期 {target}）" if target else ""))
+    return ("<!doctype html><html><head><meta charset='utf-8'>"
+            "<title>升序按序配对</title><style>"
+            "@page{margin:14mm}body{font-family:'Microsoft YaHei',Consolas,monospace;"
+            "margin:0;padding:16px;font-size:13px;line-height:1.55}"
+            "h2{font-size:18px;margin:0 0 10px}"
+            "pre{white-space:pre-wrap;word-break:break-all;margin:0}"
+            "@media print{button{display:none}}"
+            "</style></head><body>"
+            f"<h2>{_html.escape(head)}</h2>"
+            "<p><button onclick='window.print()'>🖨 打印</button></p>"
+            f"<pre>{safe}</pre></body></html>")
+
+
+def _inline_print(html_text, key="fm_match_print"):
+    """点按钮直接调浏览器打印；HTML 也可单独下载。"""
+    import streamlit.components.v1 as components
+
+    b64 = base64.b64encode(str(html_text).encode("utf-8")).decode("ascii")
+    components.html(f"""
+    <div style="text-align:center">
+      <button onclick="printNow()" style="width:100%;padding:11px;background:#0284c7;
+        color:#fff;border:0;border-radius:6px;cursor:pointer;font-size:15px;
+        font-weight:700">🖨️ 打印当前配对结果（含升序/按序支持度）</button>
+    </div>
+    <script>
+    function b64DecodeUnicode(str) {{
+      return decodeURIComponent(Array.prototype.map.call(atob(str), function(c) {{
+        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+      }}).join(''));
+    }}
+    function printNow() {{
+      var h = b64DecodeUnicode('{b64}');
+      var f = document.createElement('iframe');
+      f.style.position='fixed'; f.style.right='0'; f.style.bottom='0';
+      f.style.width='0'; f.style.height='0'; f.style.border='0';
+      document.body.appendChild(f);
+      var d = f.contentWindow.document;
+      d.open(); d.write(h); d.close();
+      setTimeout(function() {{ f.contentWindow.focus(); f.contentWindow.print(); }}, 400);
+    }}
+    </script>
+    """, height=72, scrolling=False)
+
+
 def render(board_loader=None):
     st.title("🔗 属性融合1（原版）· 升序 × 按序 球位配对")
     st.caption("优先读取看板中「属性融合」（原版）已推送的升序/按序两套结果；"
@@ -278,7 +333,8 @@ def render(board_loader=None):
                                     bool(use_ranges))
         st.session_state["fm_match_result"] = {
             "up": up, "de": de, "res": result, "min": int(min_sup),
-            "max": int(max_sup), "range": bool(use_ranges)}
+            "max": int(max_sup), "range": bool(use_ranges),
+            "target": _target_of(up_txt) or _target_of(de_txt)}
         st.success("配对完成：" + "；".join(
             f"升{a}解析{len(up.get(a, {}))}个、按{a}解析{len(de.get(a, {}))}个"
             for a in range(1, 7)))
@@ -297,9 +353,18 @@ def render(board_loader=None):
                     txt = "无"
                 st.markdown(f"**升{a}：按{b}**：{txt}")
         st.caption("括号内：升序支持度 / 按序支持度。")
-        st.download_button(
-            "💾 保存配对结果（TXT）",
-            _result_text(saved["up"], saved["de"], saved["res"],
-                         saved["min"], saved["max"], saved["range"]),
-            file_name="升序按序配对结果.txt", mime="text/plain",
-            key="fm_match_download")
+        _ptxt = _result_text(saved["up"], saved["de"], saved["res"],
+                             saved["min"], saved["max"], saved["range"])
+        _phtml = _print_html(_ptxt, saved.get("target", ""))
+        _fc1, _fc2 = st.columns(2)
+        with _fc1:
+            st.download_button(
+                "💾 保存配对结果（TXT）", _ptxt,
+                file_name="升序按序配对结果.txt", mime="text/plain",
+                key="fm_match_download", use_container_width=True)
+        with _fc2:
+            st.download_button(
+                "🖨 下载可打印 HTML", _phtml.encode("utf-8"),
+                file_name="升序按序配对结果.html", mime="text/html",
+                key="fm_match_print_dl", use_container_width=True)
+        _inline_print(_phtml)
