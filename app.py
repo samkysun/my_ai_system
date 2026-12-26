@@ -3085,7 +3085,7 @@ def _clear_data_caches(reason=""):
             pass
     # 属性融合页的“数据派生缓存”精确清理（不动界面选择项 lab_q_tbl 等）
     for _k in ("lab_q_seq_cache", "lab_q_tab_cache", "lab_q_allprobs",
-               "lab_q_auto7", "lab_q_auto7_bt", "_lab_q_last",
+               "lab_q_auto7", "lab_q_auto7_by_tbl", "lab_q_auto7_bt", "_lab_q_last",
                "_lab_i7", "_lab_asc", "_lab_draw", "_lab_zod2", "_lab_zattr2",
                "_lab_attr2", "_lab_amap"):
         try:
