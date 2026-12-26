@@ -21576,7 +21576,7 @@ def main_app():
         render_fusion_multi(df_data)
     elif page == "🔗 升序×按序配对":
         if render_fusion_match:
-            render_fusion_match(_board_sync_load)
+            render_fusion_match(_board_sync_load, load_excel_data)
         else:
             st.error("fusion_match_page.py 未找到")
     elif page == "🧮 属性交叉":
