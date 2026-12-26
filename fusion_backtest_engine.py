@@ -45,6 +45,39 @@ def available_periods(data_loader, side="升序"):
     return out
 
 
+def multi_sets_for_period(data_loader, target_period, md_detail):
+    """多维分析的升序/按序结果：宽池 − 必杀号 − 被杀次数>6，再按升序区间裁剪。"""
+    if md_detail is None:
+        raise ValueError("缺少多维分析计算接口")
+    target_period = str(target_period)
+    sides, _ = _load_sides(data_loader)
+    if target_period not in sides["升序"]["index"] or target_period not in sides["按序"]["index"]:
+        raise ValueError(f"升序/按序数据里没有 {target_period} 期")
+    out = {"up": {}, "de": {}, "target": target_period}
+    wide_up = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43),
+               5: (15, 47), 6: (22, 49)}
+    for side, key in (("升序", "up"), ("按序", "de")):
+        base = sides[side]["index"][target_period]
+        if base < 1:
+            continue
+        base_period = sides[side]["data"][base - 1][0]
+        ranges = sides[side]["ranges"]
+        for b in range(1, 7):
+            pool = (wide_up[b] if side == "升序" else (1, 49))
+            try:
+                _cnt, rules, meta = md_detail(
+                    side, str(base_period), target_period, b, pool)
+            except Exception as e:
+                raise RuntimeError(f"多维分析计算失败（{side}第{b}球）："
+                                   f"{type(e).__name__}: {e}")
+            tot = (meta or {}).get("tot") or {}
+            rem = {x for x in range(pool[0], pool[1] + 1)
+                   if x not in set(rules) and int(tot.get(x, 0)) <= 6}
+            lo, hi = ranges.get(b, (1, 49))
+            out[key][b] = {x for x in rem if lo <= x <= hi}
+    return out
+
+
 def sources_for_period(data_loader, pair_result, target_period, freq_w=300,
                        freq_k=8, uni_compute=None):
     """提取指定期的 配对并集 / 频率预测(各球位) / 单球推演(各球位)。
