@@ -304,7 +304,7 @@ def _inline_print(html_text, key="fm_match_print"):
     """, height=72, scrolling=False)
 
 
-def render(board_loader=None, data_loader=None):
+def render(board_loader=None, data_loader=None, uni_compute=None):
     st.title("🔗 属性融合1（原版）· 升序 × 按序 球位配对")
     st.caption("可直接在下方「逐期回测」选择期号：系统自动提取属性融合1（原版）"
                "该期的升序/按序两套结果并配对，不必先去属性融合页，也不必提取看板资料。"
@@ -562,6 +562,69 @@ def render(board_loader=None, data_loader=None):
                 st.code(_bt_table_text(_sp, str(_single), "按序"), language=None)
             with st.expander("查看该期：6×6交集与六组共有", expanded=True):
                 st.code(_bt_intersection_text(_sp), language=None)
+
+            st.markdown("### 🔁 频率预测 / 单球推演 对比与三路交集")
+            _fc1, _fc2 = st.columns(2)
+            with _fc1:
+                _src_w = st.selectbox("频率统计窗口", [100, 200, 300, 500, 1000],
+                                      index=2, key="fm_src_w")
+            with _fc2:
+                _src_k = st.selectbox("频率每球取号", [5, 8, 10],
+                                      index=1, key="fm_src_k")
+            if uni_compute is None:
+                st.warning("当前页面未接入单球推演计算接口，无法提取单球推演。")
+            else:
+                _src_sig = str(st.session_state.get("_data_sig") or "")
+                _src_key = (str(_single), int(_src_w), int(_src_k),
+                            int(min_sup), int(max_sup), bool(use_ranges), _src_sig)
+                _src_cache = st.session_state.get("fm_src_cache")
+                if not isinstance(_src_cache, dict):
+                    _src_cache = {}
+                if _src_key not in _src_cache:
+                    try:
+                        with st.spinner("正在提取频率预测、单球推演并求交集…"):
+                            _src_cache[_src_key] = _fbe.sources_for_period(
+                                data_loader, _sres, str(_single),
+                                freq_w=int(_src_w), freq_k=int(_src_k),
+                                uni_compute=uni_compute)
+                        st.session_state["fm_src_cache"] = _src_cache
+                    except Exception as _e_src:
+                        st.error(f"来源提取失败：{type(_e_src).__name__}: {_e_src}")
+                        _src_cache = None
+                _src = (_src_cache.get(_src_key) if isinstance(_src_cache, dict)
+                        else None)
+                if _src:
+                    _fmt = lambda xs: "、".join(f"{x:02d}" for x in sorted(xs)) or "无"
+                    _src_rows = []
+                    for a in range(1, 7):
+                        P = (_src.get("pair") or {}).get(a, set())
+                        F = (_src.get("freq") or {}).get(a, set())
+                        S = (_src.get("single") or {}).get(a, set())
+                        I = set(P) & set(F) & set(S)
+                        _act = (_src.get("actual") or {}).get(a)
+                        _hit = (_act in I) if _act is not None else None
+                        _src_rows.append({
+                            "球位": f"升{a}",
+                            "配对并集(属性融合1)": _fmt(P),
+                            "频率预测": _fmt(F),
+                            "单球推演": _fmt(S),
+                            "三路交集": _fmt(I),
+                            "实际": f"{int(_act):02d}" if _act is not None else "—",
+                            "交集命中": ("✅" if _hit else "❌") if _hit is not None else "—",
+                        })
+                    st.dataframe(_src_rows, use_container_width=True, hide_index=True)
+                    for a in range(1, 7):
+                        P = (_src.get("pair") or {}).get(a, set())
+                        F = (_src.get("freq") or {}).get(a, set())
+                        S = (_src.get("single") or {}).get(a, set())
+                        I = sorted(set(P) & set(F) & set(S))
+                        st.markdown(f"**升{a} 三路交集**："
+                                    + ("、".join(f"{x:02d}" for x in I) if I else "无")
+                                    + (f"（{len(I)}个）" if I else ""))
+                    st.caption("配对并集=升a×按1~按6六个交集的并集；"
+                               "频率预测=基准期前窗口内该球位出现次数前K；"
+                               "单球推演=单球推演页默认最终剩余；"
+                               "三者均为升序口径，且已按升序球位区间裁剪。")
 
     st.markdown("### 批量汇总回测（可选）")
     _bt_n = st.selectbox(
