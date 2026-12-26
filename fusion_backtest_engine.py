@@ -14,8 +14,16 @@ K = dict(lp.FUSION_K_DEFAULT)
 ZOD = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪"]
 
 
-def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True):
-    """返回最近 n_periods 期的配对回测数据（只计算升1~升6）。"""
+def available_periods(data_loader, side="升序"):
+    """返回数据里可回测的目标期号（升序/按序相同）。"""
+    loader = {"load_excel_data": data_loader}
+    data, _, _ = lp._fusion_data_for(loader, side)
+    return [p for p, _ in data]
+
+
+def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
+        target_period=None):
+    """返回最近 n_periods 期（或指定一期）的配对回测数据（只计算升1~升6）。"""
     n_periods = max(1, int(n_periods))
     loader = {"load_excel_data": data_loader}
     sides = {}
@@ -27,8 +35,16 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True):
     N = len(data_up)
     if N != len(data_de):
         raise ValueError("升序/按序数据长度不一致")
-    n_periods = min(n_periods, N - 1)
-    T0 = N - n_periods
+    if target_period:
+        periods_all = [p for p, _ in data_up]
+        if str(target_period) not in periods_all:
+            raise ValueError(f"数据里没有 {target_period} 期")
+        _ti = periods_all.index(str(target_period))
+        T0, T1 = _ti, _ti + 1
+        n_periods = 1
+    else:
+        n_periods = min(n_periods, N - 1)
+        T0, T1 = N - n_periods, N
 
     zattrs = lp._load_zodiac_attrs(loader)
     amap = lp._load_attr_map(loader) or {}
@@ -130,7 +146,7 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True):
     # per-ball frequency summary
     stat = {a: {"n": 0, "any": 0, "all6": 0, "sum": 0, "hist": Counter()}
             for a in range(1, 7)}
-    for t in range(T0, N):
+    for t in range(T0, T1):
         up = final_for_target("升序", t)
         de = final_for_target("按序", t)
         target = data_up[t][0]
@@ -176,9 +192,9 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True):
             "dist": {str(k): st["hist"].get(k, 0) for k in range(7)},
         })
     return {
-        "start": data_up[T0][0], "end": data_up[N - 1][0],
+        "start": data_up[T0][0], "end": data_up[T1 - 1][0],
         "n_periods": n_periods, "periods": periods_out,
-        "base_latest": data_up[N - 1][0],
+        "base_latest": data_up[T1 - 2][0] if T1 >= 2 else "",
         "summary": summary, "per_period": per_period,
         "min_sup": int(min_sup), "max_sup": int(max_sup),
         "use_ranges": bool(use_ranges),
