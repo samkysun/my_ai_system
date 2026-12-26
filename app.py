@@ -21577,6 +21577,7 @@ def main_app():
     elif page == "🔗 升序×按序配对":
         if render_fusion_match:
             st.session_state["_fm_uni_compute"] = _uni_compute
+            st.session_state["_fm_md_detail"] = _uni_multi_detail
             render_fusion_match(_board_sync_load, load_excel_data)
         else:
             st.error("fusion_match_page.py 未找到")
