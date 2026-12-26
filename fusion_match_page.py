@@ -303,7 +303,9 @@ def render(board_loader=None):
                 st.session_state["fm_match_up"] = _board_up
                 st.session_state["fm_match_de"] = _board_de
                 st.session_state.pop("fm_match_result", None)
-            st.caption("看板两套结果已自动填入下方输入框；点「生成配对」即可。")
+                st.session_state["fm_match_auto_pending"] = True
+            st.caption("看板两套结果已自动填入并优先自动配对；"
+                       "修改支持度/区间后可点「生成配对」重算。")
         else:
             _miss = []
             if not _ok_up:
@@ -362,6 +364,22 @@ def render(board_loader=None):
         st.write("")
         use_ranges = st.checkbox("剔除升序球位区间外的号码", value=True,
                                  key="fm_match_range")
+
+    _auto_pending = bool(st.session_state.pop("fm_match_auto_pending", False))
+    if _board_ready and (_auto_pending or not st.session_state.get("fm_match_result")):
+        _a_up = parse_table(st.session_state.get("fm_match_up") or _board_up)
+        _a_de = parse_table(st.session_state.get("fm_match_de") or _board_de)
+        if _a_up and _a_de:
+            _, _, _a_res = match_tables(
+                st.session_state.get("fm_match_up") or _board_up,
+                st.session_state.get("fm_match_de") or _board_de,
+                int(min_sup), int(max_sup), bool(use_ranges))
+            st.session_state["fm_match_result"] = {
+                "up": _a_up, "de": _a_de, "res": _a_res,
+                "min": int(min_sup), "max": int(max_sup),
+                "range": bool(use_ranges),
+                "target": _target_of(st.session_state.get("fm_match_up") or _board_up)
+                or _target_of(st.session_state.get("fm_match_de") or _board_de)}
 
     if st.button("🔗 生成配对", type="primary", key="fm_match_go"):
         up = parse_table(up_txt)
