@@ -304,7 +304,9 @@ def _inline_print(html_text, key="fm_match_print"):
     """, height=72, scrolling=False)
 
 
-def render(board_loader=None, data_loader=None, uni_compute=None):
+def render(board_loader=None, data_loader=None):
+    # 通过 session 传单球推演接口，避免 app/page 加载时序导致的参数不匹配
+    uni_compute = st.session_state.get("_fm_uni_compute")
     st.title("🔗 属性融合1（原版）· 升序 × 按序 球位配对")
     st.caption("可直接在下方「逐期回测」选择期号：系统自动提取属性融合1（原版）"
                "该期的升序/按序两套结果并配对，不必先去属性融合页，也不必提取看板资料。"
