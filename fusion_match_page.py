@@ -6,6 +6,8 @@ import re
 
 import streamlit as st
 
+import fusion_backtest_engine as _fbe
+
 # 升序球位经验区间（与属性融合页一致）
 RANGES = {1: (1, 20), 2: (3, 27), 3: (8, 35), 4: (14, 42),
           5: (20, 47), 6: (30, 49), 7: (1, 49)}
@@ -214,6 +216,41 @@ def _result_text(up, de, result, min_sup, max_sup, use_ranges):
     return "\n".join(lines)
 
 
+def _bt_table_text(pd, target, side):
+    base = pd.get("base", "")
+    sdata = pd.get(side) or {}
+    lines = [f"属性融合 · 7 球全自动核算　预测 {target} 期"
+             f"（基准 {base}｜{side}｜每球取 20 个）"]
+    for b in range(1, 7):
+        d = sdata.get(b) or sdata.get(str(b)) or {}
+        if not d:
+            continue
+        sup = d.get("support") or {}
+        full = d.get("full") or []
+        lines.append(
+            f"第{b}球（{d.get('lo')}~{d.get('hi')}）[{d.get('rank_way', '')}]："
+            + "、".join(f"{x}({sup.get(x, 0)})" for x in full))
+    return "\n".join(lines)
+
+
+def _bt_intersection_text(pd):
+    lines = []
+    for a in range(1, 7):
+        sets = []
+        for b in range(1, 7):
+            s = (pd.get("intersections") or {}).get(str(a), {}).get(str(b), [])
+            sets.append(set(s))
+        cm = sorted(set.intersection(*sets)) if sets else []
+        freq = (pd.get("freq") or {}).get(str(a), 0)
+        act = (pd.get("actual") or {}).get(str(a), "")
+        lines.append(f"升{a}（实际 {int(act):02d}，出现 {freq}/6；六组共有："
+                     + ("、".join(f"{x:02d}" for x in cm) if cm else "无") + "）")
+        for b in range(1, 7):
+            s = (pd.get("intersections") or {}).get(str(a), {}).get(str(b), [])
+            lines.append(f"  升{a}：按{b}：" + ("、".join(f"{x:02d}" for x in s) if s else "无"))
+    return "\n".join(lines)
+
+
 def _target_of(text):
     m = re.search(r"预测\s*(\d{7})", str(text or ""))
     return m.group(1) if m else ""
@@ -267,7 +304,7 @@ def _inline_print(html_text, key="fm_match_print"):
     """, height=72, scrolling=False)
 
 
-def render(board_loader=None):
+def render(board_loader=None, data_loader=None):
     st.title("🔗 属性融合1（原版）· 升序 × 按序 球位配对")
     st.caption("优先读取看板中「属性融合」（原版）已推送的升序/按序两套结果；"
                "也可手动粘贴两表。页面按 升1~升6 × 按1~按6 取交集。"
@@ -466,3 +503,89 @@ def render(board_loader=None):
                 file_name="升序按序配对结果.html", mime="text/html",
                 key="fm_match_print_dl", use_container_width=True)
         _inline_print(_phtml)
+
+    # ---------------- 逐期回测：自动提取属性融合1原版结果 ----------------
+    st.divider()
+    st.markdown("## 📊 逐期回测（自动提取属性融合1原版结果）")
+    st.caption("选择回测期数后，系统自动用属性融合1（原版，d=1、18属性、联合概率+高支持兜底）"
+               "算出最近 N 期的升序/按序推荐，再做 6×6 配对；不是属性融合Ⅱ。")
+    _bt_n = st.selectbox(
+        "回测期数（自动提取最近N期）", [10, 20, 50, 100],
+        index=None, placeholder="请选择回测期数", key="fm_bt_n")
+    if _bt_n:
+        if data_loader is None:
+            st.error("当前页面没有数据接口，无法自动计算回测。")
+        else:
+            _bt_sig = str(st.session_state.get("_data_sig") or "")
+            _bt_key = (int(_bt_n), int(min_sup), int(max_sup),
+                       bool(use_ranges), _bt_sig)
+            _bt_cache = st.session_state.get("fm_bt_cache")
+            if not isinstance(_bt_cache, dict):
+                _bt_cache = {}
+            if _bt_key not in _bt_cache:
+                try:
+                    with st.spinner(f"正在逐期计算最近 {_bt_n} 期并配对…"):
+                        _bt_cache[_bt_key] = _fbe.run(
+                            data_loader, int(_bt_n), int(min_sup),
+                            int(max_sup), bool(use_ranges))
+                    st.session_state["fm_bt_cache"] = _bt_cache
+                except Exception as _e_bt:
+                    st.error(f"回测计算失败：{type(_e_bt).__name__}: {_e_bt}")
+                    _bt_cache = None
+            _bt = _bt_cache.get(_bt_key) if isinstance(_bt_cache, dict) else None
+            if _bt:
+                st.success(f"已自动提取属性融合1两套结果：{_bt['start']}～{_bt['end']}，"
+                           f"共 {_bt['n_periods']} 期。")
+                if st.button("🔄 重新计算回测", key="fm_bt_clear"):
+                    try:
+                        st.session_state.pop("fm_bt_cache", None)
+                    except Exception:
+                        pass
+                    st.rerun()
+
+                _bt_rows = []
+                for s in _bt["summary"]:
+                    d = s.get("dist") or {}
+                    _bt_rows.append({
+                        "升球位": f"升{s['ball']}",
+                        "至少1组命中率": f"{s['any_pct']:.2f}%",
+                        "六组全中率": f"{s['all6_pct']:.2f}%",
+                        "平均出现组数": s["avg"],
+                        "0次": d.get("0", 0), "1次": d.get("1", 0),
+                        "2次": d.get("2", 0), "3次": d.get("3", 0),
+                        "4次": d.get("4", 0), "5次": d.get("5", 0),
+                        "6次": d.get("6", 0),
+                    })
+                st.markdown("### 每个球位的回测汇总")
+                st.dataframe(_bt_rows, use_container_width=True, hide_index=True)
+                _pp = list(_bt["per_period"].values())
+                _all6pos = sum(1 for pd in _pp if all(
+                    pd.get("hit_any", {}).get(str(a)) for a in range(1, 7)))
+                _anypos = sum(1 for pd in _pp if any(
+                    pd.get("hit_any", {}).get(str(a)) for a in range(1, 7)))
+                st.caption(f"每期6个球位全部覆盖：{_all6pos}/{_bt['n_periods']}；"
+                           f"每期至少一个球位覆盖：{_anypos}/{_bt['n_periods']}。")
+
+                _opts = list(reversed(_bt["periods"]))
+                if st.session_state.get("fm_bt_period") not in _opts:
+                    st.session_state["fm_bt_period"] = _opts[0]
+                _pick = st.selectbox("选择查看哪一期（自动提取该期升序/按序结果）",
+                                     _opts, key="fm_bt_period")
+                _pd = _bt["per_period"].get(_pick) or {}
+                st.markdown(f"#### {_pick} 期 · 该期回测明细")
+                _obs = []
+                for a in range(1, 7):
+                    _obs.append({
+                        "球位": f"升{a}",
+                        "实际": f"{int(_pd.get('actual', {}).get(str(a), 0)):02d}",
+                        "出现组数": _pd.get("freq", {}).get(str(a), 0),
+                        "至少1组": "✅" if _pd.get("hit_any", {}).get(str(a))
+                        else "❌",
+                    })
+                st.dataframe(_obs, use_container_width=True, hide_index=True)
+                with st.expander("查看该期：属性融合1升序推荐表", expanded=False):
+                    st.code(_bt_table_text(_pd, _pick, "升序"), language=None)
+                with st.expander("查看该期：属性融合1按序推荐表", expanded=False):
+                    st.code(_bt_table_text(_pd, _pick, "按序"), language=None)
+                with st.expander("查看该期：6×6交集与六组共有", expanded=True):
+                    st.code(_bt_intersection_text(_pd), language=None)
