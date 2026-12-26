@@ -307,6 +307,7 @@ def _inline_print(html_text, key="fm_match_print"):
 def render(board_loader=None, data_loader=None):
     # 通过 session 传单球推演接口，避免 app/page 加载时序导致的参数不匹配
     uni_compute = st.session_state.get("_fm_uni_compute")
+    md_detail = st.session_state.get("_fm_md_detail")
     st.title("🔗 属性融合1（原版）· 升序 × 按序 球位配对")
     st.caption("可直接在下方「逐期回测」选择期号：系统自动提取属性融合1（原版）"
                "该期的升序/按序两套结果并配对，不必先去属性融合页，也不必提取看板资料。"
@@ -573,6 +574,7 @@ def render(board_loader=None, data_loader=None):
             with _fc2:
                 _src_k = st.selectbox("频率每球取号", [5, 8, 10],
                                       index=1, key="fm_src_k")
+            _src = None
             if uni_compute is None:
                 st.warning("当前页面未接入单球推演计算接口，无法提取单球推演。")
             else:
@@ -627,6 +629,81 @@ def render(board_loader=None, data_loader=None):
                                "频率预测=基准期前窗口内该球位出现次数前K；"
                                "单球推演=单球推演页默认最终剩余；"
                                "三者均为升序口径，且已按升序球位区间裁剪。")
+
+            # ---- 多维分析：升序/按序也做同模式6×6配对 ----
+            st.markdown(f"### 📐 多维分析升序 × 按序 6×6配对（{_single} 期）")
+            if md_detail is None:
+                st.warning("当前页面未接入多维分析计算接口，无法提取多维分析。")
+            else:
+                _md_sig = str(st.session_state.get("_data_sig") or "")
+                _md_key = (str(_single), _md_sig)
+                _md_cache = st.session_state.get("fm_md_cache")
+                if not isinstance(_md_cache, dict):
+                    _md_cache = {}
+                if _md_key not in _md_cache:
+                    try:
+                        with st.spinner("正在提取多维分析升序/按序并做6×6配对…"):
+                            _md_cache[_md_key] = _fbe.multi_sets_for_period(
+                                data_loader, str(_single), md_detail)
+                        st.session_state["fm_md_cache"] = _md_cache
+                    except Exception as _e_md:
+                        st.error(f"多维分析提取失败：{type(_e_md).__name__}: {_e_md}")
+                        _md_cache = None
+                _mres = (_md_cache.get(_md_key) if isinstance(_md_cache, dict)
+                         else None)
+                if _mres:
+                    _mfmt = lambda xs: "、".join(f"{x:02d}" for x in sorted(xs)) or "无"
+                    _M = {}
+                    _P = {}
+                    _F = {}
+                    _S = {}
+                    _A = {}
+                    for a in range(1, 7):
+                        _Mu = (_mres.get("up") or {}).get(a, set())
+                        _Md = (_mres.get("de") or {}).get(a, set())
+                        # 升a 与 按1~按6 六组交集的并集
+                        _u = set()
+                        for b in range(1, 7):
+                            _u |= (_Mu & ((_mres.get("de") or {}).get(b, set())))
+                        _M[a] = _u
+                        if _src:
+                            _P[a] = (_src.get("pair") or {}).get(a, set())
+                            _F[a] = (_src.get("freq") or {}).get(a, set())
+                            _S[a] = (_src.get("single") or {}).get(a, set())
+                            _A[a] = (_src.get("actual") or {}).get(a)
+                    _mrows = []
+                    for a in range(1, 7):
+                        _I4 = (set(_P.get(a, set())) & set(_F.get(a, set()))
+                               & set(_S.get(a, set())) & set(_M.get(a, set()))) if _src else set()
+                        _act = (_src.get("actual") or {}).get(a) if _src else None
+                        _hit = (_act in _I4) if _act is not None else None
+                        _mrows.append({
+                            "球位": f"升{a}",
+                            "多维升序": _mfmt((_mres.get("up") or {}).get(a, set())),
+                            "多维按序": _mfmt((_mres.get("de") or {}).get(a, set())),
+                            "多维升×按六组并集": _mfmt(_M.get(a, set())),
+                            "四路交集(P∩F∩S∩M)": _mfmt(_I4),
+                            "实际": f"{int(_act):02d}" if _act is not None else "—",
+                            "四路命中": ("✅" if _hit else "❌") if _hit is not None else "—",
+                        })
+                    st.dataframe(_mrows, use_container_width=True, hide_index=True)
+                    for a in range(1, 7):
+                        _I4 = sorted((set(_P.get(a, set())) & set(_F.get(a, set()))
+                                      & set(_S.get(a, set())) & set(_M.get(a, set())))) if _src else []
+                        st.markdown(f"**升{a} 四路交集（P∩频率∩单球∩多维配对）**："
+                                    + ("、".join(f"{x:02d}" for x in _I4) if _I4 else "无")
+                                    + (f"（{len(_I4)}个）" if _I4 else ""))
+                    with st.expander(f"查看 {_single} 期：多维分析升×按 6×6交集", expanded=True):
+                        for a in range(1, 7):
+                            _Mu = (_mres.get("up") or {}).get(a, set())
+                            for b in range(1, 7):
+                                _Mb = (_mres.get("de") or {}).get(b, set())
+                                _s = sorted(set(_Mu) & set(_Mb))
+                                st.markdown(f"**升{a}（多维）：按{b}**："
+                                            + ("、".join(f"{x:02d}" for x in _s) if _s else "无"))
+                    st.caption("多维分析结果=宽池−必杀号−被杀次数>6，再按升序球位区间裁剪；"
+                               "升a与按1~按6六组交集取并集为M；"
+                               "单球/频率/属性配对保持不变，另列四路交集。")
 
     st.markdown("### 批量汇总回测（可选）")
     _bt_n = st.selectbox(
