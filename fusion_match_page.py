@@ -113,8 +113,15 @@ def render():
     _auto_de = table_from_auto(_by.get("按序"))
     if _auto_up and _auto_de:
         _o = _by.get("升序") or {}
+        _o2 = _by.get("按序") or {}
         st.success(f"已读取属性融合1（原版）两套结果：预测 {_o.get('target')} 期"
                    f"（基准 {_o.get('period')}，升序/按序各7球）。")
+        st.caption("两套结果已自动填入下方输入框；点「生成配对」即可。"
+                   "若输入框还是旧期，请点「重新读取两套结果」。")
+        if _o.get("target") != _o2.get("target"):
+            st.warning("两套结果的预测期不一致：升序="
+                       f"{_o.get('target')}，按序={_o2.get('target')}。"
+                       "请重新核算同一期。")
         if st.button("🔄 重新读取两套结果", key="fm_match_reload"):
             st.session_state["fm_match_up"] = _auto_up
             st.session_state["fm_match_de"] = _auto_de
