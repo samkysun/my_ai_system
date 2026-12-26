@@ -262,6 +262,11 @@ except Exception:
     render_fusion_attr = None
 
 try:
+    from fusion_match_page import render as render_fusion_match
+except Exception:
+    render_fusion_match = None
+
+try:
     from combo8_page import render as render_combo8
 except Exception:
     render_combo8 = None
@@ -20526,7 +20531,7 @@ _ALL_PAGES = [
     "📊 主控台", "📐 多维分析", "🔗 深度联动", "🧠 AI推演",
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🧩 多源合并", "📐 多维回测", "🔬 研究中心",
-    "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧬 属性融合Ⅱ", "🧩 分析工作台",
+    "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧬 属性融合Ⅱ", "🔗 升序×按序配对", "🧩 分析工作台",
     "🧮 十套公式交集",
     "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🧮 属性交叉", "🎯 三关优化", "📊 全源回测", "🛠️ 维护使者",
     "💰 财务系统",
@@ -21569,6 +21574,11 @@ def main_app():
         render_single_predict(df_data)
     elif page == "🧬 属性融合Ⅱ":
         render_fusion_multi(df_data)
+    elif page == "🔗 升序×按序配对":
+        if render_fusion_match:
+            render_fusion_match()
+        else:
+            st.error("fusion_match_page.py 未找到")
     elif page == "🧮 属性交叉":
         render_fusion_cross(df_data)
     elif page == "🎯 三关优化":
