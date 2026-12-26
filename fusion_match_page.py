@@ -146,6 +146,30 @@ def _common_numbers(result, a):
     return sorted(set.intersection(*sets)) if sets else []
 
 
+def _freq_info(up, result, a, min_sup, max_sup, use_ranges):
+    from collections import Counter
+    cnt = Counter()
+    for b in range(1, 7):
+        for n, _, _ in result[a][b]:
+            cnt[n] += 1
+    vals = list(cnt.values())
+    maxf = max(vals) if vals else 0
+    minp = min(vals) if vals else 0
+    max_nums = sorted(n for n, c in cnt.items() if c == maxf) if maxf else []
+    min_nums = sorted(n for n, c in cnt.items() if c == minp) if minp else []
+    lo, hi = RANGES[a]
+    cand = {n for n, s in (up.get(a) or {}).items()
+            if min_sup <= s <= max_sup and (not use_ranges or lo <= n <= hi)}
+    zero_cand = sorted(cand - set(cnt))
+    zero_all = sorted(set(range(lo, hi + 1)) - set(cnt))
+    out_support = sorted(set(range(lo, hi + 1)) - cand)
+    empty_pairs = [b for b in range(1, 7) if not result[a][b]]
+    return {"max": maxf, "max_nums": max_nums, "min": minp,
+            "min_nums": min_nums, "zero_cand": zero_cand,
+            "zero_all": zero_all, "out_support": out_support,
+            "empty_pairs": empty_pairs, "cnt": cnt}
+
+
 def _result_text(up, de, result, min_sup, max_sup, use_ranges):
     lines = [f"升序×按序配对　支持度 {min_sup}~{max_sup}"
              + ("　剔除升序区间外" if use_ranges else ""),
@@ -165,6 +189,18 @@ def _result_text(up, de, result, min_sup, max_sup, use_ranges):
     for a in range(1, 7):
         cm = _common_numbers(result, a)
         lines.append(f"升{a}：" + ("、".join(f"{n:02d}" for n in cm) if cm else "无"))
+    lines.append("")
+    lines.append("出现次数统计（按1~按6）")
+    for a in range(1, 7):
+        inf = _freq_info(up, result, a, min_sup, max_sup, use_ranges)
+        def _ns(xs):
+            return "、".join(f"{n:02d}" for n in xs) if xs else "无"
+        lines.append(
+            f"升{a}：最多{inf['max']}次({_ns(inf['max_nums'])})；"
+            f"有出现中最少{inf['min']}次({_ns(inf['min_nums'])})；"
+            f"区间内0次({_ns(inf['zero_all'])})；"
+            f"升序候选内0次({_ns(inf['zero_cand'])})；"
+            f"空交集({('按' + '、按'.join(str(b) for b in inf['empty_pairs'])) if inf['empty_pairs'] else '无'})")
     return "\n".join(lines)
 
 
@@ -369,6 +405,22 @@ def render(board_loader=None):
                         + ("、".join(f"{n:02d}" for n in cm) if cm
                            else "无")
                         + (f"（{len(cm)}个）" if cm else ""))
+        st.markdown("### 出现次数统计（按1~按6）")
+
+        def _ns(xs):
+            return "、".join(f"{n:02d}" for n in xs) if xs else "无"
+
+        for a in range(1, 7):
+            inf = _freq_info(saved["up"], saved["res"], a,
+                             saved["min"], saved["max"], saved["range"])
+            _empty = ("按" + "、按".join(str(b) for b in inf["empty_pairs"])
+                      if inf["empty_pairs"] else "无")
+            st.markdown(
+                f"**升{a}**：最多 **{inf['max']}次**（{_ns(inf['max_nums'])}）；"
+                f"有出现中最少 **{inf['min']}次**（{_ns(inf['min_nums'])}）；"
+                f"区间内0次（{_ns(inf['zero_all'])}）；"
+                f"升序候选内0次（{_ns(inf['zero_cand'])}）；"
+                f"空交集（{_empty}）")
         st.caption("括号内：升序支持度 / 按序支持度。")
         _ptxt = _result_text(saved["up"], saved["de"], saved["res"],
                              saved["min"], saved["max"], saved["range"])
