@@ -170,6 +170,15 @@ def _freq_info(up, result, a, min_sup, max_sup, use_ranges):
             "empty_pairs": empty_pairs, "cnt": cnt}
 
 
+def _freq_dist_text(inf):
+    cnt = inf.get("cnt") or {}
+    parts = []
+    for c in range(6, 0, -1):
+        ns = sorted(n for n, v in cnt.items() if v == c)
+        parts.append(f"{c}次：" + ("、".join(f"{n:02d}" for n in ns) if ns else "无"))
+    return "；".join(parts)
+
+
 def _result_text(up, de, result, min_sup, max_sup, use_ranges):
     lines = [f"升序×按序配对　支持度 {min_sup}~{max_sup}"
              + ("　剔除升序区间外" if use_ranges else ""),
@@ -201,6 +210,7 @@ def _result_text(up, de, result, min_sup, max_sup, use_ranges):
             f"区间内0次({_ns(inf['zero_all'])})；"
             f"升序候选内0次({_ns(inf['zero_cand'])})；"
             f"空交集({('按' + '、按'.join(str(b) for b in inf['empty_pairs'])) if inf['empty_pairs'] else '无'})")
+        lines.append(f"  升{a}完整分布：" + _freq_dist_text(inf))
     return "\n".join(lines)
 
 
@@ -439,6 +449,7 @@ def render(board_loader=None):
                 f"区间内0次（{_ns(inf['zero_all'])}）；"
                 f"升序候选内0次（{_ns(inf['zero_cand'])}）；"
                 f"空交集（{_empty}）")
+            st.markdown(f"　**升{a}完整分布**：" + _freq_dist_text(inf))
         st.caption("括号内：升序支持度 / 按序支持度。")
         _ptxt = _result_text(saved["up"], saved["de"], saved["res"],
                              saved["min"], saved["max"], saved["range"])
