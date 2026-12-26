@@ -3863,7 +3863,7 @@ def _exp_attr_fusion(loader):
             _w = {v: _m.exp(s - _mx) for v, s in _sc.items()}
             _wt = sum(_w.values()) or 1.0
             _probs[_a] = {v: w / _wt for v, w in _w.items()}
-            st.markdown(f"#### ========= {periods[idx0]}期 升序 第{tb}球 "
+            st.markdown(f"#### ========= {periods[idx0]}期 {_eff_tbl} 第{tb}球 "
                         f"{_a} 推荐 =========")
             st.write("推荐：" + "、".join(label(v, _a) for v, _ in _rk)
                      + f"　（取前 {_kk2} 个）")
