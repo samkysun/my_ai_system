@@ -190,7 +190,7 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
     for side in ("升序", "按序"):
         data, zod = sides[side]["data"], sides[side]["zod"]
         for a in ATTRS:
-            for b in range(1, 7):
+            for b in range(1, 8):
                 seqs[(side, a, b)] = [
                     str(lp._attr_of(data[i], b, a, zod, zattrs, amap) or "")
                     for i in range(len(data))]
@@ -199,7 +199,7 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
     TRANS = {}
     for side in ("升序", "按序"):
         for a in ATTRS:
-            for b in range(1, 7):
+            for b in range(1, 8):
                 seq = seqs[(side, a, b)]
                 U[(side, a, b)] = sorted({v for v in seq if v})
                 TRANS[(side, a, b)] = defaultdict(Counter)
@@ -212,7 +212,7 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
         start = filled[side] + 1
         if need >= start:
             for a in ATTRS:
-                for b in range(1, 7):
+                for b in range(1, 8):
                     seq = seqs[(side, a, b)]
                     cnt = TRANS[(side, a, b)]
                     for j in range(start, need + 1):
@@ -251,7 +251,7 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
         ranges = sides[side]["ranges"]
         cmaps = candidate_maps(side, ti)
         result = {}
-        for b in range(1, 7):
+        for b in range(1, 8):
             lo, hi = ranges.get(b, (1, 49))
             probs, tops = {}, {}
             for a in ATTRS:
@@ -279,7 +279,13 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
                     sc += math.log(pp.get(val, 1e-6))
                 support[x] = sup
                 score[x] = sc
-            ordered = sorted(range(lo, hi + 1), key=lambda x: (-score[x], x))
+            if b == 7:
+                # 原版页面第7球默认按支持度排序
+                ordered = sorted(range(lo, hi + 1), key=lambda x: (-support[x], x))
+                rk = "支持度"
+            else:
+                ordered = sorted(range(lo, hi + 1), key=lambda x: (-score[x], x))
+                rk = "联合概率"
             final20 = ordered[:20]
             extra_hi = [x for x in sorted(range(lo, hi + 1),
                                          key=lambda z: (-support[z], z))
@@ -287,7 +293,7 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
             full = list(final20) + extra_hi
             filt = sorted(x for x in full if min_sup <= support[x] <= max_sup)
             result[b] = {"full": full, "support": support, "filtered": filt,
-                         "lo": lo, "hi": hi, "rank_way": "联合概率"}
+                         "lo": lo, "hi": hi, "rank_way": rk}
         return result
 
     periods_out = []
