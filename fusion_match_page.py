@@ -304,6 +304,96 @@ def _dist_counts_text(pair_sets, actual):
     return parts[0] + "：" + "；".join(parts[1:])
 
 
+def _dist_counts_plain(pair_sets):
+    cnt = Counter()
+    for s in (pair_sets or []):
+        for x in (s or []):
+            cnt[int(x)] += 1
+    parts = []
+    for c in range(6, 0, -1):
+        ns = sorted(x for x, v in cnt.items() if v == c)
+        if ns:
+            parts.append("、".join(f"{x:02d}（{c}）" for x in ns))
+    if not parts:
+        return "无"
+    if len(parts) == 1:
+        return parts[0]
+    return parts[0] + "：" + "；".join(parts[1:])
+
+
+def _multi_pair_plain(mres, target):
+    L = [f"【{target}期 多维分析升序×按序 6×6交集】"]
+    for a in range(1, 7):
+        Mu = (mres.get("up") or {}).get(a, set())
+        for b in range(1, 7):
+            Mb = (mres.get("de") or {}).get(b, set())
+            s = sorted(set(Mu) & set(Mb))
+            L.append(f"升{a}（多维）：按{b}：" +
+                     ("、".join(f"{x:02d}" for x in s) if s else "无"))
+    return "\n".join(L)
+
+
+def _print_period_text(sp, target, src, mres, P, F, S, M, I,
+                       use_f, use_s, use_md, src_w, src_k):
+    """逐期回测/预测结果的可打印纯文本。"""
+    names = ["P(配对并集)"]
+    if use_f:
+        names.append(f"频率{int(src_k)}个")
+    if use_s:
+        names.append("单球推演")
+    if use_md:
+        names.append("多维配对")
+    chosen = " + ".join(names)
+    L = ["属性融合1（原版）· 逐期回测/预测",
+         f"对象期：{target}（基准 {sp.get('base', '')}）",
+         f"参与交集：{chosen}",
+         f"频率参数：窗口 {int(src_w)} 期，每球前 {int(src_k)} 个"]
+    if use_f:
+        L.append("")
+        L.append("出现次数统计（升1~升6）：（按1~按6）")
+        for a in range(1, 7):
+            sets_a = []
+            for b in range(1, 7):
+                sets_a.append((sp.get("intersections") or {}).get(str(a), {})
+                              .get(str(b), []))
+            act = (src.get("actual") or {}).get(a)
+            L.append(f"{target}期：升{a}完整分布：" + _dist_counts_plain(sets_a))
+            L.append(f"{target}期频率预测升序{a}球：" +
+                     ("、".join(f"{x:02d}" for x in sorted(F.get(a, set())))
+                      if F.get(a) else "无"))
+            if act is not None:
+                L.append(f"  实际：{int(act):02d}")
+    L.append("")
+    L.append(f"来源交集结果（{chosen}）")
+    for a in range(1, 7):
+        act = (src.get("actual") or {}).get(a)
+        L.append(f"升{a}：" + ("、".join(f"{x:02d}" for x in sorted(I.get(a, set())))
+                              if I.get(a) else "无")
+                 + (f"（{len(I.get(a, set()))}个）" if I.get(a) else ""))
+        if act is not None:
+            L.append("  实际：" + f"{int(act):02d}" +
+                     (" → ✅ 命中" if int(act) in I.get(a, set()) else " → ❌ 未中"))
+        else:
+            L.append("  实际：未开奖")
+    L.append("")
+    L.append("来源号码")
+    for a in range(1, 7):
+        L.append(f"升{a} P：" + ("、".join(f"{x:02d}" for x in sorted(P.get(a, set()))) or "无"))
+        if use_f:
+            L.append(f"升{a} 频率：" + ("、".join(f"{x:02d}" for x in sorted(F.get(a, set()))) or "无"))
+        if use_s:
+            L.append(f"升{a} 单球推演：" + ("、".join(f"{x:02d}" for x in sorted(S.get(a, set()))) or "无"))
+        if use_md:
+            L.append(f"升{a} 多维M：" + ("、".join(f"{x:02d}" for x in sorted(M.get(a, set()))) or "无"))
+    L.append("")
+    L.append("【属性融合配对 6×6交集】")
+    L.append(_bt_intersection_text(sp))
+    if use_md and mres:
+        L.append("")
+        L.append(_multi_pair_plain(mres, target))
+    return "\n".join(L)
+
+
 def _target_of(text):
     m = re.search(r"预测\s*(\d{7})", str(text or ""))
     return m.group(1) if m else ""
@@ -837,6 +927,25 @@ def render(board_loader=None, data_loader=None):
                                     st.markdown(f"**升{a}（多维）：按{b}**：{_nums_txt}")
                     st.caption("多维分析结果=宽池−必杀号−被杀次数>6，再按升序球位区间裁剪；"
                                "M=升a与按1~按6六组交集的并集。")
+
+                st.markdown("### 🖨 打印 / 保存本期结果")
+                _period_txt = _print_period_text(
+                    _sp, str(_single), _src, _mres, _P, _F, _S, _M, _I,
+                    bool(_use_f), bool(_use_s), bool(_use_md),
+                    int(_src_w), int(_src_k))
+                _period_html = _print_html(_period_txt, str(_single))
+                _pc1, _pc2 = st.columns(2)
+                with _pc1:
+                    st.download_button(
+                        "💾 保存本期结果（TXT）", _period_txt,
+                        file_name=f"配对回测_{_single}.txt", mime="text/plain",
+                        key="fm_period_download", use_container_width=True)
+                with _pc2:
+                    st.download_button(
+                        "🖨 下载可打印 HTML", _period_html.encode("utf-8"),
+                        file_name=f"配对回测_{_single}.html", mime="text/html",
+                        key="fm_period_print_dl", use_container_width=True)
+                _inline_print(_period_html, key="fm_period_print")
 
     st.markdown("### 批量汇总回测（可选）")
     _bt_n = st.selectbox(
