@@ -21596,12 +21596,13 @@ def main_app():
         else:
             st.error("fusion_match_page.py 未找到")
     elif page == "🧠 全系统统筹":
-        if render_consensus:
+        _render_cs = render_consensus
+        if _render_cs:
             try:
                 import importlib
                 import fusion_consensus_page as _fcs_mod
                 importlib.reload(_fcs_mod)
-                render_consensus = _fcs_mod.render
+                _render_cs = _fcs_mod.render
             except Exception:
                 pass
             st.session_state["_csm_uni"] = _uni_compute
@@ -21609,7 +21610,7 @@ def main_app():
             st.session_state["_csm_ten"] = _mm_ten_votes
             st.session_state["_csm_kill"] = _uni_kill_remaining
             st.session_state["_csm_fc"] = _fc_loaders
-            render_consensus(load_excel_data)
+            _render_cs(load_excel_data)
         else:
             st.error("fusion_consensus_page.py 未找到")
     elif page == "🧮 属性交叉":
