@@ -51,16 +51,23 @@ def multi_sets_for_period(data_loader, target_period, md_detail):
         raise ValueError("缺少多维分析计算接口")
     target_period = str(target_period)
     sides, _ = _load_sides(data_loader)
-    if target_period not in sides["升序"]["index"] or target_period not in sides["按序"]["index"]:
+    common = available_periods(data_loader)
+    _is_next = bool(common and target_period == str(int(common[-1]) + 1))
+    if not _is_next and (target_period not in sides["升序"]["index"]
+                        or target_period not in sides["按序"]["index"]):
         raise ValueError(f"升序/按序数据里没有 {target_period} 期")
     out = {"up": {}, "de": {}, "target": target_period}
     wide_up = {1: (1, 24), 2: (2, 32), 3: (5, 39), 4: (9, 43),
                5: (15, 47), 6: (22, 49)}
     for side, key in (("升序", "up"), ("按序", "de")):
-        base = sides[side]["index"][target_period]
-        if base < 1:
-            continue
-        base_period = sides[side]["data"][base - 1][0]
+        if _is_next:
+            base = len(sides[side]["data"])
+            base_period = common[-1]
+        else:
+            base = sides[side]["index"][target_period]
+            if base < 1:
+                continue
+            base_period = sides[side]["data"][base - 1][0]
         ranges = sides[side]["ranges"]
         for b in range(1, 7):
             pool = (wide_up[b] if side == "升序" else (1, 49))
@@ -93,9 +100,15 @@ def sources_for_period(data_loader, pair_result, target_period, freq_w=300,
     data_up = sides["升序"]["data"]
     idx_up = sides["升序"]["index"]
     if target_period not in idx_up:
-        raise ValueError(f"升序数据里没有 {target_period} 期")
-    ti = idx_up[target_period]
-    base_period = data_up[ti - 1][0]
+        common = available_periods(data_loader)
+        if common and target_period == str(int(common[-1]) + 1):
+            ti = len(data_up)
+            base_period = common[-1]
+        else:
+            raise ValueError(f"升序数据里没有 {target_period} 期")
+    else:
+        ti = idx_up[target_period]
+        base_period = data_up[ti - 1][0]
     lo_hi = sides["升序"]["ranges"]
     pd = (pair_result.get("per_period") or {}).get(target_period) or {}
 
@@ -139,8 +152,8 @@ def sources_for_period(data_loader, pair_result, target_period, freq_w=300,
 
 
 def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
-        target_period=None):
-    """返回最近 n_periods 期（或指定一期）的配对回测数据（只计算升1~升6）。"""
+        target_period=None, next_period=False):
+    """返回最近 n_periods 期（或指定一期/预测下期）的配对数据（只计算升1~升6）。"""
     sides, loader = _load_sides(data_loader)
     data_up = sides["升序"]["data"]
     data_de = sides["按序"]["data"]
@@ -150,7 +163,17 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
     common_targets = available_periods(data_loader)
     if not common_targets:
         raise ValueError("升序/按序没有共同的可回测期号")
-    if target_period:
+    _next_label = None
+    _next_base = None
+    if next_period:
+        _next_base = common_targets[-1]
+        _next_label = str(int(_next_base) + 1)
+        # 给预测目标一个“虚拟行号”，final_for_target 只用其基准索引
+        for side in ("升序", "按序"):
+            sides[side]["index"][_next_label] = len(sides[side]["data"])
+        targets = [_next_label]
+        n_periods = 1
+    elif target_period:
         target_period = str(target_period)
         if target_period not in common_targets:
             raise ValueError(f"{target_period} 期在升序/按序中不存在或缺少基准期")
@@ -276,19 +299,28 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
         de = final_for_target("按序", target)
         ti_up = sides["升序"]["index"][target]
         ti_de = sides["按序"]["index"][target]
-        target_actual = data_up[ti_up][1]
-        target_prev = data_up[ti_up - 1][0]
+        if target == _next_label:
+            target_actual = None
+            target_prev = _next_base
+        else:
+            target_actual = data_up[ti_up][1]
+            target_prev = data_up[ti_up - 1][0]
         periods_out.append(target)
         pd = {"up": up, "de": de, "intersections": {},
               "actual": {}, "freq": {}, "hit_any": {},
               "base": target_prev}
         for a in range(1, 7):
-            act = target_actual[a - 1]
+            act = (None if target_actual is None else target_actual[a - 1])
             sets = []
             for b in range(1, 7):
                 s = sorted(set(up[a]["filtered"]) & set(de[b]["filtered"]))
                 sets.append(s)
                 pd["intersections"].setdefault(str(a), {})[str(b)] = s
+            if act is None:
+                pd["actual"][str(a)] = None
+                pd["freq"][str(a)] = 0
+                pd["hit_any"][str(a)] = False
+                continue
             freq = sum(1 for s in sets if act in s)
             pd["actual"][str(a)] = act
             pd["freq"][str(a)] = freq
@@ -307,9 +339,10 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
         n = st["n"]
         summary.append({
             "ball": a, "n": n, "any": st["any"],
-            "any_pct": round(st["any"] / n * 100, 2),
-            "all6": st["all6"], "all6_pct": round(st["all6"] / n * 100, 2),
-            "avg": round(st["sum"] / n, 2),
+            "any_pct": round(st["any"] / n * 100, 2) if n else 0.0,
+            "all6": st["all6"],
+            "all6_pct": round(st["all6"] / n * 100, 2) if n else 0.0,
+            "avg": round(st["sum"] / n, 2) if n else 0.0,
             "dist": {str(k): st["hist"].get(k, 0) for k in range(7)},
         })
     return {
