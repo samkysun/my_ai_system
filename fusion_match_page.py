@@ -244,7 +244,8 @@ def _bt_intersection_text(pd):
         cm = sorted(set.intersection(*sets)) if sets else []
         freq = (pd.get("freq") or {}).get(str(a), 0)
         act = (pd.get("actual") or {}).get(str(a), "")
-        lines.append(f"升{a}（实际 {int(act):02d}，出现 {freq}/6；六组共有："
+        _atxt = "未开奖" if act is None or str(act) == "" else f"{int(act):02d}"
+        lines.append(f"升{a}（实际 {_atxt}，出现 {freq}/6；六组共有："
                      + ("、".join(f"{x:02d}" for x in cm) if cm else "无") + "）")
         for b in range(1, 7):
             s = (pd.get("intersections") or {}).get(str(a), {}).get(str(b), [])
@@ -574,14 +575,23 @@ def render(board_loader=None, data_loader=None):
         except Exception as _e_ap:
             st.error(f"读取期号列表失败：{type(_e_ap).__name__}: {_e_ap}")
             _bt_periods = []
-    _single_opts = list(reversed(_bt_periods[-800:]))
-    _single = st.selectbox(
+    _next_lbl = ""
+    if _bt_periods:
+        try:
+            _next_lbl = str(int(_bt_periods[-1]) + 1)
+        except Exception:
+            _next_lbl = ""
+    _next_opt = f"预测下期（{_next_lbl}）" if _next_lbl else ""
+    _single_opts = ([_next_opt] if _next_opt else []) + list(reversed(_bt_periods[-800:]))
+    _single_sel = st.selectbox(
         "期号（属性融合·原版）", _single_opts,
-        index=None, placeholder="选择期号（自动提取该期升序/按序并配对）",
+        index=None, placeholder="选择期号或预测下期（自动提取升序/按序并配对）",
         key="fm_bt_single_period")
+    _single_is_next = bool(_next_opt and _single_sel == _next_opt)
+    _single = _next_lbl if _single_is_next else (_single_sel or "")
     if _single and data_loader is not None:
         _s_sig = str(st.session_state.get("_data_sig") or "")
-        _s_key = (str(_single), int(min_sup), int(max_sup),
+        _s_key = (str(_single), bool(_single_is_next), int(min_sup), int(max_sup),
                   bool(use_ranges), _s_sig)
         _s_cache = st.session_state.get("fm_bt_single_cache")
         if not isinstance(_s_cache, dict):
@@ -591,7 +601,9 @@ def render(board_loader=None, data_loader=None):
                 with st.spinner(f"正在提取 {_single} 期升序/按序并配对…"):
                     _s_cache[_s_key] = _fbe.run(
                         data_loader, 1, int(min_sup), int(max_sup),
-                        bool(use_ranges), target_period=str(_single))
+                        bool(use_ranges),
+                        next_period=bool(_single_is_next),
+                        target_period=None if _single_is_next else str(_single))
                 st.session_state["fm_bt_single_cache"] = _s_cache
             except Exception as _e_sp:
                 st.error(f"单期提取失败：{type(_e_sp).__name__}: {_e_sp}")
@@ -603,12 +615,14 @@ def render(board_loader=None, data_loader=None):
                        f"（基准 {_sp.get('base', '')}）——无需看板资料。")
             _sp_rows = []
             for a in range(1, 7):
+                _act_raw = (_sp.get("actual") or {}).get(str(a))
                 _sp_rows.append({
                     "球位": f"升{a}",
-                    "实际": f"{int((_sp.get('actual') or {}).get(str(a), 0)):02d}",
+                    "实际": (f"{int(_act_raw):02d}" if _act_raw is not None
+                             else "未开奖"),
                     "出现组数": (_sp.get("freq") or {}).get(str(a), 0),
-                    "至少1组": "✅" if (_sp.get("hit_any") or {}).get(str(a))
-                    else "❌",
+                    "至少1组": (("✅" if (_sp.get("hit_any") or {}).get(str(a))
+                               else "❌") if _act_raw is not None else "—"),
                 })
             st.dataframe(_sp_rows, use_container_width=True, hide_index=True)
             with st.expander("查看该期：属性融合1升序推荐表", expanded=False):
