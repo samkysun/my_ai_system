@@ -688,24 +688,27 @@ def render(board_loader=None, data_loader=None):
 
             if _src:
                 _fmt = lambda xs: "、".join(f"{x:02d}" for x in sorted(xs)) or "无"
-                st.markdown("### 出现次数统计（升1~升6）：（按1~按6）")
-                for a in range(1, 7):
-                    _sets_a = []
-                    for b in range(1, 7):
-                        _sets_a.append(((_sp.get("intersections") or {})
-                                        .get(str(a), {}) or {}).get(str(b), []))
-                    _act_a = (_src.get("actual") or {}).get(a)
-                    if _act_a is None:
-                        _act_a = (_sp.get("actual") or {}).get(str(a))
-                    st.markdown(
-                        f"**{_single}期：升{a}完整分布**："
-                        + _dist_counts_text(_sets_a, _act_a),
-                        unsafe_allow_html=True)
-                    _fset = (_src.get("freq") or {}).get(a, set())
-                    st.markdown(
-                        f"**{_single}期频率预测升序{a}球**："
-                        + _hl_nums(_fset, _act_a),
-                        unsafe_allow_html=True)
+                if _use_f:
+                    st.markdown("### 出现次数统计（升1~升6）：（按1~按6）")
+                    for a in range(1, 7):
+                        _sets_a = []
+                        for b in range(1, 7):
+                            _sets_a.append(((_sp.get("intersections") or {})
+                                            .get(str(a), {}) or {}).get(str(b), []))
+                        _act_a = (_src.get("actual") or {}).get(a)
+                        if _act_a is None:
+                            _act_a = (_sp.get("actual") or {}).get(str(a))
+                        st.markdown(
+                            f"**{_single}期：升{a}完整分布**："
+                            + _dist_counts_text(_sets_a, _act_a),
+                            unsafe_allow_html=True)
+                        _fset = (_src.get("freq") or {}).get(a, set())
+                        st.markdown(
+                            f"**{_single}期频率预测升序{a}球**："
+                            + _hl_nums(_fset, _act_a),
+                            unsafe_allow_html=True)
+                    st.caption("括号内为该号码在升a与按1~按6六个交集中出现的次数；"
+                               "频率预测号码为当期该球位、升序口径的独立球位频率前K。")
                 _P, _F, _S, _M, _I = {}, {}, {}, {}, {}
                 for a in range(1, 7):
                     _P[a] = set((_src.get("pair") or {}).get(a, set()))
