@@ -3,6 +3,7 @@
 import base64
 import html as _html
 import re
+from collections import Counter
 
 import streamlit as st
 
@@ -268,6 +269,38 @@ def _hl_nums(xs, actual):
         else:
             out.append(f"{int(x):02d}")
     return "、".join(out)
+
+
+def _dist_counts_text(pair_sets, actual):
+    """六个配对的号码出现次数分布：号码（出现次数），按6→1次分组。"""
+    cnt = Counter()
+    for s in (pair_sets or []):
+        for x in (s or []):
+            cnt[int(x)] += 1
+    try:
+        act = int(actual) if actual is not None and str(actual) != "" else None
+    except Exception:
+        act = None
+    parts = []
+    for c in range(6, 0, -1):
+        ns = sorted(x for x, v in cnt.items() if v == c)
+        if not ns:
+            continue
+        items = []
+        for x in ns:
+            if act is not None and x == act:
+                items.append(
+                    f"<span style='background-color:#ffe58f;color:#b00020;"
+                    f"font-weight:800;padding:0 3px;border-radius:3px'>"
+                    f"{x:02d}</span>（{c}）")
+            else:
+                items.append(f"{x:02d}（{c}）")
+        parts.append("、".join(items))
+    if not parts:
+        return "无"
+    if len(parts) == 1:
+        return parts[0]
+    return parts[0] + "：" + "；".join(parts[1:])
 
 
 def _target_of(text):
@@ -603,7 +636,7 @@ def render(board_loader=None, data_loader=None):
                                       index=2, key="fm_src_w")
             with _fc2:
                 _src_k = st.selectbox("频率每球取号", [1, 2, 3, 5, 8, 10],
-                                      index=2, key="fm_src_k")
+                                      index=4, key="fm_src_k")
             _src = None
             if _use_s and uni_compute is None:
                 st.warning("当前页面未接入单球推演计算接口，无法提取单球推演。")
@@ -622,7 +655,7 @@ def render(board_loader=None, data_loader=None):
                                 data_loader, _sres, str(_single),
                                 freq_w=int(_src_w), freq_k=int(_src_k),
                                 uni_compute=uni_compute,
-                                use_freq=bool(_use_f),
+                                use_freq=True,
                                 use_single=bool(_use_s))
                         st.session_state["fm_src_cache"] = _src_cache
                     except Exception as _e_src:
@@ -655,6 +688,24 @@ def render(board_loader=None, data_loader=None):
 
             if _src:
                 _fmt = lambda xs: "、".join(f"{x:02d}" for x in sorted(xs)) or "无"
+                st.markdown("### 出现次数统计（升1~升6）：（按1~按6）")
+                for a in range(1, 7):
+                    _sets_a = []
+                    for b in range(1, 7):
+                        _sets_a.append(((_sp.get("intersections") or {})
+                                        .get(str(a), {}) or {}).get(str(b), []))
+                    _act_a = (_src.get("actual") or {}).get(a)
+                    if _act_a is None:
+                        _act_a = (_sp.get("actual") or {}).get(str(a))
+                    st.markdown(
+                        f"**{_single}期：升{a}完整分布**："
+                        + _dist_counts_text(_sets_a, _act_a),
+                        unsafe_allow_html=True)
+                    _fset = (_src.get("freq") or {}).get(a, set())
+                    st.markdown(
+                        f"**{_single}期频率预测升序{a}球**："
+                        + _hl_nums(_fset, _act_a),
+                        unsafe_allow_html=True)
                 _P, _F, _S, _M, _I = {}, {}, {}, {}, {}
                 for a in range(1, 7):
                     _P[a] = set((_src.get("pair") or {}).get(a, set()))
