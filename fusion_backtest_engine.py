@@ -238,7 +238,8 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
                 elif a == "尾数":
                     m[x] = str(x % 10)
                 elif a == "3模":
-                    m[x] = str(x % 3)
+                    # 与属性融合原版 _fusion_ball_core 的 na("3模") 完全一致
+                    m[x] = f"3余{(x % 10) % 3}"
                 else:
                     m[x] = amap.get(x, {}).get(a, "")
             out[a] = m
@@ -280,8 +281,9 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
                 score[x] = sc
             ordered = sorted(range(lo, hi + 1), key=lambda x: (-score[x], x))
             final20 = ordered[:20]
-            extra_hi = sorted(x for x in range(lo, hi + 1)
-                              if support[x] >= 11 and x not in final20)
+            extra_hi = [x for x in sorted(range(lo, hi + 1),
+                                         key=lambda z: (-support[z], z))
+                        if support[x] >= 11 and x not in final20]
             full = list(final20) + extra_hi
             filt = sorted(x for x in full if min_sup <= support[x] <= max_sup)
             result[b] = {"full": full, "support": support, "filtered": filt,
