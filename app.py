@@ -21610,6 +21610,14 @@ def main_app():
             st.session_state["_csm_ten"] = _mm_ten_votes
             st.session_state["_csm_kill"] = _uni_kill_remaining
             st.session_state["_csm_fc"] = _fc_loaders
+            st.session_state["_csm_fx"] = _fx_freq_picks
+            st.session_state["_csm_mmfb"] = _mm_freq_ball_set
+            st.session_state["_csm_bt_attrs"] = list(_BT_OPEN_ATTRS)
+            st.session_state["_csm_wx"] = {
+                "child": dict(_V_CHILD), "ke": dict(_V_KE),
+                "cross_s": {k: list(v) for k, v in _CROSS_SHENG.items()},
+                "cross_k": {k: list(v) for k, v in _CROSS_KE.items()},
+            }
             _render_cs(load_excel_data)
         else:
             st.error("fusion_consensus_page.py 未找到")
