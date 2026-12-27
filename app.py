@@ -21576,6 +21576,15 @@ def main_app():
         render_fusion_multi(df_data)
     elif page == "🔗 升序×按序配对":
         if render_fusion_match:
+            try:
+                import importlib
+                import fusion_backtest_engine as _fbe_mod
+                import fusion_match_page as _fmp_mod
+                importlib.reload(_fbe_mod)
+                importlib.reload(_fmp_mod)
+                render_fusion_match = _fmp_mod.render
+            except Exception:
+                pass
             st.session_state["_fm_uni_compute"] = _uni_compute
             st.session_state["_fm_md_detail"] = _uni_multi_detail
             render_fusion_match(_board_sync_load, load_excel_data)
