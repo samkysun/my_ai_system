@@ -585,147 +585,156 @@ def render(board_loader=None, data_loader=None):
             with st.expander("查看该期：6×6交集与六组共有", expanded=True):
                 st.code(_bt_intersection_text(_sp), language=None)
 
-            st.markdown(f"### 🔁 频率预测 / 单球推演 对比与三路交集（{_single} 期）")
+            st.markdown(f"### 🔁 来源选择与交集（{_single} 期）")
+            _SEL_F = "频率预测（各球位）"
+            _SEL_S = "单球推演（各球位）"
+            _SEL_M = "多维分析升×按配对"
+            _pick_src = st.multiselect(
+                "选择参与交集的来源（P=配对并集始终保留；其余可不选）",
+                [_SEL_F, _SEL_S, _SEL_M],
+                default=[_SEL_F],
+                key="fm_src_pick")
+            _use_f = _SEL_F in _pick_src
+            _use_s = _SEL_S in _pick_src
+            _use_md = _SEL_M in _pick_src
             _fc1, _fc2 = st.columns(2)
             with _fc1:
                 _src_w = st.selectbox("频率统计窗口", [100, 200, 300, 500, 1000],
                                       index=2, key="fm_src_w")
             with _fc2:
-                _src_k = st.selectbox("频率每球取号", [5, 8, 10],
-                                      index=1, key="fm_src_k")
+                _src_k = st.selectbox("频率每球取号", [1, 2, 3, 5, 8, 10],
+                                      index=2, key="fm_src_k")
             _src = None
-            if uni_compute is None:
+            if _use_s and uni_compute is None:
                 st.warning("当前页面未接入单球推演计算接口，无法提取单球推演。")
             else:
                 _src_sig = str(st.session_state.get("_data_sig") or "")
                 _src_key = (str(_single), int(_src_w), int(_src_k),
+                            bool(_use_f), bool(_use_s),
                             int(min_sup), int(max_sup), bool(use_ranges), _src_sig)
                 _src_cache = st.session_state.get("fm_src_cache")
                 if not isinstance(_src_cache, dict):
                     _src_cache = {}
                 if _src_key not in _src_cache:
                     try:
-                        with st.spinner("正在提取频率预测、单球推演并求交集…"):
+                        with st.spinner("正在提取所选来源…"):
                             _src_cache[_src_key] = _fbe.sources_for_period(
                                 data_loader, _sres, str(_single),
                                 freq_w=int(_src_w), freq_k=int(_src_k),
-                                uni_compute=uni_compute)
+                                uni_compute=uni_compute,
+                                use_freq=bool(_use_f),
+                                use_single=bool(_use_s))
                         st.session_state["fm_src_cache"] = _src_cache
                     except Exception as _e_src:
                         st.error(f"来源提取失败：{type(_e_src).__name__}: {_e_src}")
                         _src_cache = None
                 _src = (_src_cache.get(_src_key) if isinstance(_src_cache, dict)
                         else None)
-                if _src:
-                    _fmt = lambda xs: "、".join(f"{x:02d}" for x in sorted(xs)) or "无"
-                    _src_rows = []
-                    for a in range(1, 7):
-                        P = (_src.get("pair") or {}).get(a, set())
-                        F = (_src.get("freq") or {}).get(a, set())
-                        S = (_src.get("single") or {}).get(a, set())
-                        I = set(P) & set(F) & set(S)
-                        _act = (_src.get("actual") or {}).get(a)
-                        _hit = (_act in I) if _act is not None else None
-                        _src_rows.append({
-                            "球位": f"升{a}",
-                            "配对并集(属性融合1)": _fmt(P),
-                            "频率预测": _fmt(F),
-                            "单球推演": _fmt(S),
-                            "三路交集": _fmt(I),
-                            "实际": f"{int(_act):02d}" if _act is not None else "—",
-                            "交集命中": ("✅" if _hit else "❌") if _hit is not None else "—",
-                        })
-                    st.dataframe(_src_rows, use_container_width=True, hide_index=True)
-                    for a in range(1, 7):
-                        P = (_src.get("pair") or {}).get(a, set())
-                        F = (_src.get("freq") or {}).get(a, set())
-                        S = (_src.get("single") or {}).get(a, set())
-                        I = sorted(set(P) & set(F) & set(S))
-                        st.markdown(f"**升{a} 三路交集**："
-                                    + _hl_nums(I, (_src.get("actual") or {}).get(a))
-                                    + (f"（{len(I)}个）" if I else ""),
-                                    unsafe_allow_html=True)
-                    st.caption("配对并集=升a×按1~按6六个交集的并集；"
-                               "频率预测=基准期前窗口内该球位出现次数前K；"
-                               "单球推演=单球推演页默认最终剩余；"
-                               "三者均为升序口径，且已按升序球位区间裁剪。")
 
-            # ---- 多维分析：升序/按序也做同模式6×6配对 ----
-            st.markdown(f"### 📐 多维分析升序 × 按序 6×6配对（{_single} 期）")
-            if md_detail is None:
-                st.warning("当前页面未接入多维分析计算接口，无法提取多维分析。")
-            else:
-                _md_sig = str(st.session_state.get("_data_sig") or "")
-                _md_key = (str(_single), _md_sig)
-                _md_cache = st.session_state.get("fm_md_cache")
-                if not isinstance(_md_cache, dict):
-                    _md_cache = {}
-                if _md_key not in _md_cache:
-                    try:
-                        with st.spinner("正在提取多维分析升序/按序并做6×6配对…"):
-                            _md_cache[_md_key] = _fbe.multi_sets_for_period(
-                                data_loader, str(_single), md_detail)
-                        st.session_state["fm_md_cache"] = _md_cache
-                    except Exception as _e_md:
-                        st.error(f"多维分析提取失败：{type(_e_md).__name__}: {_e_md}")
-                        _md_cache = None
-                _mres = (_md_cache.get(_md_key) if isinstance(_md_cache, dict)
-                         else None)
-                if _mres:
-                    _mfmt = lambda xs: "、".join(f"{x:02d}" for x in sorted(xs)) or "无"
-                    _M = {}
-                    _P = {}
-                    _F = {}
-                    _S = {}
-                    _A = {}
-                    for a in range(1, 7):
+            _mres = None
+            if _use_md:
+                if md_detail is None:
+                    st.warning("当前页面未接入多维分析计算接口，无法提取多维分析。")
+                else:
+                    _md_sig = str(st.session_state.get("_data_sig") or "")
+                    _md_key = (str(_single), _md_sig)
+                    _md_cache = st.session_state.get("fm_md_cache")
+                    if not isinstance(_md_cache, dict):
+                        _md_cache = {}
+                    if _md_key not in _md_cache:
+                        try:
+                            with st.spinner("正在提取多维分析升序/按序并做6×6配对…"):
+                                _md_cache[_md_key] = _fbe.multi_sets_for_period(
+                                    data_loader, str(_single), md_detail)
+                            st.session_state["fm_md_cache"] = _md_cache
+                        except Exception as _e_md:
+                            st.error(f"多维分析提取失败：{type(_e_md).__name__}: {_e_md}")
+                            _md_cache = None
+                    _mres = (_md_cache.get(_md_key) if isinstance(_md_cache, dict)
+                             else None)
+
+            if _src:
+                _fmt = lambda xs: "、".join(f"{x:02d}" for x in sorted(xs)) or "无"
+                _P, _F, _S, _M, _I = {}, {}, {}, {}, {}
+                for a in range(1, 7):
+                    _P[a] = set((_src.get("pair") or {}).get(a, set()))
+                    _F[a] = set((_src.get("freq") or {}).get(a, set()))
+                    _S[a] = set((_src.get("single") or {}).get(a, set()))
+                    if _mres:
                         _Mu = (_mres.get("up") or {}).get(a, set())
-                        _Md = (_mres.get("de") or {}).get(a, set())
-                        # 升a 与 按1~按6 六组交集的并集
                         _u = set()
                         for b in range(1, 7):
-                            _u |= (_Mu & ((_mres.get("de") or {}).get(b, set())))
+                            _u |= (_Mu & set((_mres.get("de") or {}).get(b, set())))
                         _M[a] = _u
-                        if _src:
-                            _P[a] = (_src.get("pair") or {}).get(a, set())
-                            _F[a] = (_src.get("freq") or {}).get(a, set())
-                            _S[a] = (_src.get("single") or {}).get(a, set())
-                            _A[a] = (_src.get("actual") or {}).get(a)
+                    else:
+                        _M[a] = set()
+                    _cur = set(_P[a])
+                    if _use_f:
+                        _cur &= _F[a]
+                    if _use_s:
+                        _cur &= _S[a]
+                    if _use_md:
+                        _cur &= _M[a]
+                    _I[a] = _cur
+
+                _src_rows = []
+                for a in range(1, 7):
+                    _act = (_src.get("actual") or {}).get(a)
+                    _hit = (_act in _I[a]) if _act is not None else None
+                    _row = {"球位": f"升{a}", "配对并集P": _fmt(_P[a])}
+                    if _use_f:
+                        _row["频率预测"] = _fmt(_F[a])
+                    if _use_s:
+                        _row["单球推演"] = _fmt(_S[a])
+                    if _use_md:
+                        _row["多维配对M"] = _fmt(_M[a])
+                    _row["交集(P∩已选来源)"] = _fmt(_I[a])
+                    _row["实际"] = f"{int(_act):02d}" if _act is not None else "—"
+                    _row["交集命中"] = ("✅" if _hit else "❌") if _hit is not None else "—"
+                    _src_rows.append(_row)
+                st.dataframe(_src_rows, use_container_width=True, hide_index=True)
+
+                _chosen = []
+                if _use_f:
+                    _chosen.append("频率" + str(int(_src_k)) + "个")
+                if _use_s:
+                    _chosen.append("单球推演")
+                if _use_md:
+                    _chosen.append("多维配对")
+                _chosen_txt = " + ".join(_chosen) if _chosen else "无（仅P）"
+                for a in range(1, 7):
+                    st.markdown(f"**升{a} 交集（P + {_chosen_txt}）**："
+                                + _hl_nums(_I[a], (_src.get("actual") or {}).get(a))
+                                + (f"（{len(_I[a])}个）" if _I[a] else ""),
+                                unsafe_allow_html=True)
+                st.caption("P=升a×按1~按6六个交集的并集，始终作为底池；"
+                           "未勾选的来源不参与交集。频率预测按基准期前窗口内该球位出现次数前K；"
+                           "单球推演按单球推演页默认最终剩余；全部按升序球位区间裁剪。")
+
+                if _mres:
+                    _mfmt = lambda xs: "、".join(f"{x:02d}" for x in sorted(xs)) or "无"
                     _mrows = []
                     for a in range(1, 7):
-                        _I4 = (set(_P.get(a, set())) & set(_F.get(a, set()))
-                               & set(_S.get(a, set())) & set(_M.get(a, set()))) if _src else set()
-                        _act = (_src.get("actual") or {}).get(a) if _src else None
-                        _hit = (_act in _I4) if _act is not None else None
+                        _act = (_src.get("actual") or {}).get(a)
                         _mrows.append({
                             "球位": f"升{a}",
                             "多维升序": _mfmt((_mres.get("up") or {}).get(a, set())),
                             "多维按序": _mfmt((_mres.get("de") or {}).get(a, set())),
-                            "多维升×按六组并集": _mfmt(_M.get(a, set())),
-                            "四路交集(P∩F∩S∩M)": _mfmt(_I4),
+                            "M=升a∩按1~6六组并集": _mfmt(_M[a]),
                             "实际": f"{int(_act):02d}" if _act is not None else "—",
-                            "四路命中": ("✅" if _hit else "❌") if _hit is not None else "—",
                         })
+                    st.markdown(f"#### 📐 多维分析升序 × 按序 6×6配对（{_single} 期）")
                     st.dataframe(_mrows, use_container_width=True, hide_index=True)
-                    for a in range(1, 7):
-                        _I4 = sorted((set(_P.get(a, set())) & set(_F.get(a, set()))
-                                      & set(_S.get(a, set())) & set(_M.get(a, set())))) if _src else []
-                        _act4 = ((_src.get("actual") or {}).get(a) if _src
-                                 else (_sp.get("actual") or {}).get(str(a)))
-                        st.markdown(f"**升{a} 四路交集（P∩频率∩单球∩多维配对）**："
-                                    + _hl_nums(_I4, _act4)
-                                    + (f"（{len(_I4)}个）" if _I4 else ""),
-                                    unsafe_allow_html=True)
-                    with st.expander(f"查看 {_single} 期：多维分析升×按 6×6交集", expanded=True):
+                    with st.expander(f"查看 {_single} 期：多维分析升×按 6×6交集",
+                                     expanded=True):
                         for a in range(1, 7):
                             _Mu = (_mres.get("up") or {}).get(a, set())
+                            _act_m = (_src.get("actual") or {}).get(a)
                             for b in range(1, 7):
                                 _Mb = (_mres.get("de") or {}).get(b, set())
                                 _s = sorted(set(_Mu) & set(_Mb))
-                                _act_m = (_src.get("actual") or {}).get(a) if _src else None
-                                if _act_m is None:
-                                    _act_m = (_sp.get("actual") or {}).get(str(a))
-                                _nums_txt = "、".join(f"{x:02d}" for x in _s) if _s else "无"
+                                _nums_txt = ("、".join(f"{x:02d}" for x in _s)
+                                             if _s else "无")
                                 _hit_m = False
                                 try:
                                     _hit_m = (_act_m is not None
@@ -744,8 +753,7 @@ def render(board_loader=None, data_loader=None):
                                 else:
                                     st.markdown(f"**升{a}（多维）：按{b}**：{_nums_txt}")
                     st.caption("多维分析结果=宽池−必杀号−被杀次数>6，再按升序球位区间裁剪；"
-                               "升a与按1~按6六组交集取并集为M；"
-                               "单球/频率/属性配对保持不变，另列四路交集。")
+                               "M=升a与按1~按6六组交集的并集。")
 
     st.markdown("### 批量汇总回测（可选）")
     _bt_n = st.selectbox(
