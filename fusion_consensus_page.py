@@ -452,10 +452,13 @@ def _compute(data_loader, target, is_next, uni, md, ten, kill, fc_loaders,
         # 票数为主；同票宏观/正面票优先，再按历史精度、流水线分
         ranked.sort(key=lambda z: (-z[0], -z[1], -z[2], -z[3], z[4]))
         top = ranked[:2]
+        _tvote = ranked[0][0] if ranked else 0
+        same_top = [x for v, mc, w, p, x in ranked if v == _tvote]
         pipes_out[b] = pipe
         tops.append({
             "ball": b, "locks": [x for v, mc, w, p, x in top],
             "tiers": [(_tier(v, maxv), v) for v, mc, w, p, x in top],
+            "same_top": same_top, "same_top_votes": _tvote,
             "ranked": ranked[:8],
         })
     return {
@@ -564,6 +567,17 @@ def render(data_loader=None):
                                   for k in ("球位", "主锁", "次锁", "实际", "回测结果")) + "</tr>")
     h.append("</table>")
     st.markdown("\n".join(h), unsafe_allow_html=True)
+    # 展示同票最高组，防止“04明明很多支持却被前2截断”不透明
+    _ties = []
+    for t in R0["tops"]:
+        if len(t.get("same_top") or []) > 2:
+            _ties.append(f"升{t['ball']}：{t.get('same_top_votes')}票组 "
+                         + "、".join(f"{x:02d}" for x in t["same_top"][:12])
+                         + ("…" if len(t["same_top"]) > 12 else ""))
+    if _ties:
+        with st.expander("⚖️ 同票最高组（只取前2，其余为同票落选）", expanded=True):
+            for _line in _ties:
+                st.markdown("- " + _line)
     # 来源明细
     st.markdown("## 📋 各系统候选（升序）")
     bsel = st.selectbox("查看球位", list(range(1, 8)), index=0, key="fm_cons_ball")
