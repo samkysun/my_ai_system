@@ -251,6 +251,25 @@ def _bt_intersection_text(pd):
     return "\n".join(lines)
 
 
+def _hl_nums(xs, actual):
+    """把实际开奖号高亮；只用于逐期回测明细。"""
+    try:
+        act = int(actual) if actual is not None and str(actual) != "" else None
+    except Exception:
+        act = None
+    if not xs:
+        return "无"
+    out = []
+    for x in sorted(xs):
+        if act is not None and int(x) == act:
+            out.append(
+                f"<span style='background-color:#ffe58f;color:#b00020;"
+                f"font-weight:800;padding:0 3px;border-radius:3px'>{int(x):02d}</span>")
+        else:
+            out.append(f"{int(x):02d}")
+    return "、".join(out)
+
+
 def _target_of(text):
     m = re.search(r"预测\s*(\d{7})", str(text or ""))
     return m.group(1) if m else ""
@@ -623,8 +642,9 @@ def render(board_loader=None, data_loader=None):
                         S = (_src.get("single") or {}).get(a, set())
                         I = sorted(set(P) & set(F) & set(S))
                         st.markdown(f"**升{a} 三路交集**："
-                                    + ("、".join(f"{x:02d}" for x in I) if I else "无")
-                                    + (f"（{len(I)}个）" if I else ""))
+                                    + _hl_nums(I, (_src.get("actual") or {}).get(a))
+                                    + (f"（{len(I)}个）" if I else ""),
+                                    unsafe_allow_html=True)
                     st.caption("配对并集=升a×按1~按6六个交集的并集；"
                                "频率预测=基准期前窗口内该球位出现次数前K；"
                                "单球推演=单球推演页默认最终剩余；"
@@ -690,17 +710,24 @@ def render(board_loader=None, data_loader=None):
                     for a in range(1, 7):
                         _I4 = sorted((set(_P.get(a, set())) & set(_F.get(a, set()))
                                       & set(_S.get(a, set())) & set(_M.get(a, set())))) if _src else []
+                        _act4 = ((_src.get("actual") or {}).get(a) if _src
+                                 else (_sp.get("actual") or {}).get(str(a)))
                         st.markdown(f"**升{a} 四路交集（P∩频率∩单球∩多维配对）**："
-                                    + ("、".join(f"{x:02d}" for x in _I4) if _I4 else "无")
-                                    + (f"（{len(_I4)}个）" if _I4 else ""))
+                                    + _hl_nums(_I4, _act4)
+                                    + (f"（{len(_I4)}个）" if _I4 else ""),
+                                    unsafe_allow_html=True)
                     with st.expander(f"查看 {_single} 期：多维分析升×按 6×6交集", expanded=True):
                         for a in range(1, 7):
                             _Mu = (_mres.get("up") or {}).get(a, set())
                             for b in range(1, 7):
                                 _Mb = (_mres.get("de") or {}).get(b, set())
                                 _s = sorted(set(_Mu) & set(_Mb))
+                                _act_m = (_src.get("actual") or {}).get(a) if _src else None
+                                if _act_m is None:
+                                    _act_m = (_sp.get("actual") or {}).get(str(a))
                                 st.markdown(f"**升{a}（多维）：按{b}**："
-                                            + ("、".join(f"{x:02d}" for x in _s) if _s else "无"))
+                                            + _hl_nums(_s, _act_m),
+                                            unsafe_allow_html=True)
                     st.caption("多维分析结果=宽池−必杀号−被杀次数>6，再按升序球位区间裁剪；"
                                "升a与按1~按6六组交集取并集为M；"
                                "单球/频率/属性配对保持不变，另列四路交集。")
