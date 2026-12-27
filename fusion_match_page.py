@@ -581,7 +581,7 @@ def render(board_loader=None, data_loader=None):
             _next_lbl = str(int(_bt_periods[-1]) + 1)
         except Exception:
             _next_lbl = ""
-    _next_opt = f"预测下期（{_next_lbl}）" if _next_lbl else ""
+    _next_opt = f"{_next_lbl}（预测下期）" if _next_lbl else ""
     _single_opts = ([_next_opt] if _next_opt else []) + list(reversed(_bt_periods[-800:]))
     _single_sel = st.selectbox(
         "期号（属性融合·原版）", _single_opts,
