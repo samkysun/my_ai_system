@@ -581,14 +581,29 @@ def render(board_loader=None, data_loader=None):
             _next_lbl = str(int(_bt_periods[-1]) + 1)
         except Exception:
             _next_lbl = ""
-    _next_opt = f"{_next_lbl}（预测下期）" if _next_lbl else ""
+    _next_opt = _next_lbl
     _single_opts = ([_next_opt] if _next_opt else []) + list(reversed(_bt_periods[-800:]))
+    # 与多维分析下拉框一致：下一期直接作为普通期号插在最上方，并默认选中
+    if _single_opts and st.session_state.get("fm_bt_single_period_v2") not in _single_opts:
+        st.session_state["fm_bt_single_period_v2"] = _single_opts[0]
     _single_sel = st.selectbox(
-        "期号（属性融合·原版）", _single_opts,
-        index=None, placeholder="选择期号或预测下期（自动提取升序/按序并配对）",
-        key="fm_bt_single_period")
+        "选择分析/预测期数（属性融合·原版）", _single_opts,
+        index=0 if _single_opts else None,
+        key="fm_bt_single_period_v2")
     _single_is_next = bool(_next_opt and _single_sel == _next_opt)
-    _single = _next_lbl if _single_is_next else (_single_sel or "")
+    _single = str(_single_sel) if _single_sel else ""
+    if _single:
+        if _single_is_next:
+            _base_show = _bt_periods[-1] if _bt_periods else ""
+        else:
+            try:
+                _i_show = _bt_periods.index(_single)
+                _base_show = _bt_periods[_i_show - 1] if _i_show > 0 else ""
+            except Exception:
+                _base_show = ""
+        st.caption(f"对象期 **{_single}**（基准 {_base_show}）　→ "
+                   + ("预测未开奖期" if _single_is_next else "回测该期")
+                   + "（用基准期及之前的数据）")
     if _single and data_loader is not None:
         _s_sig = str(st.session_state.get("_data_sig") or "")
         _s_key = (str(_single), bool(_single_is_next), int(min_sup), int(max_sup),
