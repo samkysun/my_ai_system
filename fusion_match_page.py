@@ -725,9 +725,24 @@ def render(board_loader=None, data_loader=None):
                                 _act_m = (_src.get("actual") or {}).get(a) if _src else None
                                 if _act_m is None:
                                     _act_m = (_sp.get("actual") or {}).get(str(a))
-                                st.markdown(f"**升{a}（多维）：按{b}**："
-                                            + _hl_nums(_s, _act_m),
-                                            unsafe_allow_html=True)
+                                _nums_txt = "、".join(f"{x:02d}" for x in _s) if _s else "无"
+                                _hit_m = False
+                                try:
+                                    _hit_m = (_act_m is not None
+                                              and int(_act_m) in set(_s))
+                                except Exception:
+                                    _hit_m = False
+                                if _hit_m:
+                                    st.markdown(
+                                        "<div style='background-color:#ffe58f;"
+                                        "border-left:4px solid #d97706;padding:4px 8px;"
+                                        "border-radius:4px;margin:2px 0'>"
+                                        f"<b>升{a}（多维）：按{b}</b>：{_nums_txt}"
+                                        "　<span style='color:#b00020;font-weight:700'>"
+                                        "✅ 测中</span></div>",
+                                        unsafe_allow_html=True)
+                                else:
+                                    st.markdown(f"**升{a}（多维）：按{b}**：{_nums_txt}")
                     st.caption("多维分析结果=宽池−必杀号−被杀次数>6，再按升序球位区间裁剪；"
                                "升a与按1~按6六组交集取并集为M；"
                                "单球/频率/属性配对保持不变，另列四路交集。")
