@@ -4,6 +4,7 @@
 支持的来源：属性融合1原版、升序×按序配对、单球推演、全源综合、多源合并、
 频率预测、十套公式交集、杀号参考、多维分析、属性交叉、并集/并集必杀。
 """
+import importlib
 import re
 from collections import Counter
 
@@ -526,14 +527,32 @@ def render(data_loader=None):
     # 校对逻辑/数据变化时强制重新算，避免旧会话里的失败结果永久卡住页面。
     _cache_ver = "audit-20261228-1003"
     key = (_cache_ver, str(sel), bool(is_next), sig)
+    # 校对自愈：首次失败先清缓存并 reload 引擎再重算一次；仍失败才展示错误。
+    # 只自动修复模块/缓存类问题，不绕过真正的数据不一致。
     if key not in cache or not (cache[key].get("audit") or {}).get("ok", False):
-        try:
-            with st.spinner("正在计算全系统候选（约 30~90 秒）…"):
-                cache[key] = _compute(data_loader, str(sel), is_next, uni, md, ten, kill,
-                                      fc_loaders, fx, mmfb, bt_attrs, wx)
-            st.session_state["fm_cons_cache"] = cache
-        except Exception as e:
-            st.error(f"全系统计算失败：{type(e).__name__}: {e}")
+        _ok = False
+        _last_err = ""
+        for _attempt in range(2):
+            if _attempt == 1:
+                cache.pop(key, None)
+                try:
+                    importlib.reload(fbe)
+                except Exception:
+                    pass
+            try:
+                with st.spinner("正在计算全系统候选（约 30~90 秒）…"
+                                + ("，首次未通过，正在自动修复重试…" if _attempt else "")):
+                    cache[key] = _compute(data_loader, str(sel), is_next, uni, md, ten,
+                                          kill, fc_loaders, fx, mmfb, bt_attrs, wx)
+                st.session_state["fm_cons_cache"] = cache
+                if (cache[key].get("audit") or {}).get("ok", False):
+                    _ok = True
+                    break
+                _last_err = (cache[key].get("error") or "校对未通过")
+            except Exception as e:
+                _last_err = f"{type(e).__name__}: {e}"
+        if not _ok:
+            st.error("全系统计算/校对失败（已自动清缓存并重载引擎重试一次）：" + _last_err)
             return
     R0 = cache[key]
     _au = R0.get("audit") or {}
