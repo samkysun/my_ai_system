@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""全系统统筹：不用看板，直接按数据计算多系统候选，按票数/精度共识锁定1~2个号码。
+"""全系统统筹：不用看板，直接按数据计算多系统候选，按票数/精度共识锁定3个号码。
 
 支持的来源：属性融合1原版、升序×按序配对、单球推演、全源综合、多源合并、
 频率预测、十套公式交集、杀号参考、多维分析、属性交叉、并集/并集必杀。
@@ -456,7 +456,7 @@ def _compute(data_loader, target, is_next, uni, md, ten, kill, fc_loaders,
             ranked.append((v, mc, round(w, 2), pipe[x], x))
         # 票数为主；同票宏观/正面票优先，再按历史精度、流水线分
         ranked.sort(key=lambda z: (-z[0], -z[1], -z[2], -z[3], z[4]))
-        top = ranked[:2]
+        top = ranked[:3]
         _tvote = ranked[0][0] if ranked else 0
         same_top = [x for v, mc, w, p, x in ranked if v == _tvote]
         pipes_out[b] = pipe
@@ -481,7 +481,7 @@ def _compute(data_loader, target, is_next, uni, md, ten, kill, fc_loaders,
 def render(data_loader=None):
     st.title("🧠 全系统统筹（不用看板）")
     st.caption("直接读取系统内数据，逐期计算属性融合、配对、单球、全源、多源、频率、十套、杀号、"
-               "多维、属性交叉、并集等候选，按票数+历史精度锁定1~2个号码；历史期自动核对并高亮。")
+               "多维、属性交叉、并集等候选，按票数+历史精度锁定3个号码；历史期自动核对并高亮。")
     with st.expander(f"🧩 系统家族（当前 {len(SOURCE_META)} 个；可继续加入）", expanded=False):
         _fam = [{"来源": SOURCE_META[k]["label"], "权重": SOURCE_META[k]["weight"],
                  "宏观": "是" if SOURCE_META[k].get("macro") else "否"}
@@ -525,7 +525,7 @@ def render(data_loader=None):
     if not isinstance(cache, dict):
         cache = {}
     # 校对逻辑/数据变化时强制重新算，避免旧会话里的失败结果永久卡住页面。
-    _cache_ver = "vote-20261228-1032"
+    _cache_ver = "3code-20261228-1505"
     key = (_cache_ver, str(sel), bool(is_next), sig)
     # 校对自愈：首次失败先清缓存并 reload 引擎再重算一次；仍失败才展示错误。
     # 只自动修复模块/缓存类问题，不绕过真正的数据不一致。
@@ -573,26 +573,30 @@ def render(data_loader=None):
         b = t["ball"]
         a = t["locks"][0] if t["locks"] else None
         c = t["locks"][1] if len(t["locks"]) > 1 else None
+        d = t["locks"][2] if len(t["locks"]) > 2 else None
         act = R0["actual"].get(b)
         hit = act is not None and act in t["locks"]
-        ra = f"{a:02d}（{t['tiers'][0][1]}票/{t['tiers'][0][0]}）" if a is not None else "—"
-        rc = f"{c:02d}（{t['tiers'][1][1]}票/{t['tiers'][1][0]}）" if c is not None else "—"
+        def _rt(i, v):
+            if v is None:
+                return "—"
+            return f"{v:02d}（{t['tiers'][i][1]}票/{t['tiers'][i][0]}）"
+        ra = _rt(0, a); rc = _rt(1, c); rd = _rt(2, d)
         act_txt = f"{int(act):02d}" if act is not None else "未开奖"
         if hit:
             act_txt = f"<span style='background-color:#ffe58f;color:#b00020;font-weight:800'>{int(act):02d} ✅</span>"
         rows.append({
-            "球位": f"升{b}", "主锁": ra, "次锁": rc,
+            "球位": f"升{b}", "主锁": ra, "次锁": rc, "第三码": rd,
             "实际": act_txt, "回测结果": ("✅ 命中" if hit else ("❌ 未中" if act is not None else "未开奖")),
         })
     # 用 HTML 表格让实际号高亮生效
     h = ["<table style='width:100%;border-collapse:collapse;font-size:14px'>",
-         "<tr><th>球位</th><th>主锁</th><th>次锁</th><th>实际</th><th>回测结果</th></tr>"]
+         "<tr><th>球位</th><th>主锁</th><th>次锁</th><th>第三码</th><th>实际</th><th>回测结果</th></tr>"]
     for r0 in rows:
         h.append("<tr>" + "".join(f"<td style='border:1px solid #bbb;padding:6px 8px'>{r0[k]}</td>"
-                                  for k in ("球位", "主锁", "次锁", "实际", "回测结果")) + "</tr>")
+                                  for k in ("球位", "主锁", "次锁", "第三码", "实际", "回测结果")) + "</tr>")
     h.append("</table>")
     st.markdown("\n".join(h), unsafe_allow_html=True)
-    # 展示同票最高组，防止“04明明很多支持却被前2截断”不透明
+    # 展示同票最高组，防止“04明明很多支持却被前3截断”不透明
     _ties = []
     for t in R0["tops"]:
         if len(t.get("same_top") or []) > 2:
@@ -600,7 +604,7 @@ def render(data_loader=None):
                          + "、".join(f"{x:02d}" for x in t["same_top"][:12])
                          + ("…" if len(t["same_top"]) > 12 else ""))
     if _ties:
-        with st.expander("⚖️ 同票最高组（只取前2，其余为同票落选）", expanded=True):
+        with st.expander("⚖️ 同票最高组（只取前3，其余为同票落选）", expanded=True):
             for _line in _ties:
                 st.markdown("- " + _line)
     # 来源明细
