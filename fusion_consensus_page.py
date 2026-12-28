@@ -440,8 +440,8 @@ def _compute(data_loader, target, is_next, uni, md, ten, kill, fc_loaders,
         active_keys = [k for k in RANK_KEYS if k in systems]
         maxv = len(active_keys)
         for x in range(lo, hi + 1):
-            # 三方交集作为资格；不在属性融合∩频率∩杀号中的号码不进入最终排序
-            if not all(x in systems.get(k, {}).get(b, set()) for k in CORE_KEYS):
+            # 升1~升6以三方交集作为资格；升7为特别号码，单独核算，不走核心门槛
+            if b != 7 and not all(x in systems.get(k, {}).get(b, set()) for k in CORE_KEYS):
                 continue
             votes = 0
             macro = 0
@@ -462,7 +462,7 @@ def _compute(data_loader, target, is_next, uni, md, ten, kill, fc_loaders,
             ranked.append((v, mc, round(w, 2), pipe[x], x))
         # 票数为主；同票宏观/正面票优先，再按历史精度、流水线分
         ranked.sort(key=lambda z: (-z[0], -z[1], -z[2], -z[3], z[4]))
-        top = ranked[:3]
+        top = ranked[:12] if b == 7 else ranked[:3]
         _tvote = ranked[0][0] if ranked else 0
         same_top = [x for v, mc, w, p, x in ranked if v == _tvote]
         pipes_out[b] = pipe
@@ -486,8 +486,8 @@ def _compute(data_loader, target, is_next, uni, md, ten, kill, fc_loaders,
 
 def render(data_loader=None):
     st.title("🧠 全系统统筹（不用看板）")
-    st.caption("直接读取系统数据；每球锁定3个号；"
-               "资格=属性融合∩频率∩杀号；门内由配对/单球/全源/多源/频率/交叉排序。")
+    st.caption("直接读取系统数据；升1~升6每球3码；"
+               "资格=属性融合∩频率∩杀号；升7为特别号例外，取12码单独核算。")
     uni = st.session_state.get("_csm_uni")
     md = st.session_state.get("_csm_md")
     ten = st.session_state.get("_csm_ten")
@@ -523,7 +523,7 @@ def render(data_loader=None):
     cache = st.session_state.get("fm_cons_cache")
     if not isinstance(cache, dict):
         cache = {}
-    _cache_ver = "core3-smallpair-20261228-1535"
+    _cache_ver = "special7-12code-20261228-1745"
     key = (_cache_ver, str(sel), bool(is_next), sig)
     if key not in cache or not (cache[key].get("audit") or {}).get("ok", False):
         _ok = False
@@ -563,8 +563,12 @@ def render(data_loader=None):
                "实际号：" + "、".join(f"升{b}{int(R0['actual'][b]):02d}"
                                       for b in range(1, 8) if R0["actual"].get(b) is not None)))
     rows = []
+    t7 = None
     for t in R0["tops"]:
         b = t["ball"]
+        if b == 7:
+            t7 = t
+            continue
         act = R0["actual"].get(b)
         hit = act is not None and act in t["locks"]
         def _rt(i, v):
@@ -578,8 +582,19 @@ def render(data_loader=None):
             "回测": ("✅ 命中" if hit else ("❌ 未中" if act is not None else "未开奖")),
         })
     st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True, key="fm_cons_final")
+    if t7 is not None:
+        st.markdown("### ⭐ 升7特别号码（12码，独立核算，例外）")
+        a7 = R0["actual"].get(7)
+        hit7 = a7 is not None and a7 in t7["locks"]
+        st.code("升7 12码：" + "、".join(f"{x:02d}" for x in t7["locks"]), language=None)
+        _msg7 = "未开奖" if a7 is None else (
+            f"实际：{int(a7):02d}；" + ("✅ 命中" if hit7 else "❌ 未中"))
+        st.caption(_msg7 + "；例外规则=不走三方核心门槛，全部系统排序取前12；"
+                          "赔率47倍按独立核算，不并入升1~升6的3码统计。")
     _ties = []
     for t in R0["tops"]:
+        if t["ball"] == 7:
+            continue
         if len(t.get("same_top") or []) > 3:
             _ties.append(f"升{t['ball']}：{t.get('same_top_votes')}票组 "
                          + "、".join(f"{x:02d}" for x in t["same_top"][:12]))
@@ -616,6 +631,7 @@ def render(data_loader=None):
     lines.append("流水线前10：" + ("、".join(f"{x:02d}({c})" for x, c in sorted(
         _pc.items(), key=lambda z: (-z[1], z[0]))[:10]) or "无"))
     st.code("\n".join(lines), language=None)
-    st.caption("【】=本球实际号；资格=属性融合∩频率∩杀号；"
-               "门内排序只计配对、单球、全源、多源、频率、交叉；"
-               "十套/杀号仅作高覆盖参照，并集必杀只展示不计票，10不中仅作剔除。")
+    st.caption("【】=本球实际号；升1~升6资格=属性融合∩频率∩杀号，门内排序只计"
+               "配对、单球、全源、多源、频率、交叉；升7为特别号例外，不走核心门槛，"
+               "全部系统取前12，独立按47倍赔率核算。十套/杀号仅作高覆盖参照，"
+               "并集必杀只展示不计票，10不中仅作剔除。")
