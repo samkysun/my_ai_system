@@ -52,6 +52,9 @@ SOURCE_META = {
 EXTRA_SOURCES = {}
 # 派生/过滤来源不单独投票：并集必杀是过滤层结果，不是独立预测票；不能给候选加票。
 DERIVED_NO_VOTE = {"unionkill"}
+# 76期训练/验证中，只用高精度小系统排序比全系统排序更稳：
+# 频率、全源、单球、多源。其余高覆盖来源继续展示、参与校对，但不主导最终排序。
+RANK_KEYS = ["freq", "full", "single", "multi"]
 
 
 def register_source(key, label, weight=3.0, compute=None, macro=False):
@@ -432,9 +435,7 @@ def _compute(data_loader, target, is_next, uni, md, ten, kill, fc_loaders,
         lo, hi = R[b]
         cnts = {}
         pipe = Counter()
-        active_keys = [k for k in systems
-                       if not (b == 7 and k == "pair")
-                       and k not in DERIVED_NO_VOTE]
+        active_keys = [k for k in RANK_KEYS if k in systems]
         maxv = len(active_keys)
         for x in range(lo, hi + 1):
             votes = 0
@@ -525,7 +526,7 @@ def render(data_loader=None):
     if not isinstance(cache, dict):
         cache = {}
     # 校对逻辑/数据变化时强制重新算，避免旧会话里的失败结果永久卡住页面。
-    _cache_ver = "3code-20261228-1505"
+    _cache_ver = "rank-precision4-20261228-1518"
     key = (_cache_ver, str(sel), bool(is_next), sig)
     # 校对自愈：首次失败先清缓存并 reload 引擎再重算一次；仍失败才展示错误。
     # 只自动修复模块/缓存类问题，不绕过真正的数据不一致。
@@ -666,8 +667,9 @@ def render(data_loader=None):
                "相生相克≥15行必杀，12~14行只作参考杀；被杀次数>5并入必杀。")
     if R0["actual"].get(bsel) is not None:
         st.caption(f"本球实际号：{int(R0['actual'][bsel]):02d}；上面所有包含它的来源均已高亮。")
-    st.caption("票数=独立系统来源中选中该号的个数（当前第1~6球10票，第7球9票）；"
-               "并集必杀只是过滤层结果，仅展示、不计票；10不中/排除票只作剔除，不作正向票。")
+    st.caption("最终排序票数=高精度小系统（频率、全源、单球、多源，共4票）中选中该号的个数；"
+               "属性融合/十套/杀号/配对/多维/交叉仍作为高覆盖参照展示并参与校对，但不再主导排序。"
+               "并集必杀只展示、不计票；10不中只作剔除。")
     st.caption("『多源合并』为系统内按单球主候选+杀号/多维/10不中规则自算；"
                "『推荐/杀/抵消表』合并体现为：属性融合推荐、10不中/多维排除、并集/并集必杀。")
 
