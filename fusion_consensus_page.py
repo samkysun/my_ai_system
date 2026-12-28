@@ -488,7 +488,7 @@ def render(data_loader=None):
         _fam = [{"来源": SOURCE_META[k]["label"], "权重": SOURCE_META[k]["weight"],
                  "宏观": "是" if SOURCE_META[k].get("macro") else "否"}
                 for k in SOURCE_META]
-        st.dataframe(_fam, use_container_width=True, hide_index=True)
+        st.dataframe(_fam, width="stretch", hide_index=True, key="fm_cons_family")
         st.caption("扩展接口：fusion_consensus_page.register_source(key,label,weight,compute,macro) 。"
                    "新系统注册后自动加入票数、档位、宏观票和页面展示。")
     uni = st.session_state.get("_csm_uni")
@@ -560,7 +560,7 @@ def render(data_loader=None):
     _au = R0.get("audit") or {}
     if _au.get("items"):
         st.markdown("## 🧪 运行前校对")
-        st.dataframe(_au["items"], use_container_width=True, hide_index=True)
+        st.dataframe(_au["items"], width="stretch", hide_index=True, key="fm_cons_audit")
     if not _au.get("ok", False):
         st.error(R0.get("error") or "校对未通过，已阻止全系统统筹计算")
         return
@@ -590,12 +590,7 @@ def render(data_loader=None):
         })
     # 用原生 DataFrame 渲染，避免 Streamlit 前端 removeChild 错误
     _df = pd.DataFrame(rows)
-    def _style_row(row):
-        _bg = "background-color:#ffe58f;color:#b00020;font-weight:800" if str(
-            row.get("回测结果", "")).startswith("✅") else ""
-        return [_bg] * len(row)
-    st.dataframe(_df.style.apply(_style_row, axis=1),
-                 use_container_width=True, hide_index=True)
+    st.dataframe(_df, width="stretch", hide_index=True, key="fm_cons_final")
     # 展示同票最高组，防止“04明明很多支持却被前3截断”不透明
     _ties = []
     for t in R0["tops"]:
@@ -661,7 +656,7 @@ def render(data_loader=None):
         "本次是否达参考": "是" if int(_mattrs.get(a, 0) or 0) >= 12 else "否",
     } for a in _cross_names]
     st.markdown(f"### 升序多维 · 相生相克触发核查（升{bsel}）")
-    st.dataframe(_rows_cross, use_container_width=True, hide_index=True)
+    st.dataframe(_rows_cross, width="stretch", hide_index=True, key="fm_cons_cross")
     st.caption("相生：金生水·水生木·木生火·火生土·土生金；相克：金克木·木克土·土克水·水克火·火克金。"
                "相生相克≥15行必杀，12~14行只作参考杀；被杀次数>5并入必杀。")
     if R0["actual"].get(bsel) is not None:
