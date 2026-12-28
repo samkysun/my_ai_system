@@ -8,6 +8,7 @@ import importlib
 import re
 from collections import Counter
 
+import pandas as pd
 import streamlit as st
 
 import fusion_backtest_engine as fbe
@@ -583,20 +584,18 @@ def render(data_loader=None):
             return f"{v:02d}（{t['tiers'][i][1]}票/{t['tiers'][i][0]}）"
         ra = _rt(0, a); rc = _rt(1, c); rd = _rt(2, d)
         act_txt = f"{int(act):02d}" if act is not None else "未开奖"
-        if hit:
-            act_txt = f"<span style='background-color:#ffe58f;color:#b00020;font-weight:800'>{int(act):02d} ✅</span>"
         rows.append({
             "球位": f"升{b}", "主锁": ra, "次锁": rc, "第三码": rd,
             "实际": act_txt, "回测结果": ("✅ 命中" if hit else ("❌ 未中" if act is not None else "未开奖")),
         })
-    # 用 HTML 表格让实际号高亮生效
-    h = ["<table style='width:100%;border-collapse:collapse;font-size:14px'>",
-         "<tr><th>球位</th><th>主锁</th><th>次锁</th><th>第三码</th><th>实际</th><th>回测结果</th></tr>"]
-    for r0 in rows:
-        h.append("<tr>" + "".join(f"<td style='border:1px solid #bbb;padding:6px 8px'>{r0[k]}</td>"
-                                  for k in ("球位", "主锁", "次锁", "第三码", "实际", "回测结果")) + "</tr>")
-    h.append("</table>")
-    st.markdown("\n".join(h), unsafe_allow_html=True)
+    # 用原生 DataFrame 渲染，避免 Streamlit 前端 removeChild 错误
+    _df = pd.DataFrame(rows)
+    def _style_row(row):
+        _bg = "background-color:#ffe58f;color:#b00020;font-weight:800" if str(
+            row.get("回测结果", "")).startswith("✅") else ""
+        return [_bg] * len(row)
+    st.dataframe(_df.style.apply(_style_row, axis=1),
+                 use_container_width=True, hide_index=True)
     # 展示同票最高组，防止“04明明很多支持却被前3截断”不透明
     _ties = []
     for t in R0["tops"]:
@@ -616,7 +615,7 @@ def render(data_loader=None):
         out = []
         for x in sorted(xs or []):
             if act is not None and int(x) == int(act):
-                out.append(f"<span style='background-color:#ffe58f;color:#b00020;font-weight:800'>{int(x):02d}</span>")
+                out.append(f"**{int(x):02d}**")
             else:
                 out.append(f"{int(x):02d}")
         return "、".join(out) or "无"
@@ -645,7 +644,7 @@ def render(data_loader=None):
             continue
         else:
             s = (R0["sources"].get(k) or {}).get(bsel, set())
-        st.markdown(f"- **{lab}**：{mark(s)}", unsafe_allow_html=True)
+        st.markdown(f"- **{lab}**：{mark(s)}")
     # 升序多维：相生相克触发核查（让“必杀什么/参考杀什么”可逐项复核）
     _mattrs = (R0.get("md_meta_attrs") or {}).get(bsel) or {}
     _mthr = (R0.get("md_meta_thr") or {}).get(bsel) or {}
