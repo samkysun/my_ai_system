@@ -53,9 +53,10 @@ SOURCE_META = {
 EXTRA_SOURCES = {}
 # 派生/过滤来源不单独投票：并集必杀是过滤层结果，不是独立预测票；不能给候选加票。
 DERIVED_NO_VOTE = {"unionkill"}
-# 76期训练/验证中，只用高精度小系统排序比全系统排序更稳：
-# 频率、全源、单球、多源。其余高覆盖来源继续展示、参与校对，但不主导最终排序。
-RANK_KEYS = ["freq", "full", "single", "multi"]
+# 100期训练/验证结果：三方核心（属性融合∩频率∩杀号）作为资格，
+# 小系统排序；训练/top3命中与验证均优于全系统直接排序。
+CORE_KEYS = ("attr", "freq", "kill")
+RANK_KEYS = ["pair", "single", "full", "multi", "freq", "cross"]
 
 
 def register_source(key, label, weight=3.0, compute=None, macro=False):
@@ -439,6 +440,9 @@ def _compute(data_loader, target, is_next, uni, md, ten, kill, fc_loaders,
         active_keys = [k for k in RANK_KEYS if k in systems]
         maxv = len(active_keys)
         for x in range(lo, hi + 1):
+            # 三方交集作为资格；不在属性融合∩频率∩杀号中的号码不进入最终排序
+            if not all(x in systems.get(k, {}).get(b, set()) for k in CORE_KEYS):
+                continue
             votes = 0
             macro = 0
             weighted = 0.0
@@ -482,8 +486,8 @@ def _compute(data_loader, target, is_next, uni, md, ten, kill, fc_loaders,
 
 def render(data_loader=None):
     st.title("🧠 全系统统筹（不用看板）")
-    st.caption("直接读取系统数据；每球锁定3个号；最终排序票数=频率/全源/单球/多源4票；"
-               "其它系统作为高覆盖参照展示并参与校对。")
+    st.caption("直接读取系统数据；每球锁定3个号；"
+               "资格=属性融合∩频率∩杀号；门内由配对/单球/全源/多源/频率/交叉排序。")
     uni = st.session_state.get("_csm_uni")
     md = st.session_state.get("_csm_md")
     ten = st.session_state.get("_csm_ten")
@@ -519,7 +523,7 @@ def render(data_loader=None):
     cache = st.session_state.get("fm_cons_cache")
     if not isinstance(cache, dict):
         cache = {}
-    _cache_ver = "rank-precision4-20261228-1518"
+    _cache_ver = "core3-smallpair-20261228-1535"
     key = (_cache_ver, str(sel), bool(is_next), sig)
     if key not in cache or not (cache[key].get("audit") or {}).get("ok", False):
         _ok = False
@@ -612,6 +616,6 @@ def render(data_loader=None):
     lines.append("流水线前10：" + ("、".join(f"{x:02d}({c})" for x, c in sorted(
         _pc.items(), key=lambda z: (-z[1], z[0]))[:10]) or "无"))
     st.code("\n".join(lines), language=None)
-    st.caption("【】=本球实际号；最终排序只计频率、全源、单球、多源4票。"
-               "属性融合/十套/杀号/配对/多维/交叉仅作高覆盖参照和校对；"
-               "并集必杀只展示不计票；10不中仅作剔除。")
+    st.caption("【】=本球实际号；资格=属性融合∩频率∩杀号；"
+               "门内排序只计配对、单球、全源、多源、频率、交叉；"
+               "十套/杀号仅作高覆盖参照，并集必杀只展示不计票，10不中仅作剔除。")
