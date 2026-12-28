@@ -28,7 +28,7 @@ LABELS = {
     "single": "单球推演", "full": "全源综合", "multi": "多源合并(自算)",
     "freq": "频率预测", "ten": "十套公式交集", "kill": "杀号参考",
     "md": "多维分析(杀完剩余)", "cross": "属性交叉强号",
-    "union": "并集(融合∪频率∪杀号剩余)", "unionkill": "并集必杀",
+    "union": "并集(融合∪频率∪杀号剩余)", "unionkill": "并集必杀(仅展示)",
     "n10": "10不中(排除)",
 }
 
@@ -50,8 +50,8 @@ SOURCE_META = {
     "unionkill": {"label": LABELS["unionkill"], "weight": 3.60, "macro": True},
 }
 EXTRA_SOURCES = {}
-# 派生来源不单独投票：配对P是属性融合的派生结果，若再计票等于给属性融合双重权重。
-DERIVED_NO_VOTE = set()
+# 派生/过滤来源不单独投票：并集必杀是过滤层结果，不是独立预测票；不能给候选加票。
+DERIVED_NO_VOTE = {"unionkill"}
 
 
 def register_source(key, label, weight=3.0, compute=None, macro=False):
@@ -525,7 +525,7 @@ def render(data_loader=None):
     if not isinstance(cache, dict):
         cache = {}
     # 校对逻辑/数据变化时强制重新算，避免旧会话里的失败结果永久卡住页面。
-    _cache_ver = "audit-20261228-1003"
+    _cache_ver = "vote-20261228-1032"
     key = (_cache_ver, str(sel), bool(is_next), sig)
     # 校对自愈：首次失败先清缓存并 reload 引擎再重算一次；仍失败才展示错误。
     # 只自动修复模块/缓存类问题，不绕过真正的数据不一致。
@@ -621,7 +621,7 @@ def render(data_loader=None):
               ("md_bisha", "多维·必杀号"), ("md_ref", "多维·参考杀"),
               ("md_over5", "多维·被杀>5次(视为必杀)"), ("md", "多维·杀完剩余"),
               ("cross", "属性交叉强号"),
-              ("unionkill", "并集必杀"), ("union", "并集"), ("n10", "10不中(仅排除)"),
+              ("unionkill", "并集必杀(仅展示，不计票)"), ("union", "并集"), ("n10", "10不中(仅排除)"),
               ("pipeline", "流水线整合(交集分)")]
     for _ek, _spec in EXTRA_SOURCES.items():
         labels.append((_ek, _spec.get("label", _ek)))
@@ -662,8 +662,8 @@ def render(data_loader=None):
                "相生相克≥15行必杀，12~14行只作参考杀；被杀次数>5并入必杀。")
     if R0["actual"].get(bsel) is not None:
         st.caption(f"本球实际号：{int(R0['actual'][bsel]):02d}；上面所有包含它的来源均已高亮。")
-    st.caption("票数=11个独立系统来源中选中该号的个数（第7球无配对，共10票）；"
-               "10不中/排除票只作剔除，不作正向票；流水线与历史精度用于同票排序。")
+    st.caption("票数=独立系统来源中选中该号的个数（当前第1~6球10票，第7球9票）；"
+               "并集必杀只是过滤层结果，仅展示、不计票；10不中/排除票只作剔除，不作正向票。")
     st.caption("『多源合并』为系统内按单球主候选+杀号/多维/10不中规则自算；"
                "『推荐/杀/抵消表』合并体现为：属性融合推荐、10不中/多维排除、并集/并集必杀。")
 
