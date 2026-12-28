@@ -523,8 +523,10 @@ def render(data_loader=None):
     cache = st.session_state.get("fm_cons_cache")
     if not isinstance(cache, dict):
         cache = {}
-    key = (str(sel), bool(is_next), sig)
-    if key not in cache:
+    # 校对逻辑/数据变化时强制重新算，避免旧会话里的失败结果永久卡住页面。
+    _cache_ver = "audit-20261228-1003"
+    key = (_cache_ver, str(sel), bool(is_next), sig)
+    if key not in cache or not (cache[key].get("audit") or {}).get("ok", False):
         try:
             with st.spinner("正在计算全系统候选（约 30~90 秒）…"):
                 cache[key] = _compute(data_loader, str(sel), is_next, uni, md, ten, kill,
