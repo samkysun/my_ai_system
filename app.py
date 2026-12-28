@@ -21600,6 +21600,8 @@ def main_app():
         if _render_cs:
             try:
                 import importlib
+                import fusion_backtest_engine as _fbe_mod
+                importlib.reload(_fbe_mod)
                 import fusion_consensus_page as _fcs_mod
                 importlib.reload(_fcs_mod)
                 _render_cs = _fcs_mod.render
