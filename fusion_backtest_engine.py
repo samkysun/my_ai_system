@@ -15,6 +15,7 @@ ATTRS = ["生肖", "尾数", "3模", "数字合", "四宝", "物象", "方位",
          "福禄寿", "大小肖", "波色", "波单双", "门数", "段数"]
 K = dict(lp.FUSION_K_DEFAULT)
 ZOD = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪"]
+_SEQ_CACHE = {}
 
 
 def _load_sides(data_loader):
@@ -25,6 +26,32 @@ def _load_sides(data_loader):
         out[side] = {"data": data, "zod": zod, "ranges": ranges,
                      "index": {str(p): i for i, (p, _) in enumerate(data)}}
     return out, loader
+
+
+def prepare_sequences(data_loader):
+    """构造/复用两侧属性序列；按数据签名缓存，避免每期/每次重建。"""
+    sides, loader = _load_sides(data_loader)
+    key = tuple(
+        (side, len(sides[side]["data"]),
+         str(sides[side]["data"][0][0]) if sides[side]["data"] else "",
+         str(sides[side]["data"][-1][0]) if sides[side]["data"] else "",
+         tuple(sides[side]["data"][-1][1]) if sides[side]["data"] else ())
+        for side in ("升序", "按序"))
+    if key in _SEQ_CACHE:
+        return sides, _SEQ_CACHE[key][0], _SEQ_CACHE[key][1]
+    zattrs = lp._load_zodiac_attrs(loader)
+    amap = lp._load_attr_map(loader) or {}
+    seqs, U = {}, {}
+    for side in ("升序", "按序"):
+        data, zod = sides[side]["data"], sides[side]["zod"]
+        for a in ATTRS:
+            for b in range(1, 8):
+                seq = [str(lp._attr_of(data[i], b, a, zod, zattrs, amap) or "")
+                       for i in range(len(data))]
+                seqs[(side, a, b)] = seq
+                U[(side, a, b)] = sorted({v for v in seq if v})
+    _SEQ_CACHE[key] = (seqs, U)
+    return sides, seqs, U
 
 
 def available_periods(data_loader, side="升序"):
@@ -183,25 +210,12 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
         n_periods = min(max(1, int(n_periods)), len(common_targets))
         targets = common_targets[-n_periods:]
 
-    zattrs = lp._load_zodiac_attrs(loader)
+    _prep_sides, seqs, U = prepare_sequences(data_loader)
     amap = lp._load_attr_map(loader) or {}
-
-    seqs = {}
-    for side in ("升序", "按序"):
-        data, zod = sides[side]["data"], sides[side]["zod"]
-        for a in ATTRS:
-            for b in range(1, 8):
-                seqs[(side, a, b)] = [
-                    str(lp._attr_of(data[i], b, a, zod, zattrs, amap) or "")
-                    for i in range(len(data))]
-
-    U = {}
     TRANS = {}
     for side in ("升序", "按序"):
         for a in ATTRS:
             for b in range(1, 8):
-                seq = seqs[(side, a, b)]
-                U[(side, a, b)] = sorted({v for v in seq if v})
                 TRANS[(side, a, b)] = defaultdict(Counter)
     filled = {"升序": -1, "按序": -1}
 
