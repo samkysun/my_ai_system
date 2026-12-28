@@ -482,15 +482,8 @@ def _compute(data_loader, target, is_next, uni, md, ten, kill, fc_loaders,
 
 def render(data_loader=None):
     st.title("🧠 全系统统筹（不用看板）")
-    st.caption("直接读取系统内数据，逐期计算属性融合、配对、单球、全源、多源、频率、十套、杀号、"
-               "多维、属性交叉、并集等候选，按票数+历史精度锁定3个号码；历史期自动核对并高亮。")
-    with st.expander(f"🧩 系统家族（当前 {len(SOURCE_META)} 个；可继续加入）", expanded=False):
-        _fam = [{"来源": SOURCE_META[k]["label"], "权重": SOURCE_META[k]["weight"],
-                 "宏观": "是" if SOURCE_META[k].get("macro") else "否"}
-                for k in SOURCE_META]
-        st.dataframe(_fam, width="stretch", hide_index=True, key="fm_cons_family")
-        st.caption("扩展接口：fusion_consensus_page.register_source(key,label,weight,compute,macro) 。"
-                   "新系统注册后自动加入票数、档位、宏观票和页面展示。")
+    st.caption("直接读取系统数据；每球锁定3个号；最终排序票数=频率/全源/单球/多源4票；"
+               "其它系统作为高覆盖参照展示并参与校对。")
     uni = st.session_state.get("_csm_uni")
     md = st.session_state.get("_csm_md")
     ten = st.session_state.get("_csm_ten")
@@ -515,22 +508,19 @@ def render(data_loader=None):
     opts = [nextp] + list(reversed(periods[-800:]))
     if st.session_state.get("fm_cons_period") not in opts:
         st.session_state["fm_cons_period"] = opts[0]
-    sel = st.selectbox("选择分析/预测期数（全系统统筹）", opts,
-                       index=0, key="fm_cons_period")
+    sel = st.selectbox("选择分析/预测期数（全系统统筹）", opts, index=0, key="fm_cons_period")
     is_next = str(sel) == nextp
     base_preview = periods[-1] if is_next else (
-        periods[periods.index(str(sel)) - 1] if str(sel) in periods and periods.index(str(sel)) > 0 else "")
+        periods[periods.index(str(sel)) - 1]
+        if str(sel) in periods and periods.index(str(sel)) > 0 else "")
     st.caption(f"对象期 {sel}（基准 {base_preview}） → "
-               + ("预测未开奖期" if is_next else "逐期回测，实际开奖号自动高亮"))
+               + ("预测未开奖期" if is_next else "历史回测，实际号高亮"))
     sig = str(st.session_state.get("_data_sig") or "")
     cache = st.session_state.get("fm_cons_cache")
     if not isinstance(cache, dict):
         cache = {}
-    # 校对逻辑/数据变化时强制重新算，避免旧会话里的失败结果永久卡住页面。
     _cache_ver = "rank-precision4-20261228-1518"
     key = (_cache_ver, str(sel), bool(is_next), sig)
-    # 校对自愈：首次失败先清缓存并 reload 引擎再重算一次；仍失败才展示错误。
-    # 只自动修复模块/缓存类问题，不绕过真正的数据不一致。
     if key not in cache or not (cache[key].get("audit") or {}).get("ok", False):
         _ok = False
         _last_err = ""
@@ -544,8 +534,8 @@ def render(data_loader=None):
             try:
                 with st.spinner("正在计算全系统候选（约 30~90 秒）…"
                                 + ("，首次未通过，正在自动修复重试…" if _attempt else "")):
-                    cache[key] = _compute(data_loader, str(sel), is_next, uni, md, ten,
-                                          kill, fc_loaders, fx, mmfb, bt_attrs, wx)
+                    cache[key] = _compute(data_loader, str(sel), is_next, uni, md,
+                                          ten, kill, fc_loaders, fx, mmfb, bt_attrs, wx)
                 st.session_state["fm_cons_cache"] = cache
                 if (cache[key].get("audit") or {}).get("ok", False):
                     _ok = True
@@ -558,115 +548,70 @@ def render(data_loader=None):
             return
     R0 = cache[key]
     _au = R0.get("audit") or {}
-    if _au.get("items"):
-        st.markdown("## 🧪 运行前校对")
-        st.dataframe(_au["items"], width="stretch", hide_index=True, key="fm_cons_audit")
     if not _au.get("ok", False):
         st.error(R0.get("error") or "校对未通过，已阻止全系统统筹计算")
+        _txt = "\n".join(f"{it.get('结果','')} {it.get('项目','')} {it.get('说明','')}"
+                         for it in (_au.get("items") or []))
+        if _txt:
+            st.code(_txt, language=None)
         return
-    st.success(f"已完成 {sel} 期全系统统筹；校对全部通过。实际号：" +
-               ("未开奖" if is_next else "、".join(
-                   f"升{b} " + (f"{int(R0['actual'][b]):02d}" if R0['actual'][b] is not None else "—")
-                   for b in range(1, 8))))
-    # 最终锁定表
-    st.markdown("## 🎯 锁定结果")
+    st.success("校对通过；" + (f"对象期 {sel} 未开奖" if is_next else
+               "实际号：" + "、".join(f"升{b}{int(R0['actual'][b]):02d}"
+                                      for b in range(1, 8) if R0["actual"].get(b) is not None)))
     rows = []
     for t in R0["tops"]:
         b = t["ball"]
-        a = t["locks"][0] if t["locks"] else None
-        c = t["locks"][1] if len(t["locks"]) > 1 else None
-        d = t["locks"][2] if len(t["locks"]) > 2 else None
         act = R0["actual"].get(b)
         hit = act is not None and act in t["locks"]
         def _rt(i, v):
             if v is None:
                 return "—"
             return f"{v:02d}（{t['tiers'][i][1]}票/{t['tiers'][i][0]}）"
-        ra = _rt(0, a); rc = _rt(1, c); rd = _rt(2, d)
-        act_txt = f"{int(act):02d}" if act is not None else "未开奖"
+        locks = list(t["locks"]) + [None, None, None]
         rows.append({
-            "球位": f"升{b}", "主锁": ra, "次锁": rc, "第三码": rd,
-            "实际": act_txt, "回测结果": ("✅ 命中" if hit else ("❌ 未中" if act is not None else "未开奖")),
+            "球位": f"升{b}", "锁定1": _rt(0, locks[0]), "锁定2": _rt(1, locks[1]),
+            "锁定3": _rt(2, locks[2]), "实际": (f"{int(act):02d}" if act is not None else "未开奖"),
+            "回测": ("✅ 命中" if hit else ("❌ 未中" if act is not None else "未开奖")),
         })
-    # 用原生 DataFrame 渲染，避免 Streamlit 前端 removeChild 错误
-    _df = pd.DataFrame(rows)
-    st.dataframe(_df, width="stretch", hide_index=True, key="fm_cons_final")
-    # 展示同票最高组，防止“04明明很多支持却被前3截断”不透明
+    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True, key="fm_cons_final")
     _ties = []
     for t in R0["tops"]:
-        if len(t.get("same_top") or []) > 2:
+        if len(t.get("same_top") or []) > 3:
             _ties.append(f"升{t['ball']}：{t.get('same_top_votes')}票组 "
-                         + "、".join(f"{x:02d}" for x in t["same_top"][:12])
-                         + ("…" if len(t["same_top"]) > 12 else ""))
+                         + "、".join(f"{x:02d}" for x in t["same_top"][:12]))
     if _ties:
-        with st.expander("⚖️ 同票最高组（只取前3，其余为同票落选）", expanded=True):
-            for _line in _ties:
-                st.markdown("- " + _line)
-    # 来源明细
-    st.markdown("## 📋 各系统候选（升序）")
-    bsel = st.selectbox("查看球位", list(range(1, 8)), index=0, key="fm_cons_ball")
+        st.text("同票最高组（取前3后仍落选）：\n" + "\n".join(_ties))
+    bsel = st.selectbox("查看球位候选", list(range(1, 8)), index=0, key="fm_cons_ball")
     act = R0["actual"].get(bsel)
-    def mark(xs):
-        out = []
-        for x in sorted(xs or []):
-            if act is not None and int(x) == int(act):
-                out.append(f"**{int(x):02d}**")
-            else:
-                out.append(f"{int(x):02d}")
-        return "、".join(out) or "无"
-    labels = [("attr", "属性融合1原版/7球全自动"), ("pair", "配对并集P"),
-              ("single", "单球推演"), ("full", "全源综合"), ("multi", "多源合并(自算)"),
-              ("freq", "频率预测top8"), ("ten", "十套公式交集"), ("kill", "杀号参考"),
-              ("md_bisha", "多维·必杀号"), ("md_ref", "多维·参考杀"),
-              ("md_over5", "多维·被杀>5次(视为必杀)"), ("md", "多维·杀完剩余"),
-              ("cross", "属性交叉强号"),
-              ("unionkill", "并集必杀(仅展示，不计票)"), ("union", "并集"), ("n10", "10不中(仅排除)"),
-              ("pipeline", "流水线整合(交集分)")]
-    for _ek, _spec in EXTRA_SOURCES.items():
-        labels.append((_ek, _spec.get("label", _ek)))
+
+    def _fmt(s):
+        return "、".join(("【%02d】" % x if act is not None and int(x) == int(act) else "%02d" % x)
+                         for x in sorted(s or [])) or "无"
+
+    labels = [
+        ("attr", "属性融合1原版/7球全自动"), ("pair", "配对并集P"),
+        ("single", "单球推演"), ("full", "全源综合"), ("multi", "多源合并(自算)"),
+        ("freq", "频率预测top8"), ("ten", "十套公式交集"), ("kill", "杀号参考"),
+        ("md_bisha", "多维必杀号"), ("md_ref", "多维参考杀"),
+        ("md_over5", "多维被杀>5次"), ("md", "多维杀完剩余"),
+        ("cross", "属性交叉强号"), ("unionkill", "并集必杀(仅展示)"),
+        ("union", "并集"), ("n10", "10不中(仅剔除)"),
+    ]
+    lines = []
     for k, lab in labels:
         if k == "union":
             s = R0["union"].get(bsel, set())
         elif k == "n10":
             s = R0["n10"].get(bsel, set())
         elif k in ("md_bisha", "md_ref", "md_over5"):
-            s = R0.get(k, {}).get(bsel, set())
-        elif k == "pipeline":
-            _pc = R0.get("pipes", {}).get(bsel, {})
-            _ptxt = "、".join(f"{x:02d}({c})" for x, c in sorted(
-                _pc.items(), key=lambda z: (-z[1], z[0]))[:10])
-            st.markdown(f"- **{lab}**：{_ptxt or '无'}")
-            continue
+            s = (R0.get(k) or {}).get(bsel, set())
         else:
             s = (R0["sources"].get(k) or {}).get(bsel, set())
-        st.markdown(f"- **{lab}**：{mark(s)}")
-    # 升序多维：相生相克触发核查（让“必杀什么/参考杀什么”可逐项复核）
-    _mattrs = (R0.get("md_meta_attrs") or {}).get(bsel) or {}
-    _mthr = (R0.get("md_meta_thr") or {}).get(bsel) or {}
-    _cross_names = ["生肖五行相生", "生肖五行相克", "数字五行相生", "数字五行相克",
-                    "尾五行相生", "尾五行相克", "生肖五行与数字五行相生",
-                    "生肖五行与数字五行相克", "数字五行与生肖五行相生",
-                    "数字五行与生肖五行相克"]
-    _rows_cross = [{
-        "相生相克属性": a,
-        "最大触发行": int(_mattrs.get(a, 0) or 0),
-        "必杀线": 15,
-        "参考线": 12,
-        "本次是否达必杀": "是" if int(_mattrs.get(a, 0) or 0) >= 15 else "否",
-        "本次是否达参考": "是" if int(_mattrs.get(a, 0) or 0) >= 12 else "否",
-    } for a in _cross_names]
-    st.markdown(f"### 升序多维 · 相生相克触发核查（升{bsel}）")
-    st.dataframe(_rows_cross, width="stretch", hide_index=True, key="fm_cons_cross")
-    st.caption("相生：金生水·水生木·木生火·火生土·土生金；相克：金克木·木克土·土克水·水克火·火克金。"
-               "相生相克≥15行必杀，12~14行只作参考杀；被杀次数>5并入必杀。")
-    if R0["actual"].get(bsel) is not None:
-        st.caption(f"本球实际号：{int(R0['actual'][bsel]):02d}；上面所有包含它的来源均已高亮。")
-    st.caption("最终排序票数=高精度小系统（频率、全源、单球、多源，共4票）中选中该号的个数；"
-               "属性融合/十套/杀号/配对/多维/交叉仍作为高覆盖参照展示并参与校对，但不再主导排序。"
-               "并集必杀只展示、不计票；10不中只作剔除。")
-    st.caption("『多源合并』为系统内按单球主候选+杀号/多维/10不中规则自算；"
-               "『推荐/杀/抵消表』合并体现为：属性融合推荐、10不中/多维排除、并集/并集必杀。")
-
-
-if __name__ == "__main__":
-    render()
+        lines.append(f"{lab}：{_fmt(s)}")
+    _pc = R0.get("pipes", {}).get(bsel, {})
+    lines.append("流水线前10：" + ("、".join(f"{x:02d}({c})" for x, c in sorted(
+        _pc.items(), key=lambda z: (-z[1], z[0]))[:10]) or "无"))
+    st.code("\n".join(lines), language=None)
+    st.caption("【】=本球实际号；最终排序只计频率、全源、单球、多源4票。"
+               "属性融合/十套/杀号/配对/多维/交叉仅作高覆盖参照和校对；"
+               "并集必杀只展示不计票；10不中仅作剔除。")
