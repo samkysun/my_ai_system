@@ -50,7 +50,7 @@ SOURCE_META = {
 }
 EXTRA_SOURCES = {}
 # 派生来源不单独投票：配对P是属性融合的派生结果，若再计票等于给属性融合双重权重。
-DERIVED_NO_VOTE = {"pair"}
+DERIVED_NO_VOTE = set()
 
 
 def register_source(key, label, weight=3.0, compute=None, macro=False):
@@ -641,7 +641,7 @@ def render(data_loader=None):
                "相生相克≥15行必杀，12~14行只作参考杀；被杀次数>5并入必杀。")
     if R0["actual"].get(bsel) is not None:
         st.caption(f"本球实际号：{int(R0['actual'][bsel]):02d}；上面所有包含它的来源均已高亮。")
-    st.caption("票数=独立系统来源中选中该号的个数；配对P是属性融合派生结果，只展示、不重复计票；"
+    st.caption("票数=11个独立系统来源中选中该号的个数（第7球无配对，共10票）；"
                "10不中/排除票只作剔除，不作正向票；流水线与历史精度用于同票排序。")
     st.caption("『多源合并』为系统内按单球主候选+杀号/多维/10不中规则自算；"
                "『推荐/杀/抵消表』合并体现为：属性融合推荐、10不中/多维排除、并集/并集必杀。")
