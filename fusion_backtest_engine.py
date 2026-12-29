@@ -114,8 +114,8 @@ def multi_sets_for_period(data_loader, target_period, md_detail):
 
 def sources_for_period(data_loader, pair_result, target_period, freq_w=300,
                        freq_k=8, uni_compute=None, use_freq=True,
-                       use_single=True):
-    """提取指定期的 配对并集 / 频率预测(各球位) / 单球推演(各球位)。
+                       use_single=True, freq_global=False, freq_topn=39):
+    """提取指定期的 配对并集 / 频率预测(各球位或全局39码) / 单球推演(各球位)。
 
     只计算被选中的来源；use_freq/use_single 为 False 时跳过对应来源。
     pair_result 是 run(..., target_period=target_period) 的结果。
@@ -147,14 +147,24 @@ def sources_for_period(data_loader, pair_result, target_period, freq_w=300,
                                  .get(str(b), {}) or {}).get(str(bb), []))
         freq_sets[b] = set()
         single_sets[b] = set()
-    # 频率预测（各球位）：基准期及之前 W 期，每球取 topK
+    # 频率预测
+    # 普通模式：各球位分别取 topK；全局39码模式：全部7球统一计数取前39，
+    # 再按升序球位区间裁剪（与“多源合并”的频率39同口径）。
     if use_freq:
         win = data_up[max(0, ti - int(freq_w)):ti]
-        for b in range(1, 7):
-            lo, hi = lo_hi.get(b, (1, 49))
-            c = Counter(int(r[1][b - 1]) for r in win)
-            order = sorted(range(lo, hi + 1), key=lambda v: (-c.get(v, 0), v))
-            freq_sets[b] = set(order[:int(freq_k)])
+        if freq_global:
+            c_all = Counter(int(x) for r in win for x in r[1])
+            top_all = sorted(range(1, 50),
+                             key=lambda v: (-c_all.get(v, 0), v))[:int(freq_topn)]
+            for b in range(1, 7):
+                lo, hi = lo_hi.get(b, (1, 49))
+                freq_sets[b] = {x for x in top_all if lo <= x <= hi}
+        else:
+            for b in range(1, 7):
+                lo, hi = lo_hi.get(b, (1, 49))
+                c = Counter(int(r[1][b - 1]) for r in win)
+                order = sorted(range(lo, hi + 1), key=lambda v: (-c.get(v, 0), v))
+                freq_sets[b] = set(order[:int(freq_k)])
     # 单球推演（各球位）：沿用单球推演页默认口径
     if use_single:
         try:
