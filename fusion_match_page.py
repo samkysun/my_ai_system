@@ -338,7 +338,7 @@ def _print_period_text(sp, target, src, mres, P, F, S, M, I,
     """逐期回测/预测结果的可打印纯文本。"""
     names = ["P(配对并集)"]
     if use_f:
-        names.append(f"频率{int(src_k)}个")
+        names.append(f"频率{int(src_k)}码")
     if use_s:
         names.append("单球推演")
     if use_md:
@@ -347,7 +347,7 @@ def _print_period_text(sp, target, src, mres, P, F, S, M, I,
     L = ["属性融合1（原版）· 逐期回测/预测",
          f"对象期：{target}（基准 {sp.get('base', '')}）",
          f"参与交集：{chosen}",
-         f"频率参数：窗口 {int(src_w)} 期，每球前 {int(src_k)} 个"]
+         f"频率参数：窗口 {int(src_w)} 期，全局前 {int(src_k)} 码（按球位池裁剪）"]
     if use_f:
         L.append("")
         L.append("出现次数统计（升1~升6）：（按1~按6）")
@@ -738,31 +738,28 @@ def render(board_loader=None, data_loader=None):
                 st.code(_bt_intersection_text(_sp), language=None)
 
             st.markdown(f"### 🔁 来源选择与交集（{_single} 期）")
-            _SEL_F = "频率预测（各球位）"
+            _SEL_F = "频率预测39码"
             _SEL_S = "单球推演（各球位）"
             _SEL_M = "多维分析升×按配对"
             _pick_src = st.multiselect(
                 "选择参与交集的来源（P=配对并集始终保留；其余可不选）",
                 [_SEL_F, _SEL_S, _SEL_M],
                 default=[_SEL_F],
-                key="fm_src_pick")
+                key="fm_src_pick_39")
             _use_f = _SEL_F in _pick_src
             _use_s = _SEL_S in _pick_src
             _use_md = _SEL_M in _pick_src
-            _fc1, _fc2 = st.columns(2)
-            with _fc1:
-                _src_w = st.selectbox("频率统计窗口", [100, 200, 300, 500, 1000],
-                                      index=2, key="fm_src_w")
-            with _fc2:
-                _src_k = st.selectbox("频率每球取号", [1, 2, 3, 5, 8, 10],
-                                      index=4, key="fm_src_k")
+            _src_w = 1000
+            _src_k = 39
+            st.caption("频率预测39码：近1000期升序全部7球统一计数取前39，"
+                       "再按各球位区间裁剪。")
             _src = None
             if _use_s and uni_compute is None:
                 st.warning("当前页面未接入单球推演计算接口，无法提取单球推演。")
             else:
                 _src_sig = str(st.session_state.get("_data_sig") or "")
                 _src_key = (str(_single), int(_src_w), int(_src_k),
-                            bool(_use_f), bool(_use_s),
+                            bool(_use_f), bool(_use_s), True,
                             int(min_sup), int(max_sup), bool(use_ranges), _src_sig)
                 _src_cache = st.session_state.get("fm_src_cache")
                 if not isinstance(_src_cache, dict):
@@ -773,6 +770,7 @@ def render(board_loader=None, data_loader=None):
                             _src_cache[_src_key] = _fbe.sources_for_period(
                                 data_loader, _sres, str(_single),
                                 freq_w=int(_src_w), freq_k=int(_src_k),
+                                freq_global=True, freq_topn=39,
                                 uni_compute=uni_compute,
                                 use_freq=True,
                                 use_single=bool(_use_s))
@@ -823,11 +821,11 @@ def render(board_loader=None, data_loader=None):
                             unsafe_allow_html=True)
                         _fset = (_src.get("freq") or {}).get(a, set())
                         st.markdown(
-                            f"**{_single}期频率预测升序{a}球**："
+                            f"**{_single}期频率39码（升序{a}球池内）**："
                             + _hl_nums(_fset, _act_a),
                             unsafe_allow_html=True)
                     st.caption("括号内为该号码在升a与按1~按6六个交集中出现的次数；"
-                               "频率预测号码为当期该球位、升序口径的独立球位频率前K。")
+                               "频率39码=近1000期全部7球统一计数取前39，再按本球位池裁剪。")
                 _P, _F, _S, _M, _I = {}, {}, {}, {}, {}
                 for a in range(1, 7):
                     _P[a] = set((_src.get("pair") or {}).get(a, set()))
@@ -856,7 +854,7 @@ def render(board_loader=None, data_loader=None):
                     _hit = (_act in _I[a]) if _act is not None else None
                     _row = {"球位": f"升{a}", "配对并集P": _fmt(_P[a])}
                     if _use_f:
-                        _row["频率预测"] = _fmt(_F[a])
+                        _row["频率39码"] = _fmt(_F[a])
                     if _use_s:
                         _row["单球推演"] = _fmt(_S[a])
                     if _use_md:
@@ -869,7 +867,7 @@ def render(board_loader=None, data_loader=None):
 
                 _chosen = []
                 if _use_f:
-                    _chosen.append("频率" + str(int(_src_k)) + "个")
+                    _chosen.append("频率" + str(int(_src_k)) + "码")
                 if _use_s:
                     _chosen.append("单球推演")
                 if _use_md:
@@ -881,8 +879,8 @@ def render(board_loader=None, data_loader=None):
                                 + (f"（{len(_I[a])}个）" if _I[a] else ""),
                                 unsafe_allow_html=True)
                 st.caption("P=升a×按1~按6六个交集的并集，始终作为底池；"
-                           "未勾选的来源不参与交集。频率预测按基准期前窗口内该球位出现次数前K；"
-                           "单球推演按单球推演页默认最终剩余；全部按升序球位区间裁剪。")
+                           "未勾选的来源不参与交集。频率39码按基准期前1000期全部7球计数取前39，"
+                           "再按球位池裁剪；单球推演按单球推演页默认最终剩余。")
 
                 if _mres:
                     _mfmt = lambda xs: "、".join(f"{x:02d}" for x in sorted(xs)) or "无"
