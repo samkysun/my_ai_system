@@ -334,7 +334,7 @@ def _multi_pair_plain(mres, target):
 
 
 def _print_period_text(sp, target, src, mres, P, F, S, M, I,
-                       use_f, use_s, use_md, src_w, src_k):
+                       use_f, use_s, use_md, src_w, src_k, no10=False):
     """逐期回测/预测结果的可打印纯文本。"""
     names = ["P(配对并集)"]
     if use_f:
@@ -343,6 +343,8 @@ def _print_period_text(sp, target, src, mres, P, F, S, M, I,
         names.append("单球推演")
     if use_md:
         names.append("多维配对")
+    if no10:
+        names.append("剔除10不中")
     chosen = " + ".join(names)
     L = ["属性融合1（原版）· 逐期回测/预测",
          f"对象期：{target}（基准 {sp.get('base', '')}）",
@@ -399,12 +401,15 @@ def _target_of(text):
     return m.group(1) if m else ""
 
 
-def _print_pf_text(target, P, F, actual):
+def _print_pf_text(target, P, F, actual, n10=None):
     """P（属性融合配对并集）∩ 频率39码 的逐球位可打印文本。"""
     L = ["属性融合1（原版）· 升序 × 按序 球位配对",
-         f"P ∩ 频率预测39码 交集号码（{target}期）", ""]
+         f"P ∩ 频率预测39码 交集号码（{target}期）"
+         + ("（已剔除10不中）" if n10 else ""), ""]
     for a in range(1, 7):
         s = sorted(set(P.get(a) or set()) & set(F.get(a) or set()))
+        if n10:
+            s = [x for x in s if x not in set(n10.get(a) or [])]
         L.append(f"升{a}：" + ("、".join(f"{x:02d}" for x in s) if s else "无")
                  + (f"（{len(s)}个）" if s else ""))
         act = (actual or {}).get(a)
@@ -778,7 +783,7 @@ def render(board_loader=None, data_loader=None):
             else:
                 _src_sig = str(st.session_state.get("_data_sig") or "")
                 _src_key = (str(_single), int(_src_w), int(_src_k),
-                            bool(_use_f), bool(_use_s), True,
+                            bool(_use_f), bool(_use_s), True, True,
                             int(min_sup), int(max_sup), bool(use_ranges), _src_sig)
                 _src_cache = st.session_state.get("fm_src_cache")
                 if not isinstance(_src_cache, dict):
@@ -792,7 +797,7 @@ def render(board_loader=None, data_loader=None):
                                 freq_global=True, freq_topn=39,
                                 uni_compute=uni_compute,
                                 use_freq=True,
-                                use_single=bool(_use_s))
+                                use_single=bool(_use_s), use_no10=True)
                         st.session_state["fm_src_cache"] = _src_cache
                     except Exception as _e_src:
                         st.error(f"来源提取失败：{type(_e_src).__name__}: {_e_src}")
@@ -867,15 +872,27 @@ def render(board_loader=None, data_loader=None):
                         _cur &= _M[a]
                     _I[a] = _cur
 
+                # 10不中：页面提供硬剔除开关；默认剔除，取消后看原始交集
+                _n10src = _src.get("n10") or {}
+                _pf_ex10 = st.checkbox(
+                    "剔除10不中（作用于P∩F及各来源交集，默认勾选）",
+                    value=True, key="fm_pf_ex10")
+                if _pf_ex10:
+                    for a in range(1, 7):
+                        _I[a] = set(_I[a]) - set(_n10src.get(a) or [])
+
                 # 固定列出 P∩频率39码 交集（不受其它来源勾选影响）
                 _PF = {a: set(_P[a]) & set(_F[a]) for a in range(1, 7)}
+                _PFshow = {a: (set(_PF[a]) - set(_n10src.get(a) or []))
+                           if _pf_ex10 else set(_PF[a]) for a in range(1, 7)}
                 st.markdown(f"### 🔗 P ∩ 频率预测39码 交集号码（{_single} 期）")
                 _pf_txt = _print_pf_text(str(_single), _P, _F,
-                                         _src.get("actual") or {})
+                                         _src.get("actual") or {},
+                                         _n10src if _pf_ex10 else None)
                 _pf_html = _print_html(_pf_txt, str(_single))
                 for a in range(1, 7):
                     _pfa = (_src.get("actual") or {}).get(a)
-                    _pfs = sorted(_PF[a])
+                    _pfs = sorted(_PFshow[a])
                     st.markdown(
                         f"**升{a}**：" + _hl_nums(_pfs, _pfa)
                         + (f"（{len(_pfs)}个）" if _pfs else ""),
@@ -920,6 +937,8 @@ def render(board_loader=None, data_loader=None):
                     _chosen.append("单球推演")
                 if _use_md:
                     _chosen.append("多维配对")
+                if _pf_ex10:
+                    _chosen.append("剔除10不中")
                 _chosen_txt = " + ".join(_chosen) if _chosen else "无（仅P）"
                 for a in range(1, 7):
                     st.markdown(f"**升{a} 交集（P + {_chosen_txt}）**："
@@ -928,7 +947,9 @@ def render(board_loader=None, data_loader=None):
                                 unsafe_allow_html=True)
                 st.caption("P=升a×按1~按6六个交集的并集，始终作为底池；"
                            "未勾选的来源不参与交集。频率39码按基准期前1000期全部7球计数取前39，"
-                           "再按球位池裁剪；单球推演按单球推演页默认最终剩余。")
+                           "再按球位池裁剪；单球推演按单球推演页默认最终剩余。"
+                           + ("当前各来源交集已剔除10不中。" if _pf_ex10 else
+                              "当前未剔除10不中。"))
 
                 if _mres:
                     _mfmt = lambda xs: "、".join(f"{x:02d}" for x in sorted(xs)) or "无"
@@ -978,7 +999,7 @@ def render(board_loader=None, data_loader=None):
                 _period_txt = _print_period_text(
                     _sp, str(_single), _src, _mres, _P, _F, _S, _M, _I,
                     bool(_use_f), bool(_use_s), bool(_use_md),
-                    int(_src_w), int(_src_k))
+                    int(_src_w), int(_src_k), no10=bool(_pf_ex10))
                 _period_html = _print_html(_period_txt, str(_single))
                 _pc1, _pc2 = st.columns(2)
                 with _pc1:
