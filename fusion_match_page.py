@@ -399,6 +399,25 @@ def _target_of(text):
     return m.group(1) if m else ""
 
 
+def _print_pf_text(target, P, F, actual):
+    """P（属性融合配对并集）∩ 频率39码 的逐球位可打印文本。"""
+    L = ["属性融合1（原版）· 升序 × 按序 球位配对",
+         f"P ∩ 频率预测39码 交集号码（{target}期）", ""]
+    for a in range(1, 7):
+        s = sorted(set(P.get(a) or set()) & set(F.get(a) or set()))
+        L.append(f"升{a}：" + ("、".join(f"{x:02d}" for x in s) if s else "无")
+                 + (f"（{len(s)}个）" if s else ""))
+        act = (actual or {}).get(a)
+        if act is not None:
+            L.append(f"  实际：{int(act):02d}"
+                     + ("  ✅ 命中" if int(act) in s else "  ❌ 未中"))
+        else:
+            L.append("  实际：未开奖")
+    L += ["", "P=升a与按1~按6六个球位交集的并集；"
+              "频率39码=近1000期全部7球统一计数取前39，再按本球位池裁剪。"]
+    return "\n".join(L)
+
+
 def _print_html(text, target=""):
     safe = _html.escape(str(text or ""))
     head = ("属性融合1（原版）· 升序 × 按序 球位配对"
@@ -847,6 +866,35 @@ def render(board_loader=None, data_loader=None):
                     if _use_md:
                         _cur &= _M[a]
                     _I[a] = _cur
+
+                # 固定列出 P∩频率39码 交集（不受其它来源勾选影响）
+                _PF = {a: set(_P[a]) & set(_F[a]) for a in range(1, 7)}
+                st.markdown(f"### 🔗 P ∩ 频率预测39码 交集号码（{_single} 期）")
+                _pf_txt = _print_pf_text(str(_single), _P, _F,
+                                         _src.get("actual") or {})
+                _pf_html = _print_html(_pf_txt, str(_single))
+                for a in range(1, 7):
+                    _pfa = (_src.get("actual") or {}).get(a)
+                    _pfs = sorted(_PF[a])
+                    st.markdown(
+                        f"**升{a}**：" + _hl_nums(_pfs, _pfa)
+                        + (f"（{len(_pfs)}个）" if _pfs else ""),
+                        unsafe_allow_html=True)
+                _pfc1, _pfc2 = st.columns(2)
+                with _pfc1:
+                    st.download_button(
+                        "🖨 打印 / 保存 P∩频率39码（HTML）",
+                        _pf_html.encode("utf-8"),
+                        file_name=f"P_F39_{_single}.html",
+                        mime="text/html", key="fm_pf39_print_html",
+                        use_container_width=True)
+                with _pfc2:
+                    st.download_button(
+                        "💾 保存 P∩频率39码（TXT）",
+                        _pf_txt.encode("utf-8-sig"),
+                        file_name=f"P_F39_{_single}.txt",
+                        mime="text/plain", key="fm_pf39_print_txt",
+                        use_container_width=True)
 
                 _src_rows = []
                 for a in range(1, 7):
