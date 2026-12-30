@@ -114,13 +114,14 @@ def multi_sets_for_period(data_loader, target_period, md_detail):
 
 def sources_for_period(data_loader, pair_result, target_period, freq_w=300,
                        freq_k=8, uni_compute=None, use_freq=True,
-                       use_single=True, freq_global=False, freq_topn=39):
+                       use_single=True, freq_global=False, freq_topn=39,
+                       use_no10=False):
     """提取指定期的 配对并集 / 频率预测(各球位或全局39码) / 单球推演(各球位)。
 
     只计算被选中的来源；use_freq/use_single 为 False 时跳过对应来源。
     pair_result 是 run(..., target_period=target_period) 的结果。
     """
-    if use_single and uni_compute is None:
+    if (use_single or use_no10) and uni_compute is None:
         raise ValueError("缺少单球推演计算接口")
     target_period = str(target_period)
     sides, _ = _load_sides(data_loader)
@@ -165,8 +166,9 @@ def sources_for_period(data_loader, pair_result, target_period, freq_w=300,
                 c = Counter(int(r[1][b - 1]) for r in win)
                 order = sorted(range(lo, hi + 1), key=lambda v: (-c.get(v, 0), v))
                 freq_sets[b] = set(order[:int(freq_k)])
-    # 单球推演（各球位）：沿用单球推演页默认口径
-    if use_single:
+    # 单球推演 / 10不中：沿用单球推演页默认口径
+    sres = None
+    if use_single or use_no10:
         try:
             sres = uni_compute(
                 "升序", str(base_period), list(range(1, 7)),
@@ -176,13 +178,20 @@ def sources_for_period(data_loader, pair_result, target_period, freq_w=300,
             raise RuntimeError(f"单球推演计算失败：{type(e).__name__}: {e}")
         if sres.get("error"):
             raise RuntimeError(f"单球推演计算失败：{sres.get('error')}")
+    if use_single and sres:
         for b in range(1, 7):
             d = (sres.get("balls") or {}).get(b) or {}
             lo, hi = lo_hi.get(b, (1, 49))
             single_sets[b] = {x for x in (d.get("rem") or []) if lo <= x <= hi}
+    n10_sets = {}
+    if use_no10 and sres:
+        for b in range(1, 7):
+            d = (sres.get("balls") or {}).get(b) or {}
+            n10_sets[b] = set(d.get("N") or [])
     return {
         "target": target_period, "base": str(base_period),
         "pair": pair_sets, "freq": freq_sets, "single": single_sets,
+        "n10": n10_sets,
         "actual": {b: (pd.get("actual") or {}).get(str(b)) for b in range(1, 7)},
         "freq_w": int(freq_w), "freq_k": int(freq_k),
     }
