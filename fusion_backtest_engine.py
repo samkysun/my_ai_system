@@ -112,6 +112,86 @@ def multi_sets_for_period(data_loader, target_period, md_detail):
     return out
 
 
+def fusion2_sets_for_period(data_loader, target_period, topn=20):
+    """属性融合Ⅱ（d=1+2，0.6/0.4）按球位的联合概率TopN集合（升序）。"""
+    import math
+    from collections import Counter as _C
+    import fusion_cross as _fc
+    sides, _ = _load_sides(data_loader)
+    data = sides["升序"]["data"]
+    per = [str(p) for p, _ in data]
+    target_period = str(target_period)
+    if target_period in per:
+        ti = per.index(target_period)
+        base_idx = ti - 1
+    elif per and target_period == str(int(per[-1]) + 1):
+        base_idx = len(data) - 1
+    else:
+        raise ValueError(f"升序数据里没有 {target_period} 期")
+    if base_idx < 0:
+        raise ValueError("没有基准期")
+    base = per[base_idx]
+    zod = {r[0]: r[1:8] for r in (lp._load_zodiac({"load_excel_data": data_loader}) or [])}
+    za = lp._load_zodiac_attrs({"load_excel_data": data_loader})
+    am = lp._load_attr_map({"load_excel_data": data_loader}) or {}
+    zrow = zod.get(base) or []
+    base_nums = list(data[base_idx][1])
+    ATTRS = ["生肖", "尾数", "3模", "数字合", "四宝", "物象", "方位",
+             "数字五行", "尾五行", "生肖五行", "颜色肖", "阴阳天地",
+             "福禄寿", "大小肖", "波色", "波单双", "门数", "段数"]
+    ZOD = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪"]
+    K = dict(_fc.CFG)
+
+    def av(i, ball, a):
+        v = lp._attr_of(data[i], ball, a, zod, za, am)
+        return str(v) if v is not None else ""
+
+    def nv(x, a):
+        if a == "生肖":
+            if zrow and zrow[0] in ZOD:
+                off = (ZOD.index(zrow[0]) + (base_nums[0] - 1)) % 12
+                return ZOD[(off - (int(x) - 1)) % 12]
+            return ""
+        if a == "尾数":
+            return str(int(x) % 10)
+        if a == "3模":
+            return f"3余{(int(x) % 10) % 3}"
+        return am.get(int(x), {}).get(a, "")
+
+    out = {}
+    for ball in range(1, 7):
+        lo, hi = lp.FUSION_RANGES.get(ball, (1, 49))
+        probs = {}
+        for a in ATTRS:
+            s = [av(i, ball, a) for i in range(base_idx + 1)]
+            uni = sorted({x for x in s if x})
+            if not uni:
+                continue
+            p = {v: 0.0 for v in uni}
+            usedw = 0.0
+            for d, w in ((1, 0.6), (2, 0.4)):
+                if base_idx < d:
+                    continue
+                ctx = tuple(s[base_idx - d + 1: base_idx + 1])
+                c = _C()
+                for j in range(d - 1, base_idx):
+                    if tuple(s[j - d + 1: j + 1]) == ctx:
+                        c[s[j + 1]] += 1
+                if not c:
+                    continue
+                tt = sum(c.values())
+                for v in uni:
+                    p[v] += w * ((c.get(v, 0) + 0.5) / (tt + 0.5 * len(uni)))
+                usedw += w
+            if usedw > 0:
+                probs[a] = {v: p[v] / usedw for v in uni}
+        sc = {x: sum(math.log(probs[a].get(nv(x, a), 1e-6)) for a in probs)
+              for x in range(lo, hi + 1)}
+        order = sorted(range(lo, hi + 1), key=lambda x: -sc.get(x, 0))
+        out[ball] = set(order[:int(topn)])
+    return {"target": target_period, "base": base, "sets": out}
+
+
 def sources_for_period(data_loader, pair_result, target_period, freq_w=300,
                        freq_k=8, uni_compute=None, use_freq=True,
                        use_single=True, freq_global=False, freq_topn=39,
