@@ -773,13 +773,16 @@ def render(board_loader=None, data_loader=None):
             _SEL_MU = "升序多维分析"
             _pick_src = st.multiselect(
                 "选择参与交集的来源（P=配对并集始终保留；其余可不选）",
-                [_SEL_F, _SEL_S, _SEL_MU, _SEL_M],
-                default=[_SEL_F, _SEL_MU],
-                key="fm_src_pick_39_mu")
+                [_SEL_F, _SEL_S, _SEL_M],
+                default=[_SEL_F],
+                key="fm_src_pick_39_v3")
             _use_f = _SEL_F in _pick_src
             _use_s = _SEL_S in _pick_src
             _use_md = _SEL_M in _pick_src
-            _use_mu = _SEL_MU in _pick_src
+            # 升序多维分析单独勾选，默认勾选
+            _use_mu = st.checkbox(
+                "启用升序多维分析（勾选后从交集剔除其升序结果之外的号码）",
+                value=True, key="fm_use_mu")
             _src_w = 1000
             _src_k = 39
             st.caption("频率预测39码：近1000期升序全部7球统一计数取前39，"
@@ -887,7 +890,7 @@ def render(board_loader=None, data_loader=None):
                 _n10src = _src.get("n10") or {}
                 _pf_ex10 = st.checkbox(
                     "剔除10不中（作用于P∩F及各来源交集，默认勾选）",
-                    value=True, key="fm_pf_ex10")
+                    value=True, key="fm_pf_ex10_v2")
                 if _pf_ex10:
                     for a in range(1, 7):
                         _I[a] = set(_I[a]) - set(_n10src.get(a) or [])
