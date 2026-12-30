@@ -335,7 +335,7 @@ def _multi_pair_plain(mres, target):
 
 def _print_period_text(sp, target, src, mres, P, F, S, M, I,
                        use_f, use_s, use_md, src_w, src_k, no10=False,
-                       use_mu=False, MU=None):
+                       use_mu=False, MU=None, use_f2=False, F2=None):
     """逐期回测/预测结果的可打印纯文本。"""
     names = ["P(配对并集)"]
     if use_f:
@@ -346,6 +346,8 @@ def _print_period_text(sp, target, src, mres, P, F, S, M, I,
         names.append("多维配对")
     if use_mu:
         names.append("升序多维分析")
+    if use_f2:
+        names.append("属性融合Ⅱ20号")
     if no10:
         names.append("剔除10不中")
     chosen = " + ".join(names)
@@ -392,6 +394,8 @@ def _print_period_text(sp, target, src, mres, P, F, S, M, I,
             L.append(f"升{a} 多维M：" + ("、".join(f"{x:02d}" for x in sorted(M.get(a, set()))) or "无"))
         if use_mu:
             L.append(f"升{a} 升序多维分析：" + ("、".join(f"{x:02d}" for x in sorted((MU or {}).get(a, set()))) or "无"))
+        if use_f2:
+            L.append(f"升{a} 属性融合Ⅱ20号：" + ("、".join(f"{x:02d}" for x in sorted((F2 or {}).get(a, set()))) or "无"))
     L.append("")
     L.append("【属性融合配对 6×6交集】")
     L.append(_bt_intersection_text(sp))
@@ -406,14 +410,17 @@ def _target_of(text):
     return m.group(1) if m else ""
 
 
-def _print_pf_text(target, P, F, actual, n10=None, mu=None):
+def _print_pf_text(target, P, F, actual, n10=None, mu=None, f2=None):
     """P（属性融合配对并集）∩ 频率39码 的逐球位可打印文本。"""
     L = ["属性融合1（原版）· 升序 × 按序 球位配对",
          f"P ∩ 频率预测39码 交集号码（{target}期）"
          + ("（已剔除10不中）" if n10 else "")
-         + ("（已按升序多维分析筛选）" if mu else ""), ""]
+         + ("（已按升序多维分析筛选）" if mu else "")
+         + ("（已按属性融合Ⅱ20号筛选）" if f2 else ""), ""]
     for a in range(1, 7):
         s = sorted(set(P.get(a) or set()) & set(F.get(a) or set()))
+        if f2:
+            s = [x for x in s if x in set((f2 or {}).get(a, set()))]
         if mu:
             s = [x for x in s if x in set((mu or {}).get(a, set()))]
         if n10:
@@ -774,12 +781,14 @@ def render(board_loader=None, data_loader=None):
             _SEL_S = "单球推演（各球位）"
             _SEL_M = "多维分析升×按配对"
             _SEL_MU = "升序多维分析"
+            _SEL_F2 = "属性融合Ⅱ（20号）"
             _pick_src = st.multiselect(
                 "选择参与交集的来源（P=配对并集始终保留；其余可不选）",
-                [_SEL_F, _SEL_S, _SEL_M],
-                default=[_SEL_F],
-                key="fm_src_pick_39_v3")
+                [_SEL_F, _SEL_F2, _SEL_S, _SEL_M],
+                default=[_SEL_F, _SEL_F2],
+                key="fm_src_pick_39_f2")
             _use_f = _SEL_F in _pick_src
+            _use_f2 = _SEL_F2 in _pick_src
             _use_s = _SEL_S in _pick_src
             _use_md = _SEL_M in _pick_src
             # 升序多维分析单独勾选，默认勾选
@@ -789,7 +798,8 @@ def render(board_loader=None, data_loader=None):
             _src_w = 1000
             _src_k = 39
             st.caption("频率预测39码：近1000期升序全部7球统一计数取前39，"
-                       "再按各球位区间裁剪。")
+                       "再按各球位区间裁剪。属性融合Ⅱ（20号）：d=1+2按0.6/0.4"
+                       "合并概率，每球取联合概率Top20；勾选后从交集剔除其外号码。")
             _src = None
             if _use_s and uni_compute is None:
                 st.warning("当前页面未接入单球推演计算接口，无法提取单球推演。")
@@ -840,6 +850,25 @@ def render(board_loader=None, data_loader=None):
                     _mres = (_md_cache.get(_md_key) if isinstance(_md_cache, dict)
                              else None)
 
+            _f2res = None
+            if _use_f2:
+                _f2_sig = str(st.session_state.get("_data_sig") or "")
+                _f2_key = (str(_single), _f2_sig)
+                _f2_cache = st.session_state.get("fm_f2_cache")
+                if not isinstance(_f2_cache, dict):
+                    _f2_cache = {}
+                if _f2_key not in _f2_cache:
+                    try:
+                        with st.spinner("正在提取属性融合Ⅱ（20号）…"):
+                            _f2_cache[_f2_key] = _fbe.fusion2_sets_for_period(
+                                data_loader, str(_single), 20)
+                        st.session_state["fm_f2_cache"] = _f2_cache
+                    except Exception as _e_f2:
+                        st.error(f"属性融合Ⅱ提取失败：{type(_e_f2).__name__}: {_e_f2}")
+                        _f2_cache = None
+                _f2res = (_f2_cache.get(_f2_key) if isinstance(_f2_cache, dict)
+                          else None)
+
             if _src:
                 _fmt = lambda xs: "、".join(f"{x:02d}" for x in sorted(xs)) or "无"
                 if _use_f:
@@ -863,11 +892,12 @@ def render(board_loader=None, data_loader=None):
                             unsafe_allow_html=True)
                     st.caption("括号内为该号码在升a与按1~按6六个交集中出现的次数；"
                                "频率39码=近1000期全部7球统一计数取前39，再按本球位池裁剪。")
-                _P, _F, _S, _M, _MU, _I = {}, {}, {}, {}, {}, {}
+                _P, _F, _S, _M, _MU, _F2, _I = {}, {}, {}, {}, {}, {}, {}
                 for a in range(1, 7):
                     _P[a] = set((_src.get("pair") or {}).get(a, set()))
                     _F[a] = set((_src.get("freq") or {}).get(a, set()))
                     _S[a] = set((_src.get("single") or {}).get(a, set()))
+                    _F2[a] = set(((_f2res or {}).get("sets") or {}).get(a, set()))
                     if _mres:
                         _Mu = (_mres.get("up") or {}).get(a, set())
                         _u = set()
@@ -887,6 +917,8 @@ def render(board_loader=None, data_loader=None):
                         _cur &= _M[a]
                     if _use_mu:
                         _cur &= _MU[a]
+                    if _use_f2:
+                        _cur &= _F2[a]
                     _I[a] = _cur
 
                 # 10不中：页面提供硬剔除开关；默认剔除，取消后看原始交集
@@ -903,6 +935,8 @@ def render(board_loader=None, data_loader=None):
                 _PFshow = {}
                 for a in range(1, 7):
                     _x = set(_PF[a])
+                    if _use_f2:
+                        _x &= set(_F2.get(a) or set())
                     if _use_mu:
                         _x &= set(_MU.get(a) or set())
                     if _pf_ex10:
@@ -912,7 +946,8 @@ def render(board_loader=None, data_loader=None):
                 _pf_txt = _print_pf_text(str(_single), _P, _F,
                                          _src.get("actual") or {},
                                          _n10src if _pf_ex10 else None,
-                                         _MU if _use_mu else None)
+                                         _MU if _use_mu else None,
+                                         _F2 if _use_f2 else None)
                 _pf_html = _print_html(_pf_txt, str(_single))
                 for a in range(1, 7):
                     _pfa = (_src.get("actual") or {}).get(a)
@@ -952,6 +987,8 @@ def render(board_loader=None, data_loader=None):
                         _row["多维配对M"] = _fmt(_M[a])
                     if _use_mu:
                         _row["升序多维分析"] = _fmt(_MU[a])
+                    if _use_f2:
+                        _row["属性融合Ⅱ20号"] = _fmt(_F2[a])
                     _row["交集(P∩已选来源)"] = _fmt(_I[a])
                     _row["实际"] = f"{int(_act):02d}" if _act is not None else "—"
                     _row["交集命中"] = ("✅" if _hit else "❌") if _hit is not None else "—"
@@ -967,6 +1004,8 @@ def render(board_loader=None, data_loader=None):
                     _chosen.append("多维配对")
                 if _use_mu:
                     _chosen.append("升序多维分析")
+                if _use_f2:
+                    _chosen.append("属性融合Ⅱ20号")
                 if _pf_ex10:
                     _chosen.append("剔除10不中")
                 _chosen_txt = " + ".join(_chosen) if _chosen else "无（仅P）"
@@ -1031,7 +1070,8 @@ def render(board_loader=None, data_loader=None):
                     _sp, str(_single), _src, _mres, _P, _F, _S, _M, _I,
                     bool(_use_f), bool(_use_s), bool(_use_md),
                     int(_src_w), int(_src_k), no10=bool(_pf_ex10),
-                    use_mu=bool(_use_mu), MU=_MU)
+                    use_mu=bool(_use_mu), MU=_MU,
+                    use_f2=bool(_use_f2), F2=_F2)
                 _period_html = _print_html(_period_txt, str(_single))
                 _pc1, _pc2 = st.columns(2)
                 with _pc1:
