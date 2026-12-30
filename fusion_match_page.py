@@ -406,13 +406,16 @@ def _target_of(text):
     return m.group(1) if m else ""
 
 
-def _print_pf_text(target, P, F, actual, n10=None):
+def _print_pf_text(target, P, F, actual, n10=None, mu=None):
     """P（属性融合配对并集）∩ 频率39码 的逐球位可打印文本。"""
     L = ["属性融合1（原版）· 升序 × 按序 球位配对",
          f"P ∩ 频率预测39码 交集号码（{target}期）"
-         + ("（已剔除10不中）" if n10 else ""), ""]
+         + ("（已剔除10不中）" if n10 else "")
+         + ("（已按升序多维分析筛选）" if mu else ""), ""]
     for a in range(1, 7):
         s = sorted(set(P.get(a) or set()) & set(F.get(a) or set()))
+        if mu:
+            s = [x for x in s if x in set((mu or {}).get(a, set()))]
         if n10:
             s = [x for x in s if x not in set(n10.get(a) or [])]
         L.append(f"升{a}：" + ("、".join(f"{x:02d}" for x in s) if s else "无")
@@ -897,12 +900,19 @@ def render(board_loader=None, data_loader=None):
 
                 # 固定列出 P∩频率39码 交集（不受其它来源勾选影响）
                 _PF = {a: set(_P[a]) & set(_F[a]) for a in range(1, 7)}
-                _PFshow = {a: (set(_PF[a]) - set(_n10src.get(a) or []))
-                           if _pf_ex10 else set(_PF[a]) for a in range(1, 7)}
-                st.markdown(f"### 🔗 P ∩ 频率预测39码 交集号码（{_single} 期）")
+                _PFshow = {}
+                for a in range(1, 7):
+                    _x = set(_PF[a])
+                    if _use_mu:
+                        _x &= set(_MU.get(a) or set())
+                    if _pf_ex10:
+                        _x -= set(_n10src.get(a) or [])
+                    _PFshow[a] = _x
+                st.markdown(f"### 🔗 P ∩ 频率预测39码 交集号码（{_single} 期，当前勾选筛选）")
                 _pf_txt = _print_pf_text(str(_single), _P, _F,
                                          _src.get("actual") or {},
-                                         _n10src if _pf_ex10 else None)
+                                         _n10src if _pf_ex10 else None,
+                                         _MU if _use_mu else None)
                 _pf_html = _print_html(_pf_txt, str(_single))
                 for a in range(1, 7):
                     _pfa = (_src.get("actual") or {}).get(a)
@@ -911,6 +921,8 @@ def render(board_loader=None, data_loader=None):
                         f"**升{a}**：" + _hl_nums(_pfs, _pfa)
                         + (f"（{len(_pfs)}个）" if _pfs else ""),
                         unsafe_allow_html=True)
+                st.caption("该区会随10不中、升序多维分析勾选同步筛选；"
+                           "取消对应勾选可查看未筛选的 P∩频率39码。")
                 _pfc1, _pfc2 = st.columns(2)
                 with _pfc1:
                     st.download_button(
