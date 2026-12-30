@@ -334,7 +334,8 @@ def _multi_pair_plain(mres, target):
 
 
 def _print_period_text(sp, target, src, mres, P, F, S, M, I,
-                       use_f, use_s, use_md, src_w, src_k, no10=False):
+                       use_f, use_s, use_md, src_w, src_k, no10=False,
+                       use_mu=False, MU=None):
     """逐期回测/预测结果的可打印纯文本。"""
     names = ["P(配对并集)"]
     if use_f:
@@ -343,6 +344,8 @@ def _print_period_text(sp, target, src, mres, P, F, S, M, I,
         names.append("单球推演")
     if use_md:
         names.append("多维配对")
+    if use_mu:
+        names.append("升序多维分析")
     if no10:
         names.append("剔除10不中")
     chosen = " + ".join(names)
@@ -387,6 +390,8 @@ def _print_period_text(sp, target, src, mres, P, F, S, M, I,
             L.append(f"升{a} 单球推演：" + ("、".join(f"{x:02d}" for x in sorted(S.get(a, set()))) or "无"))
         if use_md:
             L.append(f"升{a} 多维M：" + ("、".join(f"{x:02d}" for x in sorted(M.get(a, set()))) or "无"))
+        if use_mu:
+            L.append(f"升{a} 升序多维分析：" + ("、".join(f"{x:02d}" for x in sorted((MU or {}).get(a, set()))) or "无"))
     L.append("")
     L.append("【属性融合配对 6×6交集】")
     L.append(_bt_intersection_text(sp))
@@ -765,14 +770,16 @@ def render(board_loader=None, data_loader=None):
             _SEL_F = "频率预测39码"
             _SEL_S = "单球推演（各球位）"
             _SEL_M = "多维分析升×按配对"
+            _SEL_MU = "升序多维分析"
             _pick_src = st.multiselect(
                 "选择参与交集的来源（P=配对并集始终保留；其余可不选）",
-                [_SEL_F, _SEL_S, _SEL_M],
-                default=[_SEL_F],
-                key="fm_src_pick_39")
+                [_SEL_F, _SEL_S, _SEL_MU, _SEL_M],
+                default=[_SEL_F, _SEL_MU],
+                key="fm_src_pick_39_mu")
             _use_f = _SEL_F in _pick_src
             _use_s = _SEL_S in _pick_src
             _use_md = _SEL_M in _pick_src
+            _use_mu = _SEL_MU in _pick_src
             _src_w = 1000
             _src_k = 39
             st.caption("频率预测39码：近1000期升序全部7球统一计数取前39，"
@@ -806,7 +813,7 @@ def render(board_loader=None, data_loader=None):
                         else None)
 
             _mres = None
-            if _use_md:
+            if _use_md or _use_mu:
                 if md_detail is None:
                     st.warning("当前页面未接入多维分析计算接口，无法提取多维分析。")
                 else:
@@ -850,7 +857,7 @@ def render(board_loader=None, data_loader=None):
                             unsafe_allow_html=True)
                     st.caption("括号内为该号码在升a与按1~按6六个交集中出现的次数；"
                                "频率39码=近1000期全部7球统一计数取前39，再按本球位池裁剪。")
-                _P, _F, _S, _M, _I = {}, {}, {}, {}, {}
+                _P, _F, _S, _M, _MU, _I = {}, {}, {}, {}, {}, {}
                 for a in range(1, 7):
                     _P[a] = set((_src.get("pair") or {}).get(a, set()))
                     _F[a] = set((_src.get("freq") or {}).get(a, set()))
@@ -861,8 +868,10 @@ def render(board_loader=None, data_loader=None):
                         for b in range(1, 7):
                             _u |= (_Mu & set((_mres.get("de") or {}).get(b, set())))
                         _M[a] = _u
+                        _MU[a] = set((_mres.get("up") or {}).get(a, set()))
                     else:
                         _M[a] = set()
+                        _MU[a] = set()
                     _cur = set(_P[a])
                     if _use_f:
                         _cur &= _F[a]
@@ -870,6 +879,8 @@ def render(board_loader=None, data_loader=None):
                         _cur &= _S[a]
                     if _use_md:
                         _cur &= _M[a]
+                    if _use_mu:
+                        _cur &= _MU[a]
                     _I[a] = _cur
 
                 # 10不中：页面提供硬剔除开关；默认剔除，取消后看原始交集
@@ -924,6 +935,8 @@ def render(board_loader=None, data_loader=None):
                         _row["单球推演"] = _fmt(_S[a])
                     if _use_md:
                         _row["多维配对M"] = _fmt(_M[a])
+                    if _use_mu:
+                        _row["升序多维分析"] = _fmt(_MU[a])
                     _row["交集(P∩已选来源)"] = _fmt(_I[a])
                     _row["实际"] = f"{int(_act):02d}" if _act is not None else "—"
                     _row["交集命中"] = ("✅" if _hit else "❌") if _hit is not None else "—"
@@ -937,6 +950,8 @@ def render(board_loader=None, data_loader=None):
                     _chosen.append("单球推演")
                 if _use_md:
                     _chosen.append("多维配对")
+                if _use_mu:
+                    _chosen.append("升序多维分析")
                 if _pf_ex10:
                     _chosen.append("剔除10不中")
                 _chosen_txt = " + ".join(_chosen) if _chosen else "无（仅P）"
@@ -947,9 +962,10 @@ def render(board_loader=None, data_loader=None):
                                 unsafe_allow_html=True)
                 st.caption("P=升a×按1~按6六个交集的并集，始终作为底池；"
                            "未勾选的来源不参与交集。频率39码按基准期前1000期全部7球计数取前39，"
-                           "再按球位池裁剪；单球推演按单球推演页默认最终剩余。"
+                           "再按球位池裁剪；单球推演按单球推演页默认最终剩余；"
+                           "勾选升序多维分析后，交集只保留其升序结果中的号码。"
                            + ("当前各来源交集已剔除10不中。" if _pf_ex10 else
-                              "当前未剔除10不中。"))
+                              "当前未剔除10不中。") )
 
                 if _mres:
                     _mfmt = lambda xs: "、".join(f"{x:02d}" for x in sorted(xs)) or "无"
@@ -999,7 +1015,8 @@ def render(board_loader=None, data_loader=None):
                 _period_txt = _print_period_text(
                     _sp, str(_single), _src, _mres, _P, _F, _S, _M, _I,
                     bool(_use_f), bool(_use_s), bool(_use_md),
-                    int(_src_w), int(_src_k), no10=bool(_pf_ex10))
+                    int(_src_w), int(_src_k), no10=bool(_pf_ex10),
+                    use_mu=bool(_use_mu), MU=_MU)
                 _period_html = _print_html(_period_txt, str(_single))
                 _pc1, _pc2 = st.columns(2)
                 with _pc1:
