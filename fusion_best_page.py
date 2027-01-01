@@ -83,7 +83,8 @@ def render(data_loader=None):
     nextp = str(int(periods[-1]) + 1)
     opts = [nextp] + list(reversed(periods[-500:]))
     target = st.selectbox("选择回测/预测期", opts, key="best_target")
-    mode = st.radio("组合", list(MODES.keys()), horizontal=True, key="best_mode")
+    mode = st.radio("组合", list(MODES.keys()), index=2,
+                    horizontal=True, key="best_mode_v2")
     is_next = str(target) == nextp
     if not st.button("计算该期最强组合", type="primary", key="best_go"):
         return
