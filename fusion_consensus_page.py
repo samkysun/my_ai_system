@@ -508,7 +508,8 @@ def render(data_loader=None):
     if not periods:
         st.error("没有数据")
         return
-    nextp = str(int(periods[-1]) + 1)
+    from period_utils import next_period
+    nextp = next_period(periods[-1])
     opts = [nextp] + list(reversed(periods[-800:]))
     if st.session_state.get("fm_cons_period") not in opts:
         st.session_state["fm_cons_period"] = opts[0]
