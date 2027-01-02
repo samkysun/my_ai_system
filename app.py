@@ -34,6 +34,7 @@ from collections import Counter
 from datetime import datetime
 from openpyxl.utils import get_column_letter, column_index_from_string
 from supabase import create_client
+from period_utils import next_period
 
 # 两个可选模块：缺失时只影响对应标签页，不影响主程序启动
 try:
@@ -240,7 +241,12 @@ def ball_word(num):
 def clean_period(val):
     if pd.isna(val): return ""
     s = str(val).strip()
-    return s[:-2] if s.endswith(".0") else s
+    if s.endswith(".0"):
+        s = s[:-2]
+    # 2026年最后一期后的错误占位期号，统一按2027年第1期处理
+    if s == "2026138":
+        s = "2027001"
+    return s
 
 
 # ==========================================
@@ -1885,7 +1891,7 @@ def _multi_ai_ui():
                                    key="no10_balls")
             _balls5 = [int(x.replace("第", "").replace("球", "")) for x in _bsel]
             try:
-                _next5 = str(int(str(_per5[-1])) + 1)
+                _next5 = next_period(_per5[-1])
             except Exception:
                 _next5 = "下一期"
             _opts5 = [f"下一期（预测 {_next5}）"] + list(reversed(_per5[-300:]))
@@ -2354,11 +2360,7 @@ def _multi_ai_ui():
                 if _m9:
                     _per_set.add(_m9.group(1))
             def _per_plus1(_pp):
-                _pp = str(_pp or "")
-                try:
-                    return _pp[:4] + str(int(_pp[4:]) + 1).zfill(3)
-                except Exception:
-                    return _pp
+                return next_period(_pp)
 
             try:
                 _per_hist = [x for x in _kill_dataset()[0][-150:]]
@@ -4136,7 +4138,7 @@ def render_multi_analysis(df_data):
         if unique_periods:
             latest = unique_periods[0]
             try:
-                next_p = str(int(float(latest)) + 1)
+                next_p = next_period(latest)
                 if next_p not in unique_periods:
                     unique_periods.insert(0, next_p)
             except:
@@ -4476,7 +4478,7 @@ def render_multi_analysis(df_data):
                                     index=0, key="bt_base_v1")
         _bt_rep = ""
         try:
-            _bt_rep = str(int(str(_bt_base)) + 1)
+            _bt_rep = next_period(_bt_base)
         except Exception:
             _bt_rep = ""
         with _bc2:
@@ -5466,7 +5468,7 @@ def render_deep_linkage(df_data):
         if unique_periods and str(unique_periods[0]).isdigit():
             _latest9 = str(unique_periods[0])
             try:
-                _next9 = _latest9[:4] + str(int(_latest9[4:]) + 1).zfill(3)
+                _next9 = next_period(_latest9)
             except Exception:
                 _next9 = ""
         _opts9 = list(unique_periods)
@@ -5480,8 +5482,7 @@ def render_deep_linkage(df_data):
         selected_period = _base9
         _dl_known = {str(p) for p in unique_periods}
         if _target9 in _dl_known:
-            _prev_base, _prev_tgt = _target9, (
-                str(int(_target9) + 1) if _target9.isdigit() else _target9)
+            _prev_base, _prev_tgt = _target9, next_period(_target9)
         else:  # 选的是「未开奖·预测」那一项
             _prev_base = str(unique_periods[0]) if unique_periods else _target9
             _prev_tgt = _target9
@@ -5558,7 +5559,7 @@ def render_deep_linkage(df_data):
                 _dl_base = str(_base_use9)
                 try:
                     _dl_target = (str(selected_period) if _is_pred9
-                                  else str(int(str(selected_period)) + 1))
+                                  else next_period(selected_period))
                 except Exception:
                     _dl_target = str(selected_period)
                 # 存起来：推送按钮在后续 rerun 里要用（那时 run_btn 已是 False）
@@ -5695,7 +5696,7 @@ def render_deep_linkage(df_data):
         _dl_base = str(st.session_state.get("dl_base9") or selected_period or "")
         _dl_target = str(st.session_state.get("dl_target9") or "")
         if not _dl_target and _dl_base.isdigit():
-            _dl_target = str(int(_dl_base) + 1)
+            _dl_target = next_period(_dl_base)
         _dl_mode9 = st.session_state.get("dl_mode9") or mode
         _dl_order = "按序" if "按序" in str(_dl_mode9) else "升序"
 
@@ -6723,7 +6724,7 @@ def render_ai(df_data):
             latest_period = unique_periods[0] # 此时拿到的是 2026119
             try:
                 # 强转成数字后 +1
-                next_period = str(int(float(latest_period)) + 1)
+                next_period = globals()["next_period"](latest_period)
                 # 如果算出来的下一期还没有在历史数据里，就把它插到最前面
                 if next_period not in unique_periods:
                     unique_periods.insert(0, next_period)
@@ -7243,7 +7244,7 @@ def _console_kill_panel():
         return
     base = data[-1][0]
     try:
-        target = str(int(base) + 1)
+        target = globals()["next_period"](base)
     except Exception:
         target = base + "+1"
     rows = []
@@ -7345,7 +7346,7 @@ def render_console(df_data):
     if unique_periods:
         latest_period = unique_periods[0]
         try:
-            next_period = str(int(float(latest_period)) + 1)
+            next_period = globals()["next_period"](latest_period)
             if next_period not in unique_periods: unique_periods.insert(0, next_period)
         except: pass
 
@@ -7389,7 +7390,7 @@ def render_console(df_data):
                                    f"**{next_special_num:02d}**")
         st.markdown("\u3000".join(_parts4))
     else:
-        try: next_period_str = str(int(float(selected_period)) + 1)
+        try: next_period_str = globals()["next_period"](selected_period)
         except: next_period_str = "下一期"
         st.subheader(f"{next_period_str} 期开奖结果")
         st.info(f"{next_period_str} 期待开奖（暂无数据）")
@@ -8143,13 +8144,13 @@ def render_admin_panel():
             st.info("💡 提示：保存后，数据将直接更新到 GitHub 云端的两个 Excel 源文件中，并插入第 3 行。")
             col_year, col_p1, col_p2, col_p3 = st.columns(4)
             with col_year:
-                year_val = st.text_input("年份 (AA列)", value="2026", key="man_year")
+                year_val = st.text_input("年份 (AA列)", value="2027", key="man_year")
             with col_p1:
-                p1 = st.text_input("A列 (百位)", value="1", key="man_p1")
+                p1 = st.text_input("A列 (百位)", value="0", key="man_p1")
             with col_p2:
-                p2 = st.text_input("B列 (十位)", value="1", key="man_p2")
+                p2 = st.text_input("B列 (十位)", value="0", key="man_p2")
             with col_p3:
-                p3 = st.text_input("C列 (个位)", value="8", key="man_p3")
+                p3 = st.text_input("C列 (个位)", value="1", key="man_p3")
 
             st.write("---")
             col_nums = st.columns(7)
@@ -9532,7 +9533,7 @@ def _pipeline_intersect():
             else:
                 base = per[-1]
                 try:
-                    target = str(int(per[-1]) + 1)
+                    target = globals()["next_period"](per[-1])
                 except Exception:
                     return None
             key = (side, base, target, int(b))
@@ -9935,7 +9936,7 @@ def render_freq_page():
     st.markdown("---")
     st.markdown("### 📅 单期预测（可选任意一期）")
     _lastp = _seq[-1][0]
-    _nx = _lastp[:4] + str(int(_lastp[4:]) + 1).zfill(3)
+    _nx = globals()["next_period"](_lastp)
     _pv = [_nx] + [x[0] for x in reversed(_seq)]
 
     # ============================================================
@@ -10506,7 +10507,7 @@ def render_freq_page():
                 # 这张表是用截止 _tail[-1][0] 的数据算的 → 目标期 = 下一期
                 _fq_b = str(_tail[-1][0])
                 try:
-                    _fq_t = str(int(_fq_b) + 1)
+                    _fq_t = globals()["next_period"](_fq_b)
                 except Exception:
                     _fq_t = _fq_b
                 _board_add("频率预测", f"{_fq_t} {side} 1~7球", _txt,
@@ -10973,7 +10974,7 @@ def render_kill_page():
                    f"{_kk}/{_C} 的号码，单球安全率天然只有 {_b1 * 100:.0f}%，"
                    f"整期全对 {_b6 * 100:.1f}% —— 不适合当精准杀号，只能当粗筛。")
     _lastp = per[_idxs[-1]]
-    _nxt = _lastp[:4] + str(int(_lastp[4:]) + 1).zfill(3)
+    _nxt = globals()["next_period"](_lastp)
 
     _pick = st.selectbox(f"预测哪一期（{_tbl}口径，可选任意历史期逐期核对）",
                          [f"{_nxt}（待开奖）"] + [per[i] for i in reversed(_idxs)],
@@ -11525,7 +11526,7 @@ def render_fx_page():
     _data_use = data[:_idx_b + 1]
     _tgt_p = ""
     try:
-        _tgt_p = str(int(str(_base_p)) + 1)
+        _tgt_p = next_period(_base_p)
     except Exception:
         _tgt_p = ""
     _tgt_row = next((r for r in data if str(r[0]) == _tgt_p), None)
@@ -14872,7 +14873,7 @@ def _uni_compute(side, base_period, balls, hard_thresh=3, basis="C2",
     i0 = periods.index(base_period)
     data_use = data[:i0 + 1]
     try:
-        target = str(int(str(base_period)) + 1)
+        target = next_period(base_period)
     except Exception:
         target = ""
     _freq, _fcnt = _fx_freq_picks(data_use, 1000, 39)
@@ -16884,7 +16885,7 @@ def render_multi_merge(df_data):
         return
     if go:
         idx = per.index(base)
-        target = per[idx + 1] if idx + 1 < len(per) else str(int(str(base)) + 1)
+        target = per[idx + 1] if idx + 1 < len(per) else next_period(base)
         _tidx_mm = per.index(target) if target in per else -1
         zod = {r[0]: r[1:8] for r in (lab_page._load_zodiac({"load_excel_data": load_excel_data}) or [])}
         za = lab_page._load_zodiac_attrs({"load_excel_data": load_excel_data})
@@ -18059,7 +18060,7 @@ def render_fusion_multi(df_data):
         return
     st.session_state["fm2_last_sig"] = _fm2_sig
     idx = per.index(base)
-    tgt = per[idx + 1] if idx + 1 < len(per) else str(int(str(base)) + 1)
+    tgt = per[idx + 1] if idx + 1 < len(per) else next_period(base)
     zod = {r[0]: r[1:8] for r in
            (_lp_fm._load_zodiac({"load_excel_data": load_excel_data}) or [])}
     if side == "按序":
@@ -18258,7 +18259,7 @@ def render_fusion_cross(df_data):
         n_attr = st.selectbox("参与交叉的属性", ["全部 18 个", "最近最准的前 10 个"],
                               key="fc_aset")
     with c4:
-        _opts = [str(int(periods[-1]) + 1)] + list(reversed(periods[-200:]))
+        _opts = [next_period(periods[-1])] + list(reversed(periods[-200:]))
         _obj = st.selectbox("对象期（预测未开奖 / 回测已开奖）", _opts,
                             index=0, key="fc_obj")
     if side != "升序":
@@ -18862,7 +18863,7 @@ def render_pipeline_bt(df_data):
         _go2 = st.button("🚀 生成该期号码", type="primary", key="pipe_go2")
     _target = ""
     try:
-        _target = str(int(_base) + 1)
+        _target = next_period(_base)
     except Exception:
         pass
     _ck = f"pipe_{_base}"
@@ -19214,7 +19215,7 @@ def _render_topk_section():
     _last_base = _dcur[-1][0] if _dcur else ""
     _tgt = ""
     try:
-        _tgt = str(int(_last_base) + 1)
+        _tgt = next_period(_last_base)
     except Exception:
         pass
     _ck = f"tk_cur_{side}_{ball}_{_last_base}"
@@ -19624,7 +19625,7 @@ def render_global6():
     idx0 = per.index(base)
     if st.button("▶ 生成该期号码", type="primary", key="g6_go"):
         _pk = _g6_picks(scheme, int(nsel), _d, _z, _za, _amap, idx0)
-        st.markdown(f"### 对象期 {int(base)+1}（基准 {base}）· {scheme} · {len(_pk)} 码")
+        st.markdown(f"### 对象期 {next_period(base)}（基准 {base}）· {scheme} · {len(_pk)} 码")
         st.markdown("**推荐号码**：" + "、".join(f"{x:02d}" for x in sorted(_pk)))
         st.caption(f"三中三复式注数 C({len(_pk)},3) = {_comb(len(_pk),3)} 注（赔率 655）")
 
@@ -21054,16 +21055,10 @@ def _audit_rebuild_fuse_text(period, side, ball, pool, nums, votes):
 
 
 def next_period_label(per_list):
-    """把最后一期期号 +1（如 2026128 → 2026129）"""
-    import re as _re3
+    """最后一期的下一期；2026年137期后滚动到2027001。"""
     if not per_list:
         return ""
-    last = str(per_list[-1])
-    m = _re3.match(r"^(.*?)(\d+)$", last)
-    if not m:
-        return last
-    head, num = m.group(1), m.group(2)
-    return head + str(int(num) + 1).zfill(len(num))
+    return next_period(per_list[-1])
 
 
 def chain_audit(period, ball, side="升序"):
