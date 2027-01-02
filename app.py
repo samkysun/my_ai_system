@@ -271,6 +271,11 @@ except Exception:
     render_consensus = None
 
 try:
+    from fusion_best_page import render as render_best_page
+except Exception:
+    render_best_page = None
+
+try:
     from combo8_page import render as render_combo8
 except Exception:
     render_combo8 = None
@@ -20535,7 +20540,7 @@ _ALL_PAGES = [
     "📊 主控台", "📐 多维分析", "🔗 深度联动", "🧠 AI推演",
     "📉 遗漏统计", "🧮 计算中心", "🔀 升降交集", "🎯 三码组合池",
     "🤖 全自动智能分析", "🧩 多源合并", "📐 多维回测", "🔬 研究中心",
-    "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧬 属性融合Ⅱ", "🔗 升序×按序配对", "🧠 全系统统筹", "🧩 分析工作台",
+    "🎯 精准选号", "🎯 8码复式", "🧬 属性融合", "🧬 属性融合Ⅱ", "🔗 升序×按序配对", "🧠 全系统统筹", "🏆 最强组合逐期回测", "🧩 分析工作台",
     "🧮 十套公式交集",
     "🔢 频率预测", "🎯 杀号参考", "🎯 频率×融合交集", "🎯 全源综合", "🎯 单球推演", "🧮 属性交叉", "🎯 三关优化", "📊 全源回测", "🛠️ 维护使者",
     "💰 财务系统",
@@ -21489,7 +21494,8 @@ def main_app():
             menu_options.extend([x for x in _ALL_PAGES
                                  if x != "📊 主控台"
                                  and x not in _TAB_PAGES
-                                 and x in _allowed])
+                                 and (x in _allowed
+                                      or x == "🏆 最强组合逐期回测")])
         else:
             # 没有任何权限记录：按页面说明“没保存过的会员默认看全部”，
             # 避免记录缺失/读取失败时被误锁成只能看主控台
@@ -21623,6 +21629,36 @@ def main_app():
             _render_cs(load_excel_data)
         else:
             st.error("fusion_consensus_page.py 未找到")
+    elif page in ("🏆 最强组合", "🏆 最强组合逐期回测"):
+        _render_best = render_best_page
+        if _render_best:
+            try:
+                import importlib
+                import fusion_backtest_engine as _fbe_mod
+                import fusion_consensus_page as _fcs_mod
+                import fusion_best_page as _fbp_mod
+                importlib.reload(_fbe_mod)
+                importlib.reload(_fcs_mod)
+                importlib.reload(_fbp_mod)
+                _render_best = _fbp_mod.render
+            except Exception:
+                pass
+            st.session_state["_csm_uni"] = _uni_compute
+            st.session_state["_csm_md"] = _uni_multi_detail
+            st.session_state["_csm_ten"] = _mm_ten_votes
+            st.session_state["_csm_kill"] = _uni_kill_remaining
+            st.session_state["_csm_fc"] = _fc_loaders
+            st.session_state["_csm_fx"] = _fx_freq_picks
+            st.session_state["_csm_mmfb"] = _mm_freq_ball_set
+            st.session_state["_csm_bt_attrs"] = list(_BT_OPEN_ATTRS)
+            st.session_state["_csm_wx"] = {
+                "child": dict(_V_CHILD), "ke": dict(_V_KE),
+                "cross_s": {k: list(v) for k, v in _CROSS_SHENG.items()},
+                "cross_k": {k: list(v) for k, v in _CROSS_KE.items()},
+            }
+            _render_best(load_excel_data)
+        else:
+            st.error("fusion_best_page.py 未找到")
     elif page == "🧮 属性交叉":
         render_fusion_cross(df_data)
     elif page == "🎯 三关优化":
