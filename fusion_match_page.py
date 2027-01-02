@@ -707,7 +707,8 @@ def render(board_loader=None, data_loader=None):
     _next_lbl = ""
     if _bt_periods:
         try:
-            _next_lbl = str(int(_bt_periods[-1]) + 1)
+            from period_utils import next_period
+            _next_lbl = next_period(_bt_periods[-1])
         except Exception:
             _next_lbl = ""
     _next_opt = _next_lbl
