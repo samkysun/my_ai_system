@@ -9,6 +9,7 @@ import math
 from collections import Counter, defaultdict
 
 import lab_page as lp
+from period_utils import next_period
 
 ATTRS = ["生肖", "尾数", "3模", "数字合", "四宝", "物象", "方位",
          "数字五行", "尾五行", "生肖五行", "颜色肖", "阴阳天地",
@@ -79,7 +80,7 @@ def multi_sets_for_period(data_loader, target_period, md_detail):
     target_period = str(target_period)
     sides, _ = _load_sides(data_loader)
     common = available_periods(data_loader)
-    _is_next = bool(common and target_period == str(int(common[-1]) + 1))
+    _is_next = bool(common and target_period == next_period(common[-1]))
     if not _is_next and (target_period not in sides["升序"]["index"]
                         or target_period not in sides["按序"]["index"]):
         raise ValueError(f"升序/按序数据里没有 {target_period} 期")
@@ -124,7 +125,7 @@ def fusion2_sets_for_period(data_loader, target_period, topn=20):
     if target_period in per:
         ti = per.index(target_period)
         base_idx = ti - 1
-    elif per and target_period == str(int(per[-1]) + 1):
+    elif per and target_period == next_period(per[-1]):
         base_idx = len(data) - 1
     else:
         raise ValueError(f"升序数据里没有 {target_period} 期")
@@ -209,7 +210,7 @@ def sources_for_period(data_loader, pair_result, target_period, freq_w=300,
     idx_up = sides["升序"]["index"]
     if target_period not in idx_up:
         common = available_periods(data_loader)
-        if common and target_period == str(int(common[-1]) + 1):
+        if common and target_period == next_period(common[-1]):
             ti = len(data_up)
             base_period = common[-1]
         else:
@@ -293,7 +294,7 @@ def run(data_loader, n_periods, min_sup=10, max_sup=15, use_ranges=True,
     _next_base = None
     if next_period:
         _next_base = common_targets[-1]
-        _next_label = str(int(_next_base) + 1)
+        _next_label = next_period(_next_base)
         # 给预测目标一个“虚拟行号”，final_for_target 只用其基准索引
         for side in ("升序", "按序"):
             sides[side]["index"][_next_label] = len(sides[side]["data"])
