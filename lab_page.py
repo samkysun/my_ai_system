@@ -16,6 +16,7 @@ from datetime import datetime
 
 import pandas as pd
 import streamlit as st
+from period_utils import next_period
 
 SRC_TAG = "研究中心"
 BAK_TAG = "研究中心·备份"
@@ -1041,7 +1042,7 @@ def _exp_hot_pick(loader):
     top = [v for v, _ in cnt.most_common(topn)]
     lo, hi = ball, 43 + ball
     try:
-        _next_p = str(int(periods[-1]) + 1)
+        _next_p = next_period(periods[-1])
     except Exception:
         _next_p = "下一期"
     _sum_top = sum(cnt[v] for v in top)
@@ -2507,15 +2508,8 @@ def _exp_flex(loader):
 # 实验 O：多属性融合评分
 # =====================================================================
 def _lab_nextp(p0):
-    """期号 +1（模块级，避免嵌套函数先用后定义）"""
-    import re as _re
-    try:
-        m0 = _re.match(r"^(\d{4})(\d+)$", str(p0))
-        if not m0:
-            return str(p0) + "+1"
-        return m0.group(1) + str(int(m0.group(2)) + 1).zfill(len(m0.group(2)))
-    except Exception:
-        return str(p0) + "+1"
+    """期号 +1（模块级，含2026→2027滚动）"""
+    return next_period(p0)
 
 
 def _exp_fusion(loader):
@@ -2664,13 +2658,7 @@ def _exp_fusion(loader):
 
     # 显示「这次要预测哪一期」
     def _next_period(p0):
-        try:
-            m0 = __import__("re").match(r"^(\d{4})(\d+)$", str(p0))
-            if not m0:
-                return str(p0) + "+1"
-            return m0.group(1) + str(int(m0.group(2)) + 1).zfill(len(m0.group(2)))
-        except Exception:
-            return str(p0) + "+1"
+        return next_period(p0)
 
     if _is_pred:
         st.info(f"对象期 **{_pred_target}**（基准 {periods[idx0]} 已开奖）→ 预测下一期")
@@ -3469,12 +3457,8 @@ def _fusion_ball_core(tb, periods, data, n, zodiac, zattrs, amap, dims, seqs,
 
 
 def _next_label(p):
-    """把期号 +1，作为「下一期/待开奖」的标签"""
-    p = str(p or "")
-    try:
-        return p[:4] + str(int(p[4:]) + 1).zfill(3)
-    except Exception:
-        return p + "+1"
+    """下一期标签（含2026→2027滚动）"""
+    return next_period(p)
 
 
 def _fusion_data_for(loader, tbl):
